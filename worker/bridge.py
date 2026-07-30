@@ -72,6 +72,29 @@ try:
 except ImportError:
     pass
 
+# ── pyrfc BCD-Bug-Workaround ─────────────────────────────────────────────────
+# MUSS vor dem ersten 'from pyrfc import ...' stehen (lazy-import in handlers).
+# BAPI_ACC_DOCUMENT_POST gibt bei SAP-Fehler leere BCD-Felder in den Ausgabe-
+# tabellen zurück. pyrfc 3.x wirft dann decimal.InvalidOperation und verbirgt
+# damit den echten SAP-Fehlertext aus der RETURN-Tabelle.
+# Fix: Decimal.__new__ so patchen, dass leere/ungültige Werte → Decimal(0).
+import decimal as _decimal_mod
+
+_decimal_orig_Decimal = _decimal_mod.Decimal
+
+class _SafeDecimal(_decimal_orig_Decimal):
+    """Fängt leere BCD-Felder von pyrfc ab und gibt Decimal(0) zurück."""
+    def __new__(cls, value="0", context=None):
+        try:
+            if context is not None:
+                return _decimal_orig_Decimal.__new__(cls, value, context)
+            return _decimal_orig_Decimal.__new__(cls, value)
+        except _decimal_mod.InvalidOperation:
+            return _decimal_orig_Decimal.__new__(cls, "0")
+
+_decimal_mod.Decimal = _SafeDecimal
+# ─────────────────────────────────────────────────────────────────────────────
+
 from handlers import HANDLERS, REPORT_OUT_DIR, _rfc_connection_with_auth, _rfc_read  # noqa: E402
 
 # voice_bot aus dem Modul-Cache entfernen → beim nächsten Import wird die

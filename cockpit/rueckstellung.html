@@ -483,8 +483,8 @@ tr:hover td { background:rgba(255,255,255,.02); }
         <div class="form-group">
           <label>SAP-System</label>
           <select id="fSapSystem">
-            <option value="SEQ">SEQ — Test (172.28.189.11)</option>
             <option value="SEP">SEP — Produktiv (172.28.189.8)</option>
+            <option value="SEQ">SEQ — Test (172.28.189.11)</option>
           </select>
         </div>
 
@@ -1482,7 +1482,7 @@ async function bookInSap(req){
     ashost:  sys.ashost,
     sysnr:   sys.sysnr,
     client:  sys.client,
-    lang:    user.lang || 'DE',
+    lang:    'EN',
   } : null;
 
   const docDate = req.buchungsdatum.replace(/-/g,'');
@@ -2147,7 +2147,7 @@ async function savePersonalToDB(){
 
   const user      = window.AUTH && AUTH.user;
   const submitter = user ? (user.display_name || user.sap_username || '') : '';
-  const sapSys    = (document.getElementById('fSapSystem') || {}).value || 'SEQ';
+  const sapSys    = (document.getElementById('fSapSystem') || {}).value || 'SEP';
 
   // Hilfsfunktionen
   function _rowToBuchungsdatum(val){
@@ -2290,8 +2290,8 @@ async function _postPersonalRow(row, user){
   const { year, period } = _parseFisc(datumVal);
   const gegenStartsWith3 = gegenkonto.startsWith('3');
 
-  const sys = SAP_SYSTEMS[document.getElementById('fSapSystem') ? document.getElementById('fSapSystem').value : 'SEQ'] || SAP_SYSTEMS.SEQ;
-  const sapAuth = user ? { user:user.sap_username||'', passwd:user._pwd||'', ashost:sys.ashost, sysnr:sys.sysnr, client:sys.client, lang:user.lang||'DE' } : null;
+  const sys = SAP_SYSTEMS[document.getElementById('fSapSystem') ? document.getElementById('fSapSystem').value : 'SEP'] || SAP_SYSTEMS.SEP;
+  const sapAuth = user ? { user:user.sap_username||'', passwd:user._pwd||'', ashost:sys.ashost, sysnr:sys.sysnr, client:sys.client, lang:'EN' } : null;
 
   const glLine1 = { ITEMNO_ACC:'1', GL_ACCOUNT:konto, ITEM_TEXT:buchungstext.slice(0,50), ALLOC_NMBR:zuordnung.slice(0,18) };
   const glLine2 = { ITEMNO_ACC:'2', GL_ACCOUNT:gegenkonto, ITEM_TEXT:buchungstext.slice(0,50), ALLOC_NMBR:zuordnung.slice(0,18) };

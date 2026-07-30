@@ -3797,7 +3797,7 @@ const SAP_DEFAULTS = {
   sysnr:  '06',
   client: '600',
   user:   'RFC_COFACE',
-  lang:   'DE'
+  lang:   'EN'
 };
 
 function loadSapConn() {
@@ -4272,7 +4272,7 @@ async function _stornoSingleExec(loan, mi, yr, bukrs, creds, useSeq) {
   const icMirror = (hasMirror && !_vv6Dg) ? _buildIcPayload(loan, mi, yr, loan.ic.mirror.cocode, creds, true, 'mirror') : null;
 
   const _conn = () => { const c = SAP_SYSTEMS[useSeq ? 'SEQ' : 'SEP'];
-    return { ashost:c.ashost, sysnr:c.sysnr, client:c.client, lang:c.lang||'DE', user:creds.user, passwd:creds.pass }; };
+    return { ashost:c.ashost, sysnr:c.sysnr, client:c.client, lang:'EN', user:creds.user, passwd:creds.pass }; };
 
   const makePayload = (icData) => ({
     DOCUMENTHEADER: {
@@ -4571,7 +4571,7 @@ function showZinsUebergabe(loan, mi, yr, bukrs, creds, useSeq, onConfirm) {
     FIS_PERIOD: String(mi + 1),
     DOC_TYPE:   icData.docType
   });
-  const _conn = (s) => ({ ashost:s.ashost, sysnr:s.sysnr, client:s.client, lang:s.lang||'DE', user:creds.user, passwd:'****' });
+  const _conn = (s) => ({ ashost:s.ashost, sysnr:s.sysnr, client:s.client, lang:'EN', user:creds.user, passwd:'****' });
   const makeFullPayload = (icData, side) => ({
     DOCUMENTHEADER: makeHdr(icData, creds.user),
     _sap_auth:      _conn(sysObj),
@@ -4777,7 +4777,7 @@ async function _bookSingleExec(loan, mi, yr, bukrs, creds, useSeq) {
       DOC_TYPE:   icData.docType
     },
     _sap_auth: (function(){ const _s=SAP_SYSTEMS[useSeq?'SEQ':'SEP'];
-      return { ashost:_s.ashost, sysnr:_s.sysnr, client:_s.client, lang:_s.lang||'DE', user:crdUser, passwd:crdPass }; })(),
+      return { ashost:_s.ashost, sysnr:_s.sysnr, client:_s.client, lang:'EN', user:crdUser, passwd:crdPass }; })(),
     ACCOUNTGL:      icData.ACCOUNTGL,
     CURRENCYAMOUNT: icData.CURRENCYAMOUNT
   });
@@ -4926,7 +4926,7 @@ async function executeBooking() {
         FISC_YEAR:  yr, FIS_PERIOD: String(mi+1), DOC_TYPE: icData.docType
       },
       _sap_auth: (function(){ const _s=SAP_SYSTEMS[useSeqPrd?'SEQ':'SEP'];
-        return { ashost:_s.ashost, sysnr:_s.sysnr, client:_s.client, lang:_s.lang||'DE', user:creds.user, passwd:creds.pass }; })(),
+        return { ashost:_s.ashost, sysnr:_s.sysnr, client:_s.client, lang:'EN', user:creds.user, passwd:creds.pass }; })(),
       ACCOUNTGL:      icData.ACCOUNTGL,
       CURRENCYAMOUNT: icData.CURRENCYAMOUNT
     });
@@ -5576,7 +5576,7 @@ function _buildSchedBapiJobs(miNum, yrStr, sapSys) {
   const sysInfo = SAP_SYSTEMS[sapSys] || SAP_SYSTEMS.SEQ;
   const serviceAuth = {
     ashost: sysInfo.ashost, sysnr: sysInfo.sysnr,
-    client: sysInfo.client, lang: 'DE',
+    client: sysInfo.client, lang: 'EN',
     use_service_account: true
   };
   const jobs = [];

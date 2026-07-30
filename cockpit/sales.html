@@ -217,15 +217,22 @@ td.wrap{white-space:normal;max-width:220px}
           <input id="fDateTo" class="form-input" type="date">
         </div>
         <div class="form-group">
+          <label class="form-label">SAP System</label>
+          <select id="fSapSystem" class="form-select">
+            <option value="SEP">SEP — Produktion (172.28.189.8)</option>
+            <option value="SEQ">SEQ — Test/Quality (172.28.189.11)</option>
+          </select>
+        </div>
+        <div class="form-group">
           <label class="form-label">Datenquelle</label>
           <select id="fSource" class="form-select" onchange="toggleCopaFields()">
             <option value="vbrk">SD-Billing (VBRK/VBRP)</option>
-            <option value="copa">CO-PA (CE4xxxx)</option>
+            <option value="copa">CO-PA (CE1xxxx – KE24)</option>
           </select>
         </div>
         <div class="form-group" id="rowOpco" style="display:none">
           <label class="form-label">Operating Concern</label>
-          <input id="fOpco" class="form-input" placeholder="z.B. 0001">
+          <input id="fOpco" class="form-input" value="1000" placeholder="z.B. 1000">
         </div>
         <div class="form-group">
           <label class="form-label">Kunden-Filter (Prefix)</label>
@@ -303,6 +310,7 @@ td.wrap{white-space:normal;max-width:220px}
           <thead>
             <tr>
               <th>Gesellschaft</th>
+              <th>VK-Org</th>
               <th>Faktura</th>
               <th>Datum</th>
               <th>Periode</th>
@@ -314,6 +322,10 @@ td.wrap{white-space:normal;max-width:220px}
               <th class="num">Menge</th>
               <th>ME</th>
               <th class="num">Umsatz</th>
+              <th class="num" title="Wareneinsatz gesamt (CE11000.WEINS)">Waren-einsatz</th>
+              <th class="num" title="Rohstoff (CE11000.VVK05)">Rohstoff</th>
+              <th class="num" title="Kaufteile Fremd (CE11000.VVK10)">Kaufteile</th>
+              <th class="num" title="Verpackung (CE11000.VVK15)">Verpackung</th>
               <th>Währung</th>
               <th>Quelle</th>
             </tr>
@@ -387,12 +399,15 @@ async function runImport(){
   document.getElementById('importResult').style.display = 'none';
 
   const _u = (typeof AUTH !== 'undefined' && AUTH.user) ? AUTH.user : {};
-  const _sapAuth = (_u.sap_username && _u.passwd) ? {
-    user:       _u.sap_username,
-    passwd:     _u.passwd,
-    lang:       _u.lang || 'EN',
-    sap_system: _u.sap_system || 'SEQ',
-  } : null;
+  // sap_system IMMER übergeben (auch ohne Credentials), damit Backend das richtige SAP-System wählt
+  const _sapAuth = {
+    sap_system: document.getElementById('fSapSystem').value,
+    ...( (_u.sap_username && _u.passwd) ? {
+      user:   _u.sap_username,
+      passwd: _u.passwd,
+      lang:   _u.lang || 'EN',
+    } : {} ),
+  };
 
   const body = {
     comp_codes:        document.getElementById('fCompCodes').value.trim(),
@@ -415,18 +430,57 @@ async function runImport(){
     if(!r.ok) throw new Error(data.detail || JSON.stringify(data));
 
     // Antwort: data.rows oder data.result.rows
-    const rows = data.rows || (data.result && data.result.rows) || [];
-    const meta = data.meta || (data.result && data.result.meta) || {};
+    const rawRows = data.rows || (data.result && data.result.rows) || [];
+    const meta    = data.meta || (data.result && data.result.meta) || {};
+    const rows    = rawRows.map(normalizeRow);  // Feldnamen vereinheitlichen
 
     _allRows = rows;
     _filtered = [...rows];
     _currentRun = {label:'', meta, ...body};
 
     updateKpis(rows, meta);
-    showMsg('importMsg', 'ok',
-      `✅ ${rows.length} Positionen aus SAP geladen · Zeitraum ${meta.date_from||''} – ${meta.date_to||''}`);
+    if (data.warning) {
+      const vtypes = (meta && meta.diag_vtypes && meta.diag_vtypes.length)
+        ? ` (vorhandene Types: ${meta.diag_vtypes.join(', ')})`
+        : '';
+      showMsg('importMsg', 'warn', `⚠️ ${data.warning}${vtypes}`);
+    } else {
+      showMsg('importMsg', 'ok',
+        `✅ ${rows.length} Positionen aus SAP geladen · Zeitraum ${meta.date_from||''} – ${meta.date_to||''}`);
+    }
     document.getElementById('importResult').style.display = '';
     document.getElementById('btnExport').disabled = rows.length === 0;
+
+    // Auto-Save: Daten sofort in DB speichern
+    if (rows.length > 0) {
+      try {
+        const saveBody = {
+          label:      `Sales ${document.getElementById('fDateFrom').value} – ${document.getElementById('fDateTo').value}`,
+          date_from:  toSapDate(document.getElementById('fDateFrom').value),
+          date_to:    toSapDate(document.getElementById('fDateTo').value),
+          comp_codes: document.getElementById('fCompCodes').value.trim(),
+          source:     document.getElementById('fSource').value,
+          sap_system: meta.sap_system || '',
+          created_by: (typeof _currentUser !== 'undefined' ? _currentUser : ''),
+          currency:   'EUR',
+          rows:       _allRows,
+          meta:       meta,
+        };
+        const rs = await fetch(`${BASE}/sales/runs`, {
+          method:'POST', headers:{'Content-Type':'application/json'},
+          body: JSON.stringify(saveBody)
+        });
+        const ds = await rs.json();
+        if (rs.ok) {
+          showMsg('importMsg','ok',
+            `✅ ${rows.length} Positionen geladen · automatisch in DB gespeichert (ID ${ds.id})`);
+        } else {
+          console.warn('Auto-Save fehlgeschlagen:', ds);
+        }
+      } catch(eSave){
+        console.warn('Auto-Save Fehler:', eSave);
+      }
+    }
 
   } catch(e){
     showMsg('importMsg','err',`❌ Fehler: ${e.message}`);
@@ -523,6 +577,7 @@ function renderTable(){
       : `<span class="badge badge-green">SD</span>`;
     return `<tr>
       <td><span class="badge badge-muted">${esc(r.bukrs)}</span></td>
+      <td style="font-size:11px;color:var(--muted)">${esc(r.vkorg||r.sorg||'')}</td>
       <td style="font-family:monospace;font-size:12px">${esc(r.vbeln||'')}</td>
       <td>${fmtDate(r.fkdat||'')}</td>
       <td>${esc(r.period||r.gjahr||'')}</td>
@@ -534,6 +589,10 @@ function renderTable(){
       <td class="num">${qty}</td>
       <td style="color:var(--muted)">${esc(r.unit||'')}</td>
       <td class="num" style="color:var(--sl);font-weight:600">${rev}</td>
+      <td class="num" style="color:var(--muted)">${r.c_weins ? fmtNum(r.c_weins,2) : ''}</td>
+      <td class="num" style="color:var(--muted)">${r.c_vvk05 ? fmtNum(r.c_vvk05,2) : ''}</td>
+      <td class="num" style="color:var(--muted)">${r.c_vvk10 ? fmtNum(r.c_vvk10,2) : ''}</td>
+      <td class="num" style="color:var(--muted)">${r.c_vvk15 ? fmtNum(r.c_vvk15,2) : ''}</td>
       <td>${esc(r.currency||'EUR')}</td>
       <td>${srcBadge}</td>
     </tr>`;
@@ -619,7 +678,7 @@ async function loadRun(id){
   try {
     const r   = await fetch(`${BASE}/sales/runs/${id}`);
     const run = await r.json();
-    _allRows    = run.rows || [];
+    _allRows    = (run.rows || []).map(normalizeRow);
     _filtered   = [..._allRows];
     _currentRun = run;
     _page       = 1;
@@ -647,20 +706,23 @@ function exportExcel(){
   if(!_filtered.length){ alert('Keine Daten.'); return; }
   const ws_data = [
     ['Gesellschaft','Faktura','Pos','Datum','Periode','GJ','Kunde','Kundenname',
-     'Material','Bezeichnung','Faktura-Art','Menge','ME','Umsatz','Währung','Quelle'],
+     'Material','Bezeichnung','Faktura-Art','Menge','ME','Umsatz',
+     'Wareneinsatz','Rohstoff','Kaufteile Fremd','Verpackung','Währung','Quelle'],
     ..._filtered.map(r=>[
       r.bukrs||'', r.vbeln||'', r.posnr||'', fmtDate(r.fkdat||''),
       r.period||'', r.gjahr||'', r.kunnr||'', r.cust_name||'',
       r.matnr||'', r.mat_desc||'', r.fkart||'',
       parseFloat(r.qty||0), r.unit||'',
-      parseFloat(r.revenue||0), r.currency||'EUR', r.source||''
+      parseFloat(r.revenue||0),
+      r.c_weins||'', r.c_vvk05||'', r.c_vvk10||'', r.c_vvk15||'',
+      r.currency||'EUR', r.source||''
     ])
   ];
   const wb = XLSX.utils.book_new();
   const ws = XLSX.utils.aoa_to_sheet(ws_data);
 
   // Spaltenbreiten
-  ws['!cols'] = [8,12,6,10,8,6,12,24,14,28,8,10,6,14,8,6]
+  ws['!cols'] = [8,12,6,10,8,6,12,24,14,28,8,10,6,14,12,10,10,10,8,6]
     .map(w=>({wch:w}));
 
   // Kopfzeile fetten (manuell via cell-styles – nur xlsx.full.min.js: begrenzt)
@@ -710,6 +772,33 @@ function exportExcel(){
 }
 
 // ── Hilfsfunktionen ─────────────────────────────────────────────────
+// Normalisiert Backend-Felder (netwr/fkimg/waers/budat/kname/mtext)
+// auf Frontend-Feldnamen (revenue/qty/currency/fkdat/cust_name/mat_desc).
+// Gilt für VBRK- UND COPA-Zeilen — beide Quellen nutzen dieselben Backend-Keys.
+function normalizeRow(r){
+  const gjahr  = r.gjahr  || '';
+  const perde  = r.perde  || '';
+  let period = r.period || '';
+  if(!period && gjahr && perde) period = gjahr + '/' + perde.padStart(2,'0');
+  else if(!period && gjahr)     period = gjahr;
+  return {
+    ...r,
+    revenue:   (r.revenue  != null) ? r.revenue  : (r.netwr  || 0),
+    qty:       (r.qty      != null) ? r.qty      : (r.fkimg  || 0),
+    unit:      r.unit      || r.vrkme     || '',
+    currency:  r.currency  || r.waers     || 'EUR',
+    fkdat:     r.fkdat     || r.budat     || '',
+    period:    period,
+    cust_name: r.cust_name || r.kname     || '',
+    mat_desc:  r.mat_desc  || r.mtext     || '',
+    // Kostenfelder (Kostenschichtung aus CE11000)
+    c_weins:   parseFloat(r.weins  || 0),  // Wareneinsatz gesamt
+    c_vvk05:   parseFloat(r.vvk05  || 0),  // Rohstoff
+    c_vvk10:   parseFloat(r.vvk10  || 0),  // Kaufteile Fremd
+    c_vvk15:   parseFloat(r.vvk15  || 0),  // Verpackung
+  };
+}
+
 function fmtNum(n,dec=0){
   const v=parseFloat(n)||0;
   return v.toLocaleString('de-DE',{minimumFractionDigits:dec,maximumFractionDigits:dec});

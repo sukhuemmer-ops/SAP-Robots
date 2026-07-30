@@ -1420,8 +1420,8 @@ function showEditBadge() {
 
 // ─── SAP System Config ────────────────────────────────────
 var SAP_SYSTEMS = {
-  SEQ: { ashost:'172.28.189.11', sysnr:'05', client:'600', lang:'DE', user:'RFC_COFACE' },
-  SEP: { ashost:'172.28.189.8',  sysnr:'06', client:'600', lang:'DE', user:'RFC_COFACE' }
+  SEQ: { ashost:'172.28.189.11', sysnr:'05', client:'600', lang:'EN', user:'RFC_COFACE' },
+  SEP: { ashost:'172.28.189.8',  sysnr:'06', client:'600', lang:'EN', user:'RFC_COFACE' }
 };
 // _ORCH zeigt immer auf Orchestrator (8000), auch wenn Seite über Bridge (8765) geladen wird
 var _ORCH = window.location.origin.replace(':8765',':8000');
@@ -2119,10 +2119,10 @@ function updateBookBtnLabels() {
 }
 
 function getUserSapSystemId() {
-  if (!AUTH || !AUTH.user) return 'SEQ';
+  if (!AUTH || !AUTH.user) return 'SEP';
   var sys = AUTH.user.sap_system || '';
-  if (sys === 'SEP' || sys.includes('8'))  return 'SEP';
-  return 'SEQ';
+  if (sys === 'SEQ' || sys.includes('11')) return 'SEQ';
+  return 'SEP';
 }
 
 function buildPayload() {
@@ -3065,7 +3065,7 @@ async function stornoImport(importId, bookingDocNr, compCode) {
   var payload = {
     _sap_auth: {
       ashost: cfg.ashost, sysnr: cfg.sysnr,
-      client: cfg.client, lang:  cfg.lang || 'DE',
+      client: cfg.client, lang:  'EN',
       user:   creds.sap_username || '', passwd: creds.passwd
     },
     DOCUMENTHEADER: stornoDocHeader,
@@ -4572,7 +4572,7 @@ function uwBuildPayload(idx){
   var taxItem={ITEMNO_ACC:'0000000003',TAX_CODE:'A1',
                TAX_BASE_AMOUNT:netAmount,TAX_AMOUNT:taxAmount};
   return{
-    _sap_auth:{ashost:cfg.host,sysnr:cfg.sysnr,client:cfg.client,lang:'DE',
+    _sap_auth:{ashost:cfg.host,sysnr:cfg.sysnr,client:cfg.client,lang:'EN',
                user:creds.sap_username||'',passwd:creds.passwd||''},
     DOCUMENTHEADER:{BUS_ACT:'RFBU',USERNAME:creds.sap_username||'ANONYMOUS',
       COMP_CODE:bukrs,DOC_DATE:postDate,PSTNG_DATE:postDate,

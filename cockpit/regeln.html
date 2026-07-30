@@ -358,25 +358,29 @@ header {
       <div class="rule-card" style="border-color:rgba(239,68,68,.4)">
         <div class="rule-id" style="background:rgba(239,68,68,.12);color:#ef4444">G-7</div>
         <div class="rule-body">
-          <div class="rule-name">🔐 RFC-Username = verknüpfter SAP-Benutzer des App-Benutzers — unveränderlich</div>
+          <div class="rule-name">🔐 RFC-Username = verknüpfter SAP-Benutzer — gilt für alle BAPI-Buchungen</div>
           <div class="rule-desc">
-            Der SAP-RFC-Benutzername (<code>USERNAME</code> im DOCUMENTHEADER, <code>user</code> in <code>_sap_auth</code>)
-            wird für <strong>jede SAP-Schnittstellenoperation</strong> ausschließlich aus dem verknüpften SAP-Benutzer
-            des angemeldeten App-Benutzers übernommen (<code>session.sap_username</code> → <code>getSapLinkedUser()</code>).
+            Der angemeldete App-Benutzer wird bei <strong>jeder BAPI-Buchung</strong> als <code>USERNAME</code>
+            an SAP übergeben — unabhängig davon, ob die RFC-Verbindung über Service-Account läuft.
+            SAP trägt diesen Benutzer als Erfasser in den FI-Beleg ein (Revisionsspur).
             <br><br>
-            Manuelle Eingaben im Login-Modal, gespeicherte Credentials (localStorage) oder RFC-Default-User
-            der System-Konfiguration dürfen den RFC-Username <strong>niemals überschreiben</strong>.
+            <strong>Abgedeckte BAPIs:</strong><br>
+            • <code>BAPI_ACC_DOCUMENT_POST</code> (FB01/KR) → <code>DOCUMENTHEADER.USERNAME</code><br>
+            • <code>BAPI_INCOMINGINVOICE_CREATE</code> (MIRO) → <code>HEADERDATA.USERNAME</code><br>
+            • <code>BAPI_ACC_DOCUMENT_REV</code> (Storno) → <code>DOCUMENTHEADER.USERNAME</code>
+            <br><br>
+            Quelle: <code>sap_auth.sap_username</code> → <code>sap_auth.user</code> (Fallback) → <code>""</code>.
+            Manuelle Eingaben oder RFC-Default-User dürfen den Wert <strong>niemals überschreiben</strong>.
             Das Benutzername-Feld im Login-Modal ist schreibgeschützt (nur Anzeige).
             <br><br>
-            <strong>Grund:</strong> SAP protokolliert den <code>USERNAME</code> im Buchungsbeleg (FI-Dokument).
-            Falsche Benutzer führen zu fehlerhafter Revisionsspur und RFC-Logon-Fehlern
-            wenn der eingegebene Name kein gültiger SAP-RFC-User ist.
+            <strong>Validiert:</strong> SAP Structure Editor zeigt <code>USERNAME = HUEMMKMA</code> im gebuchten Beleg ✓
           </div>
           <div class="rule-tech">
             <span class="tech-chip locked">Username readonly</span>
-            <span class="tech-chip ok">Buchung · Storno · SAP-Übergabe</span>
-            <span class="tech-chip">getSapLinkedUser()</span>
-            <span class="tech-chip">session.sap_username</span>
+            <span class="tech-chip ok">BAPI_ACC_DOCUMENT_POST</span>
+            <span class="tech-chip ok">BAPI_INCOMINGINVOICE_CREATE</span>
+            <span class="tech-chip ok">BAPI_ACC_DOCUMENT_REV</span>
+            <span class="tech-chip">sap_auth.sap_username</span>
           </div>
         </div>
         <div class="rule-badges">
@@ -407,6 +411,39 @@ header {
             <span class="tech-chip ok">Python: _handle_multiple_logon_popup()</span>
             <span class="tech-chip ok">VBS: AkzeptierePopup()</span>
             <span class="tech-chip">wnd[1]/usr/radMULTI_LOGON_OPT2</span>
+          </div>
+        </div>
+        <div class="rule-badges">
+          <span class="badge badge-active">● Aktiv</span>
+          <span class="badge-module bm-global">Global</span>
+        </div>
+      </div>
+
+      <div class="rule-card" style="border-color:rgba(20,184,166,.4)">
+        <div class="rule-id" style="background:rgba(20,184,166,.12);color:#2dd4bf">G-9</div>
+        <div class="rule-body">
+          <div class="rule-name">🔢 SAP BAPI: GL-Kontonummer immer 10-stellig (zero-padded)</div>
+          <div class="rule-desc">
+            Bei jeder Übergabe an eine SAP BAPI-Schnittstelle (<code>BAPI_ACC_DOCUMENT_POST</code> etc.)
+            muss das Feld <code>GL_ACCOUNT</code> (Sachkonto) <strong>immer 10-stellig mit führenden Nullen</strong>
+            übergeben werden.
+            <br><br>
+            Hintergrund: Das BAPI-Feld <code>BAPIACGL09.GL_ACCOUNT</code> ist vom Typ <code>CHAR10</code>.
+            pyrfc füllt kurze Strings rechts mit Leerzeichen auf — SAP empfängt dann z.B.
+            <code>"619000&nbsp;&nbsp;&nbsp;&nbsp;"</code> statt <code>"0000619000"</code>,
+            was in bestimmten Kontenrahmen (z.B. ZIKR für 0436) zu
+            <em>«G/L account not defined in chart of accounts»</em> führt.
+            <br><br>
+            Implementierung: In <code>handlers.py</code> normalisiert <code>bapi_acc_document_post()</code>
+            alle <code>GL_ACCOUNT</code>-Felder automatisch via <code>str(raw).strip().zfill(10)</code>
+            bevor der BAPI-Call erfolgt. Gleiches gilt für alle spezialisierten Handler
+            (z.B. <code>cost_allocation_eingang</code>), die GL-Konten direkt befüllen.
+          </div>
+          <div class="rule-tech">
+            <span class="tech-chip locked">CHAR10 zero-padded</span>
+            <span class="tech-chip ok">handlers.py: .zfill(10)</span>
+            <span class="tech-chip ok">mgmt-invoice.html: .padStart(10,'0')</span>
+            <span class="tech-chip">Gilt für alle Chart-of-Accounts</span>
           </div>
         </div>
         <div class="rule-badges">

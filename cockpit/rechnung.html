@@ -161,7 +161,7 @@ select{padding:6px 10px;background:var(--bg3);border:1px solid var(--border);bor
            onchange="handleFile(this.files[0])">
     <div class="upload-icon">📂</div>
     <div class="upload-label">Excel-Datei hochladen</div>
-    <div class="upload-hint">Create_invoice__SAP_New2026.xlsm · oder Datei hierher ziehen</div>
+    <div class="upload-hint">Create_invoice__SAP_New2026.xlsm · Buchungslogik_Cost Allocation.xlsx · oder Datei hierher ziehen</div>
     <div id="uploadStatus" style="margin-top:10px;font-size:12px;color:var(--acc)"></div>
   </div>
 
@@ -185,6 +185,9 @@ select{padding:6px 10px;background:var(--bg3);border:1px solid var(--border);bor
         <button class="btn-nav" onclick="exportXlsx()" style="font-size:11px">📥 Excel</button>
         <button class="btn-nav" onclick="openNewInvoiceModal()" style="font-size:11px;background:rgba(63,185,80,.12);color:var(--ok);border:1px solid rgba(63,185,80,.3)">➕ Neue Rechnung</button>
         <button class="btn-nav" onclick="openMsKopieModal()" style="font-size:11px;background:rgba(139,92,246,.12);color:#a78bfa;border:1px solid rgba(139,92,246,.4)" title="Alle Management-Service-Rechnungen in den aktuellen Monat kopieren">📋 MS → Akt. Monat</button>
+        <button class="btn-nav" onclick="document.getElementById('caXlsxInput').click()" style="font-size:11px;background:rgba(249,115,22,.08);color:#fb923c;border:1px solid rgba(249,115,22,.3)" title="Buchungslogik_Cost Allocation.xlsx hochladen">📂 CA-Excel</button>
+        <input type="file" id="caXlsxInput" accept=".xlsx" style="display:none" onchange="handleCaXlsxUpload(this)">
+        <button class="btn-nav" onclick="openCaEingangModal()" style="font-size:11px;background:rgba(249,115,22,.12);color:#fb923c;border:1px solid rgba(249,115,22,.4)" title="Cost-Allocation Eingangsrechnungen bei lokalen Gesellschaften buchen">🏢 CA-Eingang</button>
         <button id="copySelBtn" onclick="copySelectedInvoices()" style="display:none;font-size:11px;background:rgba(139,92,246,.18);color:#a78bfa;border:1px solid rgba(139,92,246,.5);padding:5px 12px;border-radius:8px;font-weight:700;cursor:pointer" title="Ausgewählte Rechnungen in den aktuellen Monat kopieren">⎘ Auswahl kopieren (<span id="copySelCount">0</span>)</button>
         <button id="bookSelBtn" onclick="openBookSelModal()" style="display:none;font-size:11px;background:rgba(88,166,255,.18);color:var(--acc);border:1px solid rgba(88,166,255,.5);padding:5px 12px;border-radius:8px;font-weight:700;cursor:pointer" title="Ausgewählte offene Rechnungen sequenziell in SAP erstellen">📨 Rechnung erstellen (<span id="bookSelCount">0</span>)</button>
         <button class="btn-nav" onclick="openBatchModal()" style="font-size:11px;background:rgba(88,166,255,.12);color:var(--acc);border:1px solid rgba(88,166,255,.3)" id="batchBtn" disabled title="Excel-Datei hochladen um Batch-Buchung zu starten">📦 Batch buchen</button>
@@ -355,6 +358,53 @@ select{padding:6px 10px;background:var(--bg3);border:1px solid var(--border);bor
         <button onclick="closeMsKopieModal()" class="btn-nav" style="font-size:12px">Abbrechen</button>
         <button onclick="saveMsKopie()" class="btn-nav" id="msKopieSaveBtn" style="font-size:12px;background:rgba(139,92,246,.15);border-color:rgba(139,92,246,.5);color:#a78bfa;font-weight:700">📋 Alle speichern</button>
       </div>
+    </div>
+  </div>
+
+  <!-- ── CA-Eingang Modal ── -->
+  <div id="caEingangModal" class="modal-overlay" style="display:none;align-items:flex-start;padding:40px 20px">
+    <div class="modal" style="max-width:1000px;width:100%;max-height:90vh;overflow-y:auto">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
+        <h3>🏢 Cost-Allocation — Eingangsrechnung <span id="caEingangPeriode" style="color:var(--acc)"></span></h3>
+        <button onclick="closeCaEingangModal()" style="background:none;border:none;color:var(--muted);font-size:18px;cursor:pointer">✕</button>
+      </div>
+      <p style="font-size:12px;color:var(--muted);margin-bottom:14px">
+        Bucht AP-Eingangsrechnungen bei jeder lokalen Tochtergesellschaft via BAPI_ACC_DOCUMENT_POST (DOC_TYPE KR).<br>
+        Lieferant <strong>L372961</strong> · Konto <strong>619000</strong> · Kostenstelle <strong>{BUKRS}-5019</strong>
+      </p>
+
+      <div style="overflow-x:auto">
+        <table style="width:100%;border-collapse:collapse">
+          <thead>
+            <tr>
+              <th style="padding:8px 10px;background:var(--bg3);font-size:11px;color:var(--muted);text-align:left">BuKrs</th>
+              <th style="padding:8px 10px;background:var(--bg3);font-size:11px;color:var(--muted);text-align:left">AR-Rechnungsnr.</th>
+              <th style="padding:8px 10px;background:var(--bg3);font-size:11px;color:var(--muted);text-align:left">Kostenstelle</th>
+              <th style="padding:8px 10px;background:var(--bg3);font-size:11px;color:var(--muted);text-align:left">Tax</th>
+              <th style="padding:8px 10px;background:var(--bg3);font-size:11px;color:var(--muted);text-align:right;width:130px">Betrag EUR</th>
+              <th style="padding:8px 10px;background:var(--bg3);font-size:11px;color:var(--muted);text-align:left;width:110px">Buchungsdatum</th>
+              <th style="padding:8px 10px;background:var(--bg3);font-size:11px;color:var(--muted);text-align:left">Buchungstext</th>
+              <th style="padding:8px 10px;background:var(--bg3);font-size:11px;color:var(--muted);text-align:center;width:80px">Status</th>
+            </tr>
+          </thead>
+          <tbody id="caEingangBody">
+            <tr><td colspan="8" style="padding:24px;text-align:center;color:var(--muted)">Keine Cost-Allocation-Rechnungen mit Status "erstellt" gefunden.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div style="margin-top:14px;padding:12px 14px;background:var(--bg3);border-radius:8px;display:grid;grid-template-columns:auto 1fr auto auto;gap:12px;align-items:center">
+        <div>
+          <label style="font-size:10px;color:var(--muted);font-weight:700;text-transform:uppercase;display:block;margin-bottom:3px">SAP-Passwort</label>
+          <input type="password" id="caEingangPwd" placeholder="SAP-Passwort" autocomplete="new-password"
+            style="padding:6px 12px;background:var(--bg2);border:1px solid var(--border);border-radius:8px;color:var(--text);font-size:12px;outline:none;width:200px">
+        </div>
+        <div id="caEingangProgress" style="font-size:12px"></div>
+        <button onclick="closeCaEingangModal()" class="btn-nav" style="font-size:12px">Abbrechen</button>
+        <button onclick="execCaEingang()" class="btn-nav" id="caEingangExecBtn"
+          style="font-size:12px;background:rgba(249,115,22,.15);border-color:rgba(249,115,22,.5);color:#fb923c;font-weight:700">📨 Alle buchen</button>
+      </div>
+      <div id="caEingangResults" style="margin-top:10px"></div>
     </div>
   </div>
 
@@ -628,12 +678,20 @@ select{padding:6px 10px;background:var(--bg3);border:1px solid var(--border);bor
 <script>
 AUTH.renderHeader('headerRight');
 
+// ─── Upload-Status-Anzeige ─────────────────────────────────
+function showUploadStatus(msg, color) {
+  var el = document.getElementById('uploadStatus');
+  if (!el) return;
+  el.textContent = msg;
+  el.style.color = color || 'var(--acc)';
+}
+
 // ─── Konstanten ────────────────────────────────────────────
 var BRIDGE_URL = window.location.origin.replace(':8000',':8765');
 var ORCH_URL   = window.location.origin;
 var SAP_SYSTEMS = {
-  SEQ: { ashost:'172.28.189.11', sysnr:'05', client:'600', lang:'DE' },
-  SEP: { ashost:'172.28.189.8',  sysnr:'06', client:'600', lang:'DE' }
+  SEQ: { ashost:'172.28.189.11', sysnr:'05', client:'600', lang:'EN' },
+  SEP: { ashost:'172.28.189.8',  sysnr:'06', client:'600', lang:'EN' }
 };
 
 // MWSt-Code je Leistungsart (aus Config-Sheet)
@@ -819,7 +877,7 @@ function getCfg() {
     salesgrp: document.getElementById('cfgSalesgrp').value || '100',
     material: document.getElementById('cfgMaterial').value || '000000000000000013',
     plant:    document.getElementById('cfgPlant').value    || 'C060',
-    system:   document.getElementById('cfgSystem').value   || 'SEQ',
+    system:   document.getElementById('cfgSystem').value   || 'SEP',
   };
 }
 
@@ -904,7 +962,15 @@ function handleFile(file) {
     try {
       // cellDates:true → JS-Date-Objekte statt Excel-Serials für Datumszellen
       var wb = XLSX.read(e.target.result, { type: 'array', cellDates: true });
-      // "Control"-Sheet suchen (Index 0 als Fallback)
+
+      // Buchungslogik Cost-Allocation erkennen: Sheet "Eingangsrechnung"
+      var isCA = wb.SheetNames.some(function(n){ return n.toLowerCase() === 'eingangsrechnung'; });
+      if (isCA) {
+        await parseBuchungslogikCA(wb);
+        return;
+      }
+
+      // Standard-Rechnungsformat (XLSM / Control-Sheet)
       var sheetName = wb.SheetNames.find(function(n){ return n.toLowerCase()==='control'; }) || wb.SheetNames[0];
       var ws = wb.Sheets[sheetName];
       var rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
@@ -914,6 +980,131 @@ function handleFile(file) {
     }
   };
   reader.readAsArrayBuffer(file);
+}
+
+// ─── Entity-Namen für Cost-Allocation ─────────────────────
+var CA_ENTITY_NAMES = {
+  '0334': 'Catensys France SAS',
+  '0436': 'Catensys GmbH',
+  '0437': 'Catensys Slovakia s.r.o.',
+  '0438': 'Catensys Czech s.r.o.',
+  '0439': 'Catensys Trading (Shanghai)',
+  '0440': 'Catensys Chain Drive (Nanjing)',
+};
+
+// ─── Buchungslogik Cost-Allocation Parser ──────────────────
+async function parseBuchungslogikCA(wb) {
+  try {
+    var wsName = wb.SheetNames.find(function(n){ return n.toLowerCase() === 'eingangsrechnung'; });
+    var ws = wb.Sheets[wsName];
+    var rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+
+    if (!rows.length) {
+      showUploadStatus('✗ Sheet "Eingangsrechnung" ist leer.', 'var(--err)');
+      return;
+    }
+
+    // Header-Zeile: case-insensitive + trim
+    var hdr = rows[0].map(function(h){ return String(h || '').trim(); });
+    var hdrLow = hdr.map(function(h){ return h.toLowerCase(); });
+    var colEntity = hdrLow.indexOf('entity');
+    var colPKey   = hdrLow.indexOf('posting key');
+    var colTax    = hdrLow.indexOf('tax code');
+    var colAmount = hdrLow.indexOf('amount');
+    var colCur    = hdrLow.indexOf('currency');
+
+    if (colEntity < 0 || colPKey < 0 || colAmount < 0) {
+      showUploadStatus('✗ Spalten fehlen (Entity/Posting Key/Amount). Gefunden: ' + hdr.join(' | '), 'var(--err)');
+      return;
+    }
+
+    // Periode = aktueller Monat (MM/YYYY), SAP-Datum = letzter Tag des Monats
+    var now     = new Date();
+    var mm      = String(now.getMonth() + 1).padStart(2, '0');
+    var yyyy    = String(now.getFullYear());
+    var periode = mm + '/' + yyyy;
+    var lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+    var sapDate = yyyy + mm + String(lastDay).padStart(2, '0');
+
+    var invoices = [];
+    for (var i = 1; i < rows.length; i++) {
+      var row    = rows[i];
+      var entity = String(row[colEntity] == null ? '' : row[colEntity]).trim();
+      var pkey   = parseInt(String(row[colPKey] == null ? '0' : row[colPKey])) || 0;
+      var tax    = colTax    >= 0 ? String(row[colTax]    == null ? '' : row[colTax]).trim()    : '';
+      var rawAmt = colAmount >= 0 ? String(row[colAmount] == null ? '0' : row[colAmount])       : '0';
+      var amt    = parseFloat(rawAmt.replace(/\s/g,'').replace(',','.')) || 0;
+      var cur    = colCur    >= 0 ? (String(row[colCur]   == null ? '' : row[colCur]).trim() || 'EUR') : 'EUR';
+
+      // Nur Kreditoren-Zeilen (Posting Key 31) mit BUKRS (3-4 Stellen numerisch)
+      if (/^\d{3,4}$/.test(entity) && pkey === 31 && amt > 0) {
+        var bukrs4     = entity.padStart(4, '0');
+        var entityName = CA_ENTITY_NAMES[bukrs4] || ('Gesellschaft ' + bukrs4);
+        var itemText   = 'Cost Allocation ' + periode;
+        invoices.push({
+          id:           null,
+          _key:         'CA|' + bukrs4 + '|' + periode,
+          kunden_nr:    bukrs4,
+          name:         entityName,
+          bukrs:        bukrs4,
+          periode:      periode,
+          sap_date:     sapDate,
+          leistungsart: 'Cost-Allocation',
+          mwst_code:    tax || (CA_TAX_CONFIG[bukrs4] || {}).tax_code || 'Z4',
+          waehrung:     cur,
+          positions:    [{ buchungstext: itemText, betrag: amt }],
+          total:        amt,
+          status:       'offen',
+          invoice_nr:   '',
+          order_nr:     '',
+          is_storno:    false,
+        });
+      }
+    }
+
+    if (!invoices.length) {
+      showUploadStatus(
+        '✗ Keine Einträge (PKey=31, Betrag>0). ' +
+        'Zeilen: ' + (rows.length - 1) + ' | ' +
+        'Entity-Spalte ' + colEntity + ', PKey-Spalte ' + colPKey + ', Amount-Spalte ' + colAmount,
+        'var(--err)'
+      );
+      return;
+    }
+
+    // ── SOFORT anzeigen — ohne auf DB zu warten ─────────────
+    _invoices = _invoices.filter(function(x){ return x.leistungsart !== 'Cost-Allocation'; }).concat(invoices);
+    populatePeriodeFilter();
+    document.getElementById('filterStatus').value = 'offen';
+    document.getElementById('filterSearch').value = '';
+    var selPer = document.getElementById('filterPeriode');
+    for (var oi = 0; oi < selPer.options.length; oi++) {
+      if (selPer.options[oi].value === periode) { selPer.value = periode; break; }
+    }
+    renderTable();
+    document.getElementById('batchBtn').disabled = false;
+    showUploadStatus('⏳ ' + invoices.length + ' Einträge geladen — speichere in DB…', 'var(--warn)');
+
+    // ── DB-Speicherung im Hintergrund ──────────────────────
+    try {
+      var result = await saveToDb(invoices);
+      showUploadStatus(
+        '✓ ' + invoices.length + ' Cost-Allocation-Einträge für ' + periode +
+        ' — DB: +' + (result.inserted || 0) + ' neu, ' + (result.updated || 0) + ' aktualisiert',
+        'var(--ok)'
+      );
+      document.getElementById('uploadZone').style.borderColor = 'rgba(63,185,80,.5)';
+    } catch(dbErr) {
+      showUploadStatus(
+        '⚠ ' + invoices.length + ' Einträge angezeigt (nur lokal — DB-Fehler: ' + dbErr.message + ')',
+        'var(--warn)'
+      );
+    }
+
+  } catch(err) {
+    showUploadStatus('✗ Unerwarteter Fehler: ' + err.message, 'var(--err)');
+    console.error('parseBuchungslogikCA Fehler:', err);
+  }
 }
 
 async function parseInvoiceRows(rows, fileName) {
@@ -1366,18 +1557,22 @@ async function handlePdfUpload(evt) {
 }
 
 // ─── 1×/Monat-Duplikat-Prüfung (App-Regel R-11) ────────────
+// Regel: 1 Rechnung pro Kunde + Periode + Leistungsart
+// Verschiedene Leistungsarten (z.B. Management-Service + Cost-Allocation) sind für
+// denselben Kunden im selben Monat erlaubt.
 function checkDuplicateRule(inv) {
   return _invoices.filter(function(other) {
     return other !== inv &&
-           other.kunden_nr === inv.kunden_nr &&
-           other.periode   === inv.periode &&
-           other.status    === 'erstellt';
+           other.kunden_nr    === inv.kunden_nr &&
+           other.periode      === inv.periode &&
+           other.leistungsart === inv.leistungsart &&
+           other.status       === 'erstellt';
   });
 }
 
 // ─── Vorübergabe-Validierung ─────────────────────────────────
 var VALID_MWST     = ['Z1','Z4','ZM','ZT'];
-var VALID_LEISTUNG = ['Management-Service','Management Service','Servicepauschale','Verwaltungsleistung'];
+var VALID_LEISTUNG = ['Management-Service','Management Service','Servicepauschale','Verwaltungsleistung','Cost-Allocation'];
 
 function validateInvoice(inv, cfg) {
   var errors = [], warnings = [], infos = [];
@@ -1666,6 +1861,224 @@ async function execCreate(debugMode) {
     document.getElementById('createExecBtn').textContent = '📨 Jetzt erstellen';
     document.getElementById('createDebugBtn').disabled   = false;
   }
+}
+
+// ─── Cost-Allocation Eingangsrechnung ────────────────────────
+var CA_TAX_CONFIG = {
+  '0334': { tax_code: 'WH', business_place: '' },
+  '0436': { tax_code: 'J0', business_place: '' },
+  '0437': { tax_code: 'S1', business_place: '' },
+  '0438': { tax_code: 'V0', business_place: '0438' },
+  '0439': { tax_code: 'VQ', business_place: '' },
+  '0440': { tax_code: 'U0', business_place: '' },
+};
+
+var _caEingangRows = [];   // aktuelle Buchungszeilen für das Modal
+
+function openCaEingangModal() {
+  // Alle Cost-Allocation-Rechnungen mit Status 'erstellt'
+  var caInvs = _invoices.filter(function(inv) {
+    return inv.leistungsart === 'Cost-Allocation' &&
+           (inv.status === 'erstellt' || inv.status === 'offen');
+  });
+  _caEingangRows = caInvs.map(function(inv) {
+    var bukrs4   = String(inv.bukrs || '').padStart(4, '0');
+    var taxCfg   = CA_TAX_CONFIG[bukrs4] || { tax_code: 'Z4', business_place: '' };
+    var periode  = inv.periode || '';   // "07/2026"
+    var parts    = periode.split('/');  // ["07","2026"]
+    var period_nr = parts[0] || '';
+    var gjahr     = parts[1] || '';
+    // doc_date: YYYYMMDD → letzter Tag des Monats: 20260731
+    var docDate = '';
+    if (gjahr && period_nr) {
+      var lastDay = new Date(parseInt(gjahr), parseInt(period_nr), 0).getDate();
+      docDate = gjahr + period_nr.padStart(2,'0') + String(lastDay).padStart(2,'0');
+    } else if (inv.sap_date) {
+      docDate = String(inv.sap_date).replace(/-/g,'');
+    }
+    var firstPos  = (inv.positions || [])[0] || {};
+    var itemText  = firstPos.buchungstext || ('Cost Allocation ' + periode);
+    return {
+      inv:           inv,
+      bukrs:         bukrs4,
+      amount:        inv.total || 0,
+      currency:      inv.waehrung || 'EUR',
+      doc_date:      docDate,
+      item_text:     itemText,
+      invoice_nr:    inv.invoice_nr || '',
+      gjahr:         gjahr,
+      period_nr:     period_nr,
+      tax_code:      taxCfg.tax_code,
+      business_place:taxCfg.business_place,
+      costcenter:    bukrs4 + '-5019',
+      result:        null,
+    };
+  });
+
+  var periodes = [...new Set(caInvs.map(function(i){ return i.periode; }))].join(', ');
+  document.getElementById('caEingangPeriode').textContent = periodes ? '— ' + periodes : '';
+  document.getElementById('caEingangProgress').innerHTML  = '';
+  document.getElementById('caEingangResults').innerHTML   = '';
+  document.getElementById('caEingangPwd').value           = '';
+  document.getElementById('caEingangExecBtn').disabled    = false;
+  renderCaEingangTable();
+  document.getElementById('caEingangModal').style.display = 'flex';
+}
+
+function closeCaEingangModal() {
+  document.getElementById('caEingangModal').style.display = 'none';
+}
+
+function handleCaXlsxUpload(input) {
+  var file = input.files[0];
+  input.value = '';   // Reset, damit dieselbe Datei erneut gewählt werden kann
+  if (!file) return;
+  if (typeof XLSX === 'undefined') {
+    alert('SheetJS nicht geladen. Bitte Internetverbindung prüfen.');
+    return;
+  }
+  showUploadStatus('⏳ Lese CA-Excel…', 'var(--warn)');
+  var reader = new FileReader();
+  reader.onload = async function(e) {
+    try {
+      var wb = XLSX.read(e.target.result, { type: 'array', cellDates: true });
+      var isCA = wb.SheetNames.some(function(n){ return n.toLowerCase() === 'eingangsrechnung'; });
+      if (!isCA) {
+        showUploadStatus('✗ Falsche Datei — Sheet "Eingangsrechnung" nicht gefunden. Bitte Buchungslogik_Cost Allocation.xlsx wählen.', 'var(--err)');
+        return;
+      }
+      await parseBuchungslogikCA(wb);
+    } catch(err) {
+      showUploadStatus('✗ Fehler beim Lesen: ' + err.message, 'var(--err)');
+      console.error('CA-Upload Fehler:', err);
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function renderCaEingangTable() {
+  var tbody = document.getElementById('caEingangBody');
+  if (!_caEingangRows.length) {
+    tbody.innerHTML = '<tr><td colspan="8" style="padding:24px;text-align:center;color:var(--muted)">Keine Cost-Allocation-Rechnungen gefunden.<br><small>Bitte zuerst Buchungslogik-Excel hochladen oder Rechnungen mit Status "erstellt"/"offen" anlegen.</small></td></tr>';
+    return;
+  }
+  tbody.innerHTML = _caEingangRows.map(function(row, idx) {
+    var res = row.result;
+    var statusCell = res ? (
+      res.status === 'ok'
+        ? '<span style="color:var(--ok);font-weight:700">✓ ' + esc(res.doc_nr || '') + '</span>'
+        : '<span style="color:var(--err);font-size:10px" title="' + esc(res.message||'') + '">✗ Fehler</span>'
+    ) : '<span style="color:var(--muted)">–</span>';
+    return '<tr style="border-bottom:1px solid var(--border)">' +
+      '<td style="padding:7px 10px;font-weight:700;font-family:monospace">' + esc(row.bukrs) + '</td>' +
+      '<td style="padding:7px 10px;font-family:monospace;font-size:11px">' + esc(row.invoice_nr || '–') + '</td>' +
+      '<td style="padding:7px 10px;font-family:monospace;color:var(--muted);font-size:11px">' + esc(row.costcenter) + '</td>' +
+      '<td style="padding:7px 10px"><span class="badge badge-muted">' + esc(row.tax_code) + '</span></td>' +
+      '<td style="padding:7px 10px;text-align:right;font-family:monospace;font-weight:700">' +
+        '<input type="number" step="0.01" value="' + row.amount.toFixed(2) + '" ' +
+        'onchange="_caEingangRows[' + idx + '].amount=parseFloat(this.value)||0" ' +
+        'style="width:110px;text-align:right;padding:3px 8px;background:var(--bg3);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:12px;font-family:monospace"></td>' +
+      '<td style="padding:7px 10px">' +
+        '<input type="text" value="' + esc(row.doc_date) + '" maxlength="8" ' +
+        'onchange="_caEingangRows[' + idx + '].doc_date=this.value.replace(/-/g,\'\')" ' +
+        'style="width:100px;padding:3px 8px;background:var(--bg3);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:11px;font-family:monospace" placeholder="YYYYMMDD"></td>' +
+      '<td style="padding:7px 10px">' +
+        '<input type="text" value="' + esc(row.item_text) + '" maxlength="50" ' +
+        'onchange="_caEingangRows[' + idx + '].item_text=this.value" ' +
+        'style="width:200px;padding:3px 8px;background:var(--bg3);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:11px"></td>' +
+      '<td style="padding:7px 10px;text-align:center">' + statusCell + '</td>' +
+      '</tr>';
+  }).join('');
+}
+
+async function execCaEingang() {
+  var pwd = document.getElementById('caEingangPwd').value;
+  if (!pwd) { alert('Bitte SAP-Passwort eingeben.'); return; }
+  if (!_caEingangRows.length) { alert('Keine Buchungszeilen vorhanden.'); return; }
+
+  var creds = AUTH.user || {};
+  var cfg   = getCfg();
+  var sys   = SAP_SYSTEMS[cfg.system] || SAP_SYSTEMS.SEP;
+
+  document.getElementById('caEingangExecBtn').disabled   = true;
+  document.getElementById('caEingangProgress').innerHTML =
+    '<span style="color:var(--warn)">⏳ Verbinde mit SAP ' + cfg.system + '…</span>';
+  document.getElementById('caEingangResults').innerHTML  = '';
+
+  var items = _caEingangRows.map(function(row) {
+    return {
+      bukrs:          row.bukrs,
+      amount:         row.amount,
+      currency:       row.currency,
+      doc_date:       row.doc_date,
+      item_text:      row.item_text,
+      invoice_nr:     row.invoice_nr,
+      gjahr:          row.gjahr,
+      period_nr:      row.period_nr,
+      tax_code:       row.tax_code,
+      business_place: row.business_place,
+      costcenter:     row.costcenter,
+    };
+  });
+
+  try {
+    var resp = await fetch(BRIDGE_URL + '/run', {
+      method:  'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        method: 'BAPI',
+        tcode:  'COST_ALLOC_EINGANG',
+        payload: {
+          _sap_auth: {
+            ashost: sys.ashost, sysnr: sys.sysnr,
+            client: sys.client, lang: sys.lang,
+            user: creds.sap_username || '', passwd: pwd,
+          },
+          items: items,
+        },
+      }),
+    });
+    var data = await resp.json();
+
+    // Ergebnisse in Zeilen zurückschreiben
+    if (Array.isArray(data.results)) {
+      data.results.forEach(function(res, i) {
+        if (_caEingangRows[i]) _caEingangRows[i].result = res;
+      });
+    }
+    renderCaEingangTable();
+
+    var ok  = data.ok_count  || 0;
+    var err = data.err_count || 0;
+    if (data.status === 'ok') {
+      document.getElementById('caEingangProgress').innerHTML =
+        '<span style="color:var(--ok);font-weight:700">✅ ' + ok + ' Eingangsrechnung(en) erfolgreich gebucht.</span>';
+    } else if (data.status === 'partial') {
+      document.getElementById('caEingangProgress').innerHTML =
+        '<span style="color:var(--warn);font-weight:700">⚠ ' + ok + ' OK · ' + err + ' Fehler — Details in der Tabelle.</span>';
+    } else {
+      document.getElementById('caEingangProgress').innerHTML =
+        '<span style="color:var(--err);font-weight:700">❌ ' + (data.message || (err + ' Fehler')) + '</span>';
+    }
+    // Ergebnis-Detail rendern
+    if (Array.isArray(data.results)) {
+      var detail = data.results.map(function(r) {
+        var color = r.status === 'ok' ? 'var(--ok)' : 'var(--err)';
+        var msg   = r.status === 'ok'
+          ? 'Beleg ' + esc(r.doc_nr || '?') + ' · ' + (r.amount||0).toLocaleString('de-DE',{minimumFractionDigits:2}) + ' ' + (r.currency||'EUR')
+          : esc(r.message || 'Fehler');
+        return '<div style="font-size:11px;padding:2px 0;color:' + color + '">' +
+          '<strong>' + esc(r.bukrs) + '</strong> → ' + msg + '</div>';
+      }).join('');
+      document.getElementById('caEingangResults').innerHTML =
+        '<div style="background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:10px 14px;margin-top:4px">' + detail + '</div>';
+    }
+  } catch(e) {
+    document.getElementById('caEingangProgress').innerHTML =
+      '<span style="color:var(--err)">❌ ' + esc(String(e.message || e)) + '</span>';
+  }
+  document.getElementById('caEingangExecBtn').disabled = false;
+  document.getElementById('caEingangPwd').value = '';
 }
 
 // ── Init: E-Mail-Daten beim Seitenstart laden ────────────────

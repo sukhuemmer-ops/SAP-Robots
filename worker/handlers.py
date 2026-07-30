@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import logging
 import os
-from datetime import datetime
+from datetime import datetime, date as _date
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Callable, Dict, Tuple
@@ -680,14 +680,16 @@ def _show_session_window(session) -> None:
 # SAP-System → Host-Mapping
 # ---------------------------------------------------------------------------
 _SAP_SYSTEM_HOSTS = {
-    "SEP": os.getenv("SAP_ASHOST_SEP", os.getenv("SAP_ASHOST", "172.28.189.8")),
+    # Feste Fallbacks – NICHT auf SAP_ASHOST zurückfallen (das zeigt auf SEQ)
+    "SEP": os.getenv("SAP_ASHOST_SEP", "172.28.189.8"),
     "SEQ": os.getenv("SAP_ASHOST_SEQ", "172.28.189.11"),
     "SEE": os.getenv("SAP_ASHOST_SEE", "172.28.189.14"),
 }
 _SAP_SYSTEM_SYSNR = {
-    "SEP": os.getenv("SAP_SYSNR_SEP", os.getenv("SAP_SYSNR", "06")),
-    "SEQ": os.getenv("SAP_SYSNR_SEQ", os.getenv("SAP_SYSNR", "06")),
-    "SEE": os.getenv("SAP_SYSNR_SEE", os.getenv("SAP_SYSNR", "06")),
+    # Feste Fallbacks – NICHT auf SAP_SYSNR zurückfallen (das zeigt auf 05 = SEQ)
+    "SEP": os.getenv("SAP_SYSNR_SEP", "06"),
+    "SEQ": os.getenv("SAP_SYSNR_SEQ", "05"),
+    "SEE": os.getenv("SAP_SYSNR_SEE", "06"),
 }
 # Optionale Per-System-User/Passwort-Overrides (SAP_USER_SEQ etc. in .env)
 _SAP_SYSTEM_USERS = {
@@ -702,23 +704,27 @@ _SAP_SYSTEM_PASSWDS = {
 }
 
 def _resolve_host(sap_auth: dict | None, env_params: dict) -> str:
-    """Mappt sap_system (SEP/SEQ/SEE) auf den korrekten Host."""
+    """Mappt sap_system (SEP/SEQ/SEE) auf den korrekten Host.
+    sap_system hat Vorrang vor ashost aus der Session (Session kann veralteten Host haben).
+    """
     auth = sap_auth or {}
-    if auth.get("ashost"):
-        return auth["ashost"]
     sys_id = auth.get("sap_system", "").upper()
     if sys_id in _SAP_SYSTEM_HOSTS:
         return _SAP_SYSTEM_HOSTS[sys_id]
+    if auth.get("ashost"):
+        return auth["ashost"]
     return env_params.get("ashost") or os.getenv("SAP_ASHOST", "172.28.189.8")
 
 def _resolve_sysnr(sap_auth: dict | None, env_params: dict) -> str:
-    """Mappt sap_system (SEP/SEQ/SEE) auf die korrekte Systemnummer."""
+    """Mappt sap_system (SEP/SEQ/SEE) auf die korrekte Systemnummer.
+    sap_system hat Vorrang vor sysnr aus der Session.
+    """
     auth = sap_auth or {}
-    if auth.get("sysnr"):
-        return auth["sysnr"]
     sys_id = auth.get("sap_system", "").upper()
     if sys_id in _SAP_SYSTEM_SYSNR:
         return _SAP_SYSTEM_SYSNR[sys_id]
+    if auth.get("sysnr"):
+        return auth["sysnr"]
     return env_params.get("sysnr") or os.getenv("SAP_SYSNR", "06")
 
 def _resolve_user(sap_auth: dict | None, env_params: dict) -> str:
@@ -796,9 +802,10 @@ def _rfc_connection_service_account(sap_auth: dict | None = None, config=None):
     env_params = build_sap_rfc_params("SAP")
     sys_id = (sap_auth or {}).get("sap_system", "").upper()
     # Per-System Service-Account bevorzugen (z.B. SAP_USER_SEQ=RFC_USER)
-    svc_user   = (_SAP_SYSTEM_USERS.get(sys_id) or
+    # Immer dynamisch aus os.getenv lesen – kein Bridge-Restart nach .env-Änderung nötig
+    svc_user   = (os.getenv(f"SAP_USER_{sys_id}") or _SAP_SYSTEM_USERS.get(sys_id) or
                   env_params.get("user") or os.getenv("SAP_USER", "RFC_COFACE"))
-    svc_passwd = (_SAP_SYSTEM_PASSWDS.get(sys_id) or
+    svc_passwd = (os.getenv(f"SAP_PASSWORD_{sys_id}") or _SAP_SYSTEM_PASSWDS.get(sys_id) or
                   env_params.get("passwd") or os.getenv("SAP_PASSWORD", ""))
     params = {
         "ashost": _resolve_host(sap_auth, env_params),
@@ -808,8 +815,12 @@ def _rfc_connection_service_account(sap_auth: dict | None = None, config=None):
         "passwd": svc_passwd,
         "lang":   (sap_auth or {}).get("lang") or env_params.get("lang") or os.getenv("SAP_LANG", "DE"),
     }
-    log.info("RFC-Verbindung Service-Account (RFCPING-Fallback): %s@%s Mdt.%s",
-             params["user"], params["ashost"], params["client"])
+    # Diagnose: Passwort-Quelle + ersten 3 Zeichen anzeigen (für SAP-Passwort-Debugging)
+    _pw_src = ("env:SAP_PASSWORD_" + sys_id if os.getenv(f"SAP_PASSWORD_{sys_id}")
+               else ("cached_dict" if _SAP_SYSTEM_PASSWDS.get(sys_id) else "global:SAP_PASSWORD"))
+    _pw_preview = (svc_passwd[:3] + "***") if len(svc_passwd) > 3 else "***"
+    log.info("RFC-Verbindung Service-Account (RFCPING-Fallback): %s@%s Mdt.%s  [pw-src=%s pw=%s]",
+             params["user"], params["ashost"], params["client"], _pw_src, _pw_preview)
     return Connection(config=config, **params) if config else Connection(**params)
 
 
@@ -864,12 +875,15 @@ def bapi_acc_document_post(task: dict, payload: dict) -> str:
                         item[f] = float(item[f])
                     except (TypeError, ValueError):
                         pass
+            # CURR_TYPE='00' (Belegwährung) muss gesetzt sein, sonst ignoriert SAP die Beträge
+            if isinstance(item, dict) and not item.get('CURR_TYPE'):
+                item['CURR_TYPE'] = '00'
 
-        # ACCOUNTTAX vorbereiten (P-10: RESY Vorsteuer V1/V4)
-        # Nur ITEMNO_ACC + TAX_CODE an BAPI übergeben – BAPITAX09 dieses Systems kennt
-        # TAX_BASE_AMOUNT / TAX_AMOUNT / COUNTRY / TAX_RATE nicht (RFC_INVALID_PARAMETER).
-        # Steuerbeträge laufen über CURRENCYAMOUNT (jeweils ein Eintrag pro ACCOUNTTAX-Item).
-        _TAX_BAPI_FIELDS = {"ITEMNO_ACC", "TAX_CODE"}
+        # ACCOUNTTAX vorbereiten (P-10: RESY Vorsteuer V1/V4; India tax_by_item FF/818)
+        # TAX_BASE_AMOUNT / TAX_AMOUNT / COUNTRY / TAX_RATE / AMT_DOCCUR nicht (RFC_INVALID_PARAMETER).
+        # Steuerbeträge laufen über CURRENCYAMOUNT (jeweils ein Eintrag pro ACCOUNTTAX-Item, CURR_TYPE='00').
+        # GL_ACCOUNT + ACCT_KEY: nur bei tax_by_item (z.B. 0439 India T001-XMWST='X').
+        _TAX_BAPI_FIELDS = {"ITEMNO_ACC", "TAX_CODE", "GL_ACCOUNT", "ACCT_KEY", "ITEMNO_TAX"}
         bapi_account_tax = []
         for item in (account_tax if isinstance(account_tax, list) else []):
             bapi_account_tax.append({k: v for k, v in item.items() if k in _TAX_BAPI_FIELDS})
@@ -878,6 +892,17 @@ def bapi_acc_document_post(task: dict, payload: dict) -> str:
                      len(bapi_account_tax),
                      ", ".join(f"{t.get('TAX_CODE','?')} Basis={item.get('TAX_BASE_AMOUNT',0):.2f} Steuer={item.get('TAX_AMOUNT',0):.2f}"
                                for t, item in zip(bapi_account_tax, account_tax)))
+
+        # USERNAME in DOCUMENTHEADER: von SAP auf diesem System als Pflichtfeld gefordert.
+        # Falls nicht bereits im Payload → aus sap_auth befüllen.
+        if not doc_header.get("USERNAME"):
+            _sap_user = (
+                (sap_auth or {}).get("sap_username")
+                or (sap_auth or {}).get("user")
+                or ""
+            )
+            if _sap_user:
+                doc_header["USERNAME"] = _sap_user.upper()
 
         # Datumsfelder normalisieren -> pyrfc erwartet YYYYMMDD (ohne Trennzeichen)
         for date_field in ("DOC_DATE", "PSTNG_DATE", "BASELINE_DATE"):
@@ -888,6 +913,24 @@ def bapi_acc_document_post(task: dict, payload: dict) -> str:
                     doc_header[date_field] = d.strftime("%Y%m%d")
                 except Exception:
                     pass  # unveraendert weitergeben - SAP gibt dann klare Fehlermeldung
+
+        # GL_ACCOUNT: Regel G-9 — immer 10-stellig zero-padded an SAP übergeben.
+        # Gilt für ACCOUNTGL, ACCOUNTTAX und ACCOUNTRECEIVABLE gleichermassen.
+        for _lst in (account_gl, account_tax, account_ar):
+            for _itm in (_lst if isinstance(_lst, list) else []):
+                raw_gl = _itm.get("GL_ACCOUNT")
+                if raw_gl is not None:
+                    _itm["GL_ACCOUNT"] = str(raw_gl).strip().zfill(10)
+
+        # BLINE_DATE in ACCOUNTPAYABLE: pyrfc erwartet datetime.date-Objekt (DATUM-Typ),
+        # keinen String — separate Konvertierung notwendig.
+        for ap_item in (account_ap if isinstance(account_ap, list) else []):
+            raw = ap_item.get("BLINE_DATE")
+            if raw and not isinstance(raw, _date):
+                try:
+                    ap_item["BLINE_DATE"] = parse_date(raw, default_today=False)
+                except Exception:
+                    pass
 
         # Trading Partner (Intercompany) -- Feld TRADE_ID in BAPIACGL09 (je GL-Position).
         # Akzeptiert aus dem Payload: "TRADE_ID", "trading_partner", "TRADING_PARTNER".
@@ -907,12 +950,14 @@ def bapi_acc_document_post(task: dict, payload: dict) -> str:
                     item["TRADE_ID"] = trading_partner
             log.info("BAPI_ACC_DOCUMENT_POST: TRADE_ID (Trading Partner) = %s", trading_partner)
 
-        log.info("BAPI_ACC_DOCUMENT_POST: BUKRS=%s BLART=%s USER=%s DOC_DATE=%s GL-Pos=%d",
+        import json as _json
+        log.info("BAPI_ACC_DOCUMENT_POST: BUKRS=%s BLART=%s USER=%s DOC_DATE=%s GL-Pos=%d AP-Pos=%d",
                  doc_header.get("COMP_CODE","?"),
                  doc_header.get("DOC_TYPE","?"),
                  doc_header.get("USERNAME","?"),
                  doc_header.get("DOC_DATE","?"),
-                 len(account_gl) if isinstance(account_gl, list) else 0)
+                 len(account_gl) if isinstance(account_gl, list) else 0,
+                 len(account_ap) if isinstance(account_ap, list) else 0)
 
         call_kwargs = dict(
             DOCUMENTHEADER=doc_header,
@@ -924,7 +969,62 @@ def bapi_acc_document_post(task: dict, payload: dict) -> str:
         if bapi_account_tax:
             call_kwargs["ACCOUNTTAX"] = bapi_account_tax
 
-        result = conn.call("BAPI_ACC_DOCUMENT_POST", **call_kwargs)
+        # Vollständigen Payload loggen für Diagnose (Beträge/Felder sichtbar)
+        try:
+            log.debug("BAPI_ACC_DOCUMENT_POST payload:\n%s",
+                      _json.dumps(call_kwargs, indent=2, default=str))
+        except Exception:
+            pass
+
+        from decimal import InvalidOperation as _DecInvOp
+
+        # ── Pre-Check via BAPI_ACC_DOCUMENT_CHECK ─────────────────────────────
+        # CHECK gibt nur RETURN zurück (keine BCD-Output-Tabellen) → wir können
+        # den echten SAP-Fehlertext lesen, bevor der decimal-Bug im POST zuschlägt.
+        try:
+            _chk = conn.call("BAPI_ACC_DOCUMENT_CHECK", **call_kwargs)
+            _chk_errs = [r for r in _chk.get("RETURN", []) if r.get("TYPE") in ("E", "A")]
+            _chk_warn = [r for r in _chk.get("RETURN", []) if r.get("TYPE") == "W"]
+            for r in _chk_warn:
+                log.warning("CHECK [W] %s/%s: %s (Feld: %s)",
+                            r.get("ID",""), r.get("NUMBER",""), r.get("MESSAGE",""), r.get("FIELD",""))
+            if _chk_errs:
+                for r in _chk_errs:
+                    log.error("CHECK [%s] %s/%s: %s (Feld: %s)",
+                              r["TYPE"], r.get("ID",""), r.get("NUMBER",""),
+                              r.get("MESSAGE",""), r.get("FIELD",""))
+                _detail = "; ".join(
+                    f"[{r.get('ID','?')}/{r.get('NUMBER','?')}] {r.get('MESSAGE','')}"
+                    for r in _chk_errs
+                )
+                raise RuntimeError(f"SAP-Validierungsfehler (CHECK): {_detail}")
+            log.info("BAPI_ACC_DOCUMENT_CHECK: OK (keine Fehler) → starte POST.")
+        except RuntimeError:
+            raise  # SAP-Validierungsfehler weitergeben
+        except _DecInvOp:
+            # CHECK hat ebenfalls decimal-Bug → überspringen, POST versuchen
+            log.warning("BAPI_ACC_DOCUMENT_CHECK: decimal-Bug (kein Lesefehler-Diagnose möglich) → weiter zu POST.")
+        except Exception as _chk_exc:
+            log.warning("BAPI_ACC_DOCUMENT_CHECK nicht verfügbar oder fehlgeschlagen: %s → weiter zu POST.", _chk_exc)
+
+        # ── Eigentlicher POST ──────────────────────────────────────────────────
+        try:
+            result = conn.call("BAPI_ACC_DOCUMENT_POST", **call_kwargs)
+        except _DecInvOp:
+            # pyrfc-Bug: leeres BCD-Feld in der BAPI-Antwortstruktur.
+            # Tritt auf wenn SAP die Buchung ablehnt (leere Output-Tabellen → leere BCD-Felder).
+            # BAPI_ACC_DOCUMENT_CHECK oben hätte den echten Fehler gezeigt.
+            log.error("BAPI_ACC_DOCUMENT_POST: pyrfc decimal-Bug (leere BCD-Felder in Antwort – BAPI abgelehnt).")
+            try:
+                conn.call("BAPI_TRANSACTION_ROLLBACK")
+                log.info("BAPI_TRANSACTION_ROLLBACK ausgeführt.")
+            except Exception:
+                pass
+            raise RuntimeError(
+                "SAP-Buchung fehlgeschlagen (pyrfc decimal-Bug – RETURN nicht lesbar). "
+                "Bitte CHECK-Fehler im Log prüfen. Kein Beleg angelegt."
+            )
+
         # Alle RETURN-Meldungen loggen für Diagnose
         for r in result.get("RETURN", []):
             lvl = (logging.ERROR if r["TYPE"] in ("E","A")
@@ -958,6 +1058,309 @@ def bapi_acc_document_post(task: dict, payload: dict) -> str:
         return {"doc_number": doc_nr or obj_key or "?", "obj_key": obj_key}
     finally:
         conn.close()
+
+
+# ---------------------------------------------------------------------------
+# FI -- Cost-Allocation Eingangsrechnung (AP) bei lokalen Gesellschaften
+# ---------------------------------------------------------------------------
+# Steuercode + Geschäftsstelle je Buchungskreis (aus Buchungslogik-Excel)
+_CA_TAX_BY_BUKRS = {
+    # tax_on_ap=True  → TAX_CODE auf ACCOUNTPAYABLE statt ACCOUNTGL (FF/818 "taxes by item active")
+    # taxjurcode      → TAXJURCODE auf Aufwands-GL erforderlich (FF/718 jurisdiction code)
+    "0334": {"tax_code": "WH", "business_place": "", "tax_on_ap": True},
+    "0436": {"tax_code": "J0", "business_place": "C199"},
+    "0437": {"tax_code": "S1", "business_place": ""},
+    "0438": {"tax_code": "V0", "business_place": "0438"},
+    "0439": {"tax_code": "VQ", "business_place": "0004", "section_code": "0004", "tax_on_ap": True},
+    "0440": {"tax_code": "U0", "business_place": "", "taxjurcode": "MI0000000"},
+}
+
+# Erwerbssteuer / Reverse-Charge-USt — Buchungsmuster aus historischen SAP-Belegen
+# 0437 Slovakia (S1):  GL 480600 (Haben) + GL 260600 (Soll), Rate 23 %
+# 0334 France   (WH):  GL 262800 (Haben) + GL 260600 (Soll), Rate 20 %
+_CA_ACQ_TAX = {
+    # Kontenschlüssel (ACCT_KEY) aus SAP Structure Editor / Test-Buchung 17.03.2026:
+    #   MWS = Mehrwertsteuer-Ausgabe (Output-Steuer / HABEN → Verbindlichkeit FA)
+    #   VST = Vorsteuer              (Input-Steuer  / SOLL  → Erstattungsanspruch)
+    # CURRENCYAMOUNT nutzt TAX_AMT (nicht AMT_DOCCUR) für Steuerlinien.
+    # Extra CURRENCYAMOUNT-Pos. (letzte) mit AMT_BASE = Steuerbemessungsgrundlage.
+    "0437": {"rate": 0.23, "gl_haben": "480600", "acct_key_h": "MWS",
+                           "gl_soll":  "260600", "acct_key_s": "VST",
+             "text": "Erwerbsteuer S1"},
+    "0334": {"rate": 0.20, "gl_haben": "262800", "acct_key_h": "MWS",
+                           "gl_soll":  "260600", "acct_key_s": "VST",
+             "text": "Einfuhr-USt/Erwerbsteuer WH"},
+}
+
+def cost_allocation_eingang(task: dict, payload: dict) -> dict:
+    """
+    Bucht Eingangsrechnungen (AP) für Cost-Allocation bei lokalen Tochtergesellschaften.
+    Pro BUKRS: Lieferant L372961 (Haben/KR) + Aufwandskonto 619000 (Soll) + KST {BUKRS}-5019.
+    payload.items = [{bukrs, amount, currency, doc_date, item_text, invoice_nr, gjahr, period_nr}]
+    """
+    sap_auth = payload.get("_sap_auth") or {}
+    items    = payload.get("items") or []
+
+    use_service_acct = bool(sap_auth.get("use_service_account"))
+    try:
+        if use_service_acct:
+            log.info("CA-Buchung: verwende Service-Account aus .env, System aus sap_auth.")
+            conn = _rfc_connection_service_account(sap_auth)
+        else:
+            try:
+                conn = _rfc_connection_with_auth(sap_auth)
+            except Exception as e_inner:
+                if "RFC_NO_AUTHORITY" in str(e_inner) or "RFCPING" in str(e_inner):
+                    user_disp = sap_auth.get("sap_username") or sap_auth.get("user") or "?"
+                    sys_id    = sap_auth.get("sap_system") or "?"
+                    log.info("CA-Buchung: %s hat keine S_RFC für RFCPING auf %s → Fallback Service-Account.",
+                             user_disp, sys_id)
+                    conn = _rfc_connection_service_account(sap_auth)
+                else:
+                    raise
+    except Exception as e:
+        return {"status": "error", "message": f"SAP-Verbindung fehlgeschlagen: {str(e)[:120]}"}
+
+    results = []
+    try:
+        from decimal import InvalidOperation as _DecInvOp
+        # Hilfsfunktion: ITEMNO_ACC wie _buildFb01Payload (JS) → 10-stellig zero-padded
+        def _pad_item(n): return str(n).zfill(10)
+        # GL-Konto 10-stellig zero-padded (BAPIACGL09.GL_ACCOUNT ist CHAR10)
+        def _pad_gl(gl):  return str(gl).zfill(10)
+
+        for item in items:
+            bukrs      = str(item.get("bukrs", "")).strip().zfill(4)
+            amount     = float(item.get("amount", 0))
+            currency   = str(item.get("currency", "EUR")).strip()
+            doc_date   = str(item.get("doc_date", "")).replace("-", "").strip()   # YYYYMMDD
+            item_text  = str(item.get("item_text", "Cost Allocation"))[:50]
+            invoice_nr = str(item.get("invoice_nr", ""))[:16]
+            gjahr      = str(item.get("gjahr", doc_date[:4] if len(doc_date) >= 4 else ""))
+            period_nr  = str(item.get("period_nr", "")).strip()
+            tax_cfg    = _CA_TAX_BY_BUKRS.get(bukrs, {"tax_code": "Z4", "business_place": ""})
+            tax_code   = str(item.get("tax_code") or tax_cfg["tax_code"]).strip()
+            costcenter = str(item.get("costcenter") or f"{bukrs}-5019").strip()
+            user       = (sap_auth.get("sap_username") or sap_auth.get("user") or "").upper()
+
+            # Belegdatum als date-Objekt für BLINE_DATE (pyrfc erwartet datetime.date)
+            try:
+                from datetime import date as _dt_date
+                bline = _dt_date(int(doc_date[:4]), int(doc_date[4:6]), int(doc_date[6:8]))
+            except Exception:
+                bline = None
+
+            # ── DOCUMENTHEADER – exakt wie _buildFb01Payload ─────────────────
+            doc_header = {
+                "COMP_CODE":  bukrs,
+                "DOC_DATE":   doc_date,
+                "PSTNG_DATE": doc_date,
+                "DOC_TYPE":   "KR",
+                "USERNAME":   user,
+                "HEADER_TXT": item_text[:25],
+                "REF_DOC_NO": invoice_nr,
+            }
+            if gjahr:
+                doc_header["FISC_YEAR"] = gjahr
+            if period_nr:
+                try:
+                    doc_header["FIS_PERIOD"] = str(int(period_nr)).zfill(2)
+                except Exception:
+                    pass
+
+            biz_place    = str(item.get("business_place") or tax_cfg.get("business_place", "")).strip()
+            section_code = str(item.get("section_code")  or tax_cfg.get("section_code",   "")).strip()
+            # tax_on_ap: TAX_CODE auf AP-Pos. statt GL (0439 India: FF/818 "taxes by item active")
+            tax_on_ap    = bool(tax_cfg.get("tax_on_ap", False))
+            # taxjurcode: US-Jurisdiktion für FF/718 (0440 USA: MI0000000)
+            taxjurcode   = str(item.get("taxjurcode") or tax_cfg.get("taxjurcode", "")).strip()
+
+            # ── ACCOUNTPAYABLE Pos. 0000000001 ───────────────────────────────
+            # BUSINESSPLACE + SECTIONCODE: Felder existieren in BAPIACAP09 (SEP bestätigt)
+            ap_item = {
+                "ITEMNO_ACC": _pad_item(1),
+                "VENDOR_NO":  "L372961",
+            }
+            if bline:
+                ap_item["BLINE_DATE"] = bline
+            if item_text:
+                ap_item["ITEM_TEXT"] = item_text
+            if biz_place:
+                ap_item["BUSINESSPLACE"] = biz_place
+            if section_code:
+                ap_item["SECTIONCODE"] = section_code
+            # 0439: "taxes by item" aktiv → TAX_CODE muss auf AP-Pos. (nicht GL)
+            if tax_on_ap:
+                ap_item["TAX_CODE"] = tax_code
+
+            # ── ACCOUNTGL + CURRENCYAMOUNT – wie _buildFb01Payload ───────────
+            item_no  = 1
+            gl_items = []
+            curr_amount = [
+                # AP = HABEN (Kredit an Lieferant) → negativer Betrag
+                {"ITEMNO_ACC": _pad_item(1), "CURRENCY": currency,
+                 "AMT_DOCCUR": float(-amount), "CURR_TYPE": "00"},
+            ]
+
+            item_no += 1
+            gl_expense = {
+                "ITEMNO_ACC": _pad_item(item_no),
+                "GL_ACCOUNT": _pad_gl("619000"),   # → "0000619000"
+                "COSTCENTER": costcenter,
+                "ITEM_TEXT":  item_text,
+            }
+            # 0439: TAX_CODE ist auf AP-Pos. → auf GL NICHT setzen (FF/818)
+            # Alle anderen: TAX_CODE auf GL-Linie
+            if not tax_on_ap:
+                gl_expense["TAX_CODE"] = tax_code
+            # 0440: Jurisdiktion für US-Steuer (FF/718)
+            if taxjurcode:
+                gl_expense["TAXJURCODE"] = taxjurcode
+            gl_items.append(gl_expense)
+
+            # Aufwands-CURRENCYAMOUNT (kein AMT_BASE hier — kommt als eigene Extra-Pos.)
+            acq_cfg = _CA_ACQ_TAX.get(bukrs)
+            curr_amount.append({"ITEMNO_ACC": _pad_item(item_no), "CURRENCY": currency,
+                                 "AMT_DOCCUR": float(amount), "CURR_TYPE": "00"})
+
+            # ── Erwerbssteuer / Reverse-Charge-USt (0437 Slovakia 23%, 0334 France 20%) ──
+            # Buchungsmuster aus SAP Structure Editor (Test-Buchung BUKRS=0334):
+            #
+            #  ACCOUNTTAX:
+            #    Pos.3  GL=260600  ACCT_KEY=VST  TAX_CODE=WH   (Vorsteuer SOLL)
+            #    Pos.4  GL=262800  ACCT_KEY=MWS  TAX_CODE=WH   (Mehrwertsteuer HABEN)
+            #
+            #  CURRENCYAMOUNT:
+            #    Pos.3  TAX_AMT=+Steuerbetrag   (SOLL  → positiv)
+            #    Pos.4  TAX_AMT=-Steuerbetrag   (HABEN → negativ)
+            #    Pos.5  AMT_BASE=Nettobetrag    (extra Basisposition, kein Konto)
+            #
+            #  Ursachen früherer Fehler:
+            #    FF/848 "tax base 0"  → AMT_DOCCUR statt TAX_AMT für Steuerlinien
+            #    RW/619 "ESA wrong"   → falscher ACCT_KEY (ESA/ESE statt MWS/VST)
+            #    FS/214 "tax code"    → Steuerkonten ohne TAX_CODE in ACCOUNTGL
+            account_tax = []
+            if acq_cfg:
+                acq_amount = round(amount * acq_cfg["rate"], 2)
+
+                # Pos. 3: Input-Steuer SOLL — Vorsteuer (VST)
+                # Bestätigt durch SAP Structure Editor Test (SEQ, 17.03.2026, Doc 1900032113):
+                # CURRENCYAMOUNT nutzt AMT_DOCCUR (positiv) + AMT_BASE = Nettobetrag
+                item_no += 1
+                account_tax.append({
+                    "ITEMNO_ACC": _pad_item(item_no),
+                    "GL_ACCOUNT": _pad_gl(acq_cfg["gl_soll"]),    # 0000260600
+                    "ACCT_KEY":   acq_cfg["acct_key_s"],           # VST
+                    "TAX_CODE":   tax_code,
+                })
+                curr_amount.append({
+                    "ITEMNO_ACC": _pad_item(item_no), "CURRENCY": currency,
+                    "AMT_DOCCUR": float(acq_amount),   # SOLL → positiv
+                    "AMT_BASE":   float(amount),        # Steuerbemessungsgrundlage
+                    "CURR_TYPE":  "00"
+                })
+
+                # Pos. 4: Output-Steuer HABEN — Mehrwertsteuer (MWS)
+                item_no += 1
+                account_tax.append({
+                    "ITEMNO_ACC": _pad_item(item_no),
+                    "GL_ACCOUNT": _pad_gl(acq_cfg["gl_haben"]),    # 0000262800
+                    "ACCT_KEY":   acq_cfg["acct_key_h"],            # MWS
+                    "TAX_CODE":   tax_code,
+                })
+                curr_amount.append({
+                    "ITEMNO_ACC": _pad_item(item_no), "CURRENCY": currency,
+                    "AMT_DOCCUR": float(-acq_amount),  # HABEN → negativ
+                    "AMT_BASE":   float(amount),        # Steuerbemessungsgrundlage
+                    "CURR_TYPE":  "00"
+                })
+
+                # Pos. 5: Steuerbemessungsgrundlage — extra CURRENCYAMOUNT (kein Konto)
+                item_no += 1
+                curr_amount.append({
+                    "ITEMNO_ACC": _pad_item(item_no), "CURRENCY": currency,
+                    "AMT_DOCCUR": 0.0,
+                    "AMT_BASE":   float(amount),
+                    "CURR_TYPE":  "00"
+                })
+
+                log.info("CA-Eingang Erwerbssteuer (ACCOUNTTAX MWS/VST + TAX_AMT): "
+                         "BUKRS=%s Rate=%.0f%% Steuer=%.2f Basis=%.2f "
+                         "SOLL=%s(VST) HABEN=%s(MWS)",
+                         bukrs, acq_cfg["rate"] * 100, acq_amount, amount,
+                         acq_cfg["gl_soll"], acq_cfg["gl_haben"])
+
+            log.info("CA-Eingang: BUKRS=%s Betrag=%.2f %s KST=%s TaxCode=%s TaxOnAP=%s "
+                     "JurCode=%s RefDoc=%s GL=%d TAX=%d",
+                     bukrs, amount, currency, costcenter, tax_code,
+                     tax_on_ap, taxjurcode or "-", invoice_nr, len(gl_items), len(account_tax))
+
+            call_kwargs = dict(
+                DOCUMENTHEADER=doc_header,
+                ACCOUNTGL=gl_items,
+                ACCOUNTPAYABLE=[ap_item],
+                CURRENCYAMOUNT=curr_amount,
+            )
+            if account_tax:
+                call_kwargs["ACCOUNTTAX"] = account_tax
+
+            try:
+                result = conn.call("BAPI_ACC_DOCUMENT_POST", **call_kwargs)
+            except _DecInvOp:
+                log.error("CA-Eingang: pyrfc decimal-Bug (BUKRS=%s) – Buchung abgelehnt.", bukrs)
+                try:
+                    conn.call("BAPI_TRANSACTION_ROLLBACK")
+                except Exception:
+                    pass
+                results.append({"bukrs": bukrs, "status": "error",
+                                 "message": "SAP-Buchung fehlgeschlagen (decimal-Bug). Kein Beleg."})
+                continue
+
+            for r in result.get("RETURN", []):
+                lvl = (logging.ERROR if r["TYPE"] in ("E", "A") else
+                       logging.WARNING if r["TYPE"] == "W" else logging.INFO)
+                log.log(lvl, "CA-Eingang RETURN [%s] %s: %s", r["TYPE"],
+                        r.get("ID", ""), r.get("MESSAGE", ""))
+
+            errs = [r for r in result.get("RETURN", []) if r["TYPE"] in ("E", "A")]
+            if errs:
+                detail = "; ".join(f"[{r.get('ID','?')}/{r.get('NUMBER','?')}] {r['MESSAGE']}" for r in errs)
+                try:
+                    conn.call("BAPI_TRANSACTION_ROLLBACK")
+                except Exception:
+                    pass
+                results.append({"bukrs": bukrs, "status": "error", "message": detail})
+                log.error("CA-Eingang FEHLER BUKRS=%s: %s", bukrs, detail)
+                continue
+
+            conn.call("BAPI_TRANSACTION_COMMIT", WAIT="X")
+            obj_key = result.get("OBJ_KEY") or result.get("OBJECTKEY") or ""
+            doc_nr  = ""
+            if obj_key:
+                for token in obj_key.split():
+                    if token and token[0].isdigit():
+                        doc_nr = token[:10]
+                        break
+                if not doc_nr:
+                    doc_nr = obj_key[:10]
+            results.append({"bukrs": bukrs, "status": "ok", "doc_nr": doc_nr,
+                             "amount": amount, "currency": currency})
+            log.info("CA-Eingang OK: BUKRS=%s Beleg=%s", bukrs, doc_nr)
+
+    finally:
+        try:
+            conn.close()
+        except Exception:
+            pass
+
+    ok_cnt  = sum(1 for r in results if r["status"] == "ok")
+    err_cnt = sum(1 for r in results if r["status"] == "error")
+    return {
+        "status":    "ok" if err_cnt == 0 else ("partial" if ok_cnt > 0 else "error"),
+        "results":   results,
+        "ok_count":  ok_cnt,
+        "err_count": err_cnt,
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -1037,34 +1440,52 @@ def bapi_acc_document_rev(task: dict, payload: dict) -> str:
             log.warning("BAPI_ACC_DOCUMENT_REV nicht verfügbar in diesem SAP-System (%s). "
                         "Versuche Fallback FI_DOCUMENT_REVERSE.", _exc_str[:80])
 
-            # Versuch 2: FI_DOCUMENT_REVERSE (älteres FM, breiter verfügbar)
+            # Versuch 2a: FI_DOCUMENT_REVERSE ohne I_-Präfix (SEP-Variante)
             try:
                 result2 = conn.call(
                     "FI_DOCUMENT_REVERSE",
-                    I_BUKRS=bukrs,
-                    I_BELNR=belnr,
-                    I_GJAHR=gjahr,
-                    I_BUDAT=today,
-                    I_BLDAT=today,
-                    I_STGRD="01",
+                    BUKRS=bukrs,
+                    BELNR=belnr,
+                    GJAHR=gjahr,
+                    BUDAT=today,
+                    BLDAT=today,
+                    STGRD="01",
                 )
-                storno_doc = (result2.get("E_BELNR") or result2.get("BELNR_NEW") or "").strip()
-                if not storno_doc:
-                    storno_doc = ""
+                storno_doc = (result2.get("BELNR_NEW") or result2.get("E_BELNR") or "").strip()
                 conn.call("BAPI_TRANSACTION_COMMIT", WAIT="X")
-                log.info("FI_DOCUMENT_REVERSE OK: Stornobeleg %s", storno_doc)
+                log.info("FI_DOCUMENT_REVERSE (ohne I_) OK: Stornobeleg %s", storno_doc)
 
-            except Exception as _fb_exc:
-                _fb_str = str(_fb_exc)
-                if "FU_NOT_FOUND" in _fb_str or "FL 046" in _fb_str or "Number:046" in _fb_str:
-                    # Beide FMs fehlen → klare Handlungsanweisung
-                    raise RuntimeError(
-                        "SAP-Konfigurationsfehler: Weder BAPI_ACC_DOCUMENT_REV noch FI_DOCUMENT_REVERSE "
-                        f"sind im System verfügbar (ashost={conn.get_connection_attributes().get('partnerHost','')}). "
-                        "Bitte SAP Basis bitten, den Funktionsbaustein BAPI_ACC_DOCUMENT_REV zu aktivieren. "
-                        f"Alternativ: Beleg {belnr}/{bukrs}/{gjahr} manuell in SAP über Transaktion FB08 stornieren."
-                    ) from None
-                raise  # anderer Fehler von FI_DOCUMENT_REVERSE
+            except Exception as _fb2_exc:
+                _fb2_str = str(_fb2_exc)
+                if "RFC_INVALID_PARAMETER" not in _fb2_str and "FU_NOT_FOUND" not in _fb2_str:
+                    raise  # echter Fehler → direkt weiterwerfen
+
+                # Versuch 2b: FI_DOCUMENT_REVERSE mit I_-Präfix (klassische Variante)
+                log.warning("FI_DOCUMENT_REVERSE ohne I_-Präfix fehlgeschlagen (%s). "
+                            "Versuche mit I_-Präfix.", _fb2_str[:80])
+                try:
+                    result2 = conn.call(
+                        "FI_DOCUMENT_REVERSE",
+                        I_BUKRS=bukrs,
+                        I_BELNR=belnr,
+                        I_GJAHR=gjahr,
+                        I_BUDAT=today,
+                        I_BLDAT=today,
+                        I_STGRD="01",
+                    )
+                    storno_doc = (result2.get("E_BELNR") or result2.get("BELNR_NEW") or "").strip()
+                    conn.call("BAPI_TRANSACTION_COMMIT", WAIT="X")
+                    log.info("FI_DOCUMENT_REVERSE (I_-Präfix) OK: Stornobeleg %s", storno_doc)
+
+                except Exception as _fb_exc:
+                    _fb_str = str(_fb_exc)
+                    if "FU_NOT_FOUND" in _fb_str or "FL 046" in _fb_str or "Number:046" in _fb_str:
+                        raise RuntimeError(
+                            "SAP-Konfigurationsfehler: Weder BAPI_ACC_DOCUMENT_REV noch FI_DOCUMENT_REVERSE "
+                            f"sind im System verfügbar. "
+                            f"Alternativ: Beleg {belnr}/{bukrs}/{gjahr} manuell in SAP über FB08 stornieren."
+                        ) from None
+                    raise
 
         storno_doc = storno_doc or "(kein Stornobeleg)"
         log.info("Storno abgeschlossen: Stornobeleg %s", storno_doc)
@@ -3503,53 +3924,538 @@ def copa_sales_report(task: dict, payload: dict) -> dict:
     customer_filter = (payload.get("customer_filter") or "").strip()
     material_filter = (payload.get("material_filter") or "").strip()
 
-    try:
-        conn = _rfc_connection_with_auth(sap_auth)
-    except Exception as _conn_exc:
-        _exc_str = str(_conn_exc)
-        if "RFC_NO_AUTHORITY" in _exc_str and "RFCPING" in _exc_str:
-            sys_id    = (sap_auth or {}).get("sap_system", "").upper() or "SAP"
-            user_disp = (sap_auth or {}).get("user") or (sap_auth or {}).get("sap_username", "?")
-            log.warning(
-                "COPA-Import: %s hat keine S_RFC für RFCPING auf %s → Fallback Service-Account.",
-                user_disp, sys_id,
-            )
-            conn = _rfc_connection_service_account(sap_auth)
-        else:
-            raise
+    # CO-PA-Lesezugriff immer über Service-Account (RFC_COFACE) —
+    # COPA-Tabellen erfordern spezielle Leseberechtigungen, die HUEMMKMA nicht hat.
+    sys_id = (sap_auth or {}).get("sap_system", "").upper() or "SAP"
+    log.info("COPA-Import: verwende Service-Account für CE1-Lesezugriff auf %s.", sys_id)
+    conn = _rfc_connection_service_account(sap_auth)
 
     try:
         rows = []
 
         if source == "copa":
             concern = (payload.get("operating_concern") or "0001").strip()
-            table   = "CE4" + concern
-            options = []
-            if date_from_sap:
-                options.append({"TEXT": "BUDAT >= '" + date_from_sap + "'"})
-            if date_to_sap:
-                options.append({"TEXT": "AND BUDAT <= '" + date_to_sap + "'"})
-            if comp_codes:
-                codes_str = ",".join("'" + c + "'" for c in comp_codes)
-                options.append({"TEXT": "AND BUKRS IN (" + codes_str + ")"})
+            # CE1xxxx = CO-PA Ist-Einzelposten Cost-Based (was KE24 anzeigt)
+            # CE2xxxx = Plan-Einzelposten
+            # CE4xxxx = Ergebnissegmente (Stamm)
+            table = "CE1" + concern
 
-            fields = ["BUKRS", "KNDNR", "ARTNR", "BUDAT", "WRBTR", "WAERS"]
+            def _is_table_empty_err(ex):
+                s = str(ex)
+                return "TABLE_WITHOUT_DATA" in s or ("718" in s and "AD" in s)
+
+            # --- WHERE-Filter: GJAHR + PERDE ---
+            # VRGAR = 'F' NICHT im WHERE: RFC_READ_TABLE kann VRGAR in CE1-Tabellen
+            # nicht als WHERE-Bedingung auswerten (TABLE_WITHOUT_DATA trotz vorhandener Daten).
+            # VRGAR wird stattdessen client-seitig gefiltert.
+            # BUKRS wird nach DD03L-Bestätigung ergänzt (s.u.).
+            options    = []
+            first_cond = True
+            if dt_from:
+                options.append({"TEXT": "GJAHR >= '" + dt_from.strftime("%Y") + "'"})
+                first_cond = False
+            if dt_to:
+                pfx = "" if first_cond else "AND "
+                options.append({"TEXT": pfx + "GJAHR <= '" + dt_to.strftime("%Y") + "'"})
+                first_cond = False
+            # PERDE (Buchungsperiode 001-012) ergänzen wenn Datum-Range innerhalb eines Jahres liegt
+            # → drastisch weniger Zeilen (CE11000 hat > 16.000 Zeilen/Jahr!)
+            if dt_from and dt_to and dt_from.year == dt_to.year:
+                options.append({"TEXT": "AND PERDE >= '" + str(dt_from.month).zfill(3) + "'"})
+                options.append({"TEXT": "AND PERDE <= '" + str(dt_to.month).zfill(3) + "'"})
+                log.info("COPA: PERDE-WHERE ergänzt: %s–%s (Monat %d–%d in GJAHR %d).",
+                         str(dt_from.month).zfill(3), str(dt_to.month).zfill(3),
+                         dt_from.month, dt_to.month, dt_from.year)
+            log.info("COPA: WHERE initial: %s", [o["TEXT"] for o in options])
+
+            # --- Felder: RFC_READ_TABLE Limit 512 Bytes/Zeile ---
+            # CE11000 ist sehr breit (VVxxx-Wertfelder) → nur benötigte Felder angeben.
+            # Basis-Felder (aus SE16N bestätigt, ~63 Bytes): BUKRS optional
+            # Platzhalter — werden nach DD03L-Validierung neu gesetzt (s.u.)
+            base_no_bukrs = ["GJAHR", "PERDE", "BUDAT", "VRGAR", "WAERS", "VBELN", "KNDNR", "ARTNR"]
+            base_w_bukrs  = base_no_bukrs + ["BUKRS"]  # Kompatibilitäts-Alias
+
+            # --- DD03L: alle Felder von CE1xxxx lesen ---
+            amount_vv  = []   # CURR-Felder  = Betragsfelder
+            qty_vv     = []   # QUAN-Felder  = Mengenfelder
+            rev_vv     = []   # VVU*/VVE*    = Revenue-Kandidaten
+            cost_vv    = []   # VVK*/WEINS   = Kostenfelder (COGS-Kostenschichtung)
+            dd_all_fns = set()  # alle Feldnamen lt. DDIC
             try:
-                copa_rows = _rfc_read(conn, table, fields, options, maxrows=maxrows)
-            except Exception as e:
-                return {"status": "error", "message": "CE4-Tabelle '" + table + "' nicht lesbar: " + str(e)}
+                dd_opts = [{"TEXT": "TABNAME = '" + table + "'"}]
+                dd_rows = _rfc_read(conn, "DD03L",
+                                    ["FIELDNAME", "DATATYPE", "LENG"],
+                                    dd_opts, maxrows=400)
+                for dr in dd_rows:
+                    fn = (dr.get("FIELDNAME") or "").strip()
+                    dt = (dr.get("DATATYPE") or "").strip()
+                    if not fn or fn.startswith("."):
+                        continue
+                    dd_all_fns.add(fn)
+                    if fn.startswith("VV"):
+                        if dt in ("CURR", "DEC", "FLTP"):
+                            amount_vv.append(fn)
+                            if fn.startswith("VVK"):
+                                cost_vv.append(fn)   # Kostenfeld (VVK05=Rohst., VVK10=Kauft., ...)
+                        elif dt == "QUAN":
+                            qty_vv.append(fn)
+                    # ERLOS = Revenue, ABSMG = Sales Quantity — standard COPA-Felder (kein VV-Prefix)
+                    elif fn == "ERLOS" and dt in ("CURR", "DEC", "FLTP"):
+                        amount_vv.append(fn)   # Fallback nach VVU/VVE
+                    elif fn == "ABSMG" and dt in ("QUAN", "DEC", "FLTP"):
+                        qty_vv.insert(0, fn)   # Primäres Mengenfeld (VVP01 als Fallback)
+                    # WEINS = Wareneinsatz (Goods Usage) — kein VV-Prefix, kein ERLOS
+                    elif fn == "WEINS" and dt in ("CURR", "DEC", "FLTP"):
+                        cost_vv.insert(0, fn)  # Erster Kostenkomplex
+                rev_vv = [f for f in amount_vv
+                          if f.startswith("VVU") or f.startswith("VVE") or f == "ERLOS"]
+                # Explizit-Fallback: bekannte Kostenfelder erzwingen, falls DD03L sie nicht fand
+                # (passiert wenn DATATYPE in DD03L ≠ CURR/DEC/FLTP oder DD03L nicht lesbar)
+                for _xf in ["WEINS", "VVK05", "VVK10", "VVK15"]:
+                    if _xf in dd_all_fns and _xf not in cost_vv:
+                        cost_vv.insert(0 if _xf == "WEINS" else len(cost_vv), _xf)
+                        log.info("COPA: Kostenfeld %s explizit ergänzt (DD03L-Fallback).", _xf)
+                log.info("COPA DD03L: %d Felder gesamt, %d Betrag (%d Revenue), %d Menge, %d Kosten in %s.",
+                         len(dd_all_fns), len(amount_vv), len(rev_vv), len(qty_vv), len(cost_vv), table)
+                if rev_vv:
+                    log.info("COPA Revenue-Kand.: %s", rev_vv)
+                if qty_vv:
+                    log.info("COPA Mengenfelder : %s", qty_vv)
+                if cost_vv:
+                    log.info("COPA Kostenfelder : %s", cost_vv[:8])
+            except Exception as _de:
+                log.warning("COPA: DD03L für %s nicht lesbar: %s", table, str(_de)[:100])
+
+            # BUKRS in WHERE ergänzen → drastisch weniger Zeilen (5000-Limit-Schutz)
+            # SAP speichert BUKRS intern 4-stellig mit führenden Nullen → '0435'
+            if comp_codes and "BUKRS" in dd_all_fns:
+                codes_4d = list({c.zfill(4) for c in comp_codes})
+                pfx = "AND " if options else ""
+                if len(codes_4d) == 1:
+                    options.append({"TEXT": pfx + "BUKRS = '" + codes_4d[0] + "'"})
+                else:
+                    # Mehrere Buchungskreise: OR-Verknüpfung (bleibt <72 Zeichen für ≤5 Codes)
+                    cond = " OR ".join("BUKRS = '" + c + "'" for c in codes_4d)
+                    options.append({"TEXT": pfx + "(" + cond + ")"})
+                log.info("COPA: WHERE BUKRS=%s ergänzt → %s", codes_4d,
+                         [o["TEXT"] for o in options])
+            elif comp_codes:
+                log.warning("COPA: BUKRS nicht in DDIC — WHERE-Filter auf Buchungskreis nicht möglich!")
+
+            # Basis-Felder: nur nehmen wenn in DD03L bestätigt
+            # WICHTIG: Nicht-existente Felder in RFC_READ_TABLE FIELDS → TABLE_WITHOUT_DATA (nicht FIELD_NOT_VALID)!
+            # WRTTP = Währungstyp (10=BuKrs-Währg, 12=BuKrs+PrCtr, B0=Konzernwährg, B2=Konzern+PrCtr)
+            # KE24 filtert standardmäßig auf WRTTP='10' → wir müssen dasselbe tun!
+            _must_cands = ["GJAHR", "PERDE", "BUDAT", "VRGAR", "WRTTP"]
+            _opt_cands  = ["VBELN", "KNDNR", "ARTNR", "BUKRS", "VKORG", "FKART", "AUBEL", "VRKME", "ABSMG_ME"]
+            # VKORG     = Verkaufsorganisation (SOrg in KE24, z.B. "C060")
+            # FKART     = Faktura-Art (BllT in KE24, z.B. "ZAF1", "ZAF2")
+            # AUBEL     = Kundenauftrag (Sales Order in KE24)
+            # VRKME     = Verkaufsmengeneinheit (ME-Spalte, oft nicht in CE11000)
+            # ABSMG_ME  = Mengeneinheit zu ABSMG (Abrechnungsmenge), Data Element MEINS
+            # Bekannte Kostenfelder: immer in Base-Felder aufnehmen (unabhängig vom value_tries-Fallback)
+            _cost_cands = ["WEINS", "VVK05", "VVK10", "VVK15"]
+            if dd_all_fns:
+                _must = [f for f in _must_cands if f in dd_all_fns]
+                _skip_must = [f for f in _must_cands if f not in dd_all_fns]
+                if _skip_must:
+                    log.warning("COPA: Felder nicht in CE11000-DDIC, werden entfernt: %s", _skip_must)
+                _confirmed_opt = [f for f in _opt_cands if f in dd_all_fns]
+                _skip_opt = [f for f in _opt_cands if f not in dd_all_fns]
+                if _skip_opt:
+                    log.info("COPA: Opt. Felder nicht in DDIC: %s", _skip_opt)
+                _confirmed_cost = [f for f in _cost_cands if f in dd_all_fns]
+                _skip_cost = [f for f in _cost_cands if f not in dd_all_fns]
+                if _skip_cost:
+                    log.info("COPA: Kostenfelder nicht in DDIC: %s", _skip_cost)
+                if _confirmed_cost:
+                    log.info("COPA: Kostenfelder fix in Base: %s", _confirmed_cost)
+            else:
+                # DD03L nicht lesbar → alle versuchen
+                _must = _must_cands
+                _confirmed_opt = _opt_cands
+                _confirmed_cost = _cost_cands
+            # VRGAR immer einschließen (wird für client-seitigen Filter gebraucht)
+            if "VRGAR" not in _must:
+                _must = ["VRGAR"] + _must
+
+            base_all    = _must + _confirmed_opt + _confirmed_cost   # + Kostenfelder immer dabei
+            base_no_bkr = [f for f in base_all if f != "BUKRS"]      # ohne BUKRS
+            base_min    = _must + _confirmed_cost                     # Pflicht + Kosten
+
+            # Wertfelder-Tries: alle Revenue-Felder zuerst, dann schrittweise reduzieren
+            # CE11000: 40 CURR-Felder, 512-Byte-Limit → alle 12 VVU/VVE + 1 VVP ≈ 200 Bytes → ok
+            value_tries = []
+            if rev_vv and qty_vv:
+                # Primärer Versuch: Revenue + Kosten + Menge (max. ~20 Felder, gut innerhalb 512 Bytes)
+                value_tries.append(rev_vv + cost_vv[:6] + qty_vv[:1])
+                value_tries.append(rev_vv + qty_vv[:1])         # ohne Kosten (Fallback)
+                value_tries.append(rev_vv[:6] + qty_vv[:1])     # 6 Revenue + Menge
+                value_tries.append(rev_vv[:3] + qty_vv[:1])     # 3 Revenue + Menge
+            if rev_vv:
+                value_tries.append(rev_vv + cost_vv[:6])        # Revenue + Kosten ohne Menge
+                value_tries.append(rev_vv)                       # alle Revenue ohne Menge
+                value_tries.append(rev_vv[:6])
+                value_tries.append(rev_vv[:3])
+            if amount_vv and qty_vv:
+                value_tries.append(amount_vv[:3] + qty_vv[:1])
+            if amount_vv:
+                value_tries.append(amount_vv[:3])
+            value_tries += [
+                ["VV010", "VV050"],
+                ["VV010"],
+                ["WRBTR", "ABSMG"],
+                ["WRBTR"],
+                [],
+            ]
+
+            copa_rows     = None
+            used_vfields  = []
+            has_bukrs     = False
+            table_no_data = False
+
+            # Basen in ABSTEIGENDER Vollständigkeit: erst voll (mit BUKRS), dann ohne, dann minimal
+            # → BUKRS im ersten Versuch → Client-Filter funktioniert; Fallback auf schmalere Bases
+            bases_to_try = []
+            bases_to_try.append(base_all)                             # vollständig (mit BUKRS)
+            if base_no_bkr != base_all:
+                bases_to_try.append(base_no_bkr)                     # ohne BUKRS
+            if base_min not in (base_no_bkr, base_all):
+                bases_to_try.append(base_min)                         # nur Pflichtfelder
+
+            for base in bases_to_try:
+                if copa_rows is not None:
+                    break
+                base_twd = False   # TABLE_WITHOUT_DATA für diese Base
+                for vf in value_tries:
+                    # Duplikate entfernen (Kostenfelder sind jetzt in base UND ggf. in cost_vv)
+                    fields_try = list(dict.fromkeys(base + vf))
+                    log.info("COPA: Versuch mit Feldern: %s", fields_try)
+                    try:
+                        copa_rows    = _rfc_read(conn, table, fields_try, options, maxrows=maxrows)
+                        used_vfields = vf
+                        has_bukrs    = "BUKRS" in base
+                        log.info("COPA: %d Zeilen aus %s (Wertfelder=%s, BUKRS=%s).",
+                                 len(copa_rows), table, vf or "keine", has_bukrs)
+                        break
+                    except Exception as _fe:
+                        _fe_s = str(_fe)
+                        if _is_table_empty_err(_fe):
+                            base_twd = True
+                            log.warning("COPA: TABLE_WITHOUT_DATA (base=%s, vf=%s). Nächste Base.",
+                                        [f for f in base if f not in _must] or "min", vf)
+                            break   # gleiches WHERE → andere vf helfen nicht; aber andere base prüfen
+                        if "DATA_BUFFER_EXCEEDED" in _fe_s or "FIELD_NOT_VALID" in _fe_s:
+                            log.warning("COPA: Felder nicht lesbar: %s. Nächste Runde.", _fe_s[:100])
+                            continue
+                        return {"status": "error", "message": f"CE11000 Lesefehler: {_fe_s}"}
+                if base_twd and copa_rows is None:
+                    table_no_data = True   # alle bases für diesen vf-set gescheitert
+
+            if copa_rows is None:
+                gjahr_from = str(dt_from.year) if dt_from else "?"
+                gjahr_to   = str(dt_to.year)   if dt_to   else "?"
+                if table_no_data:
+                    return {
+                        "rows": [], "status": "ok",
+                        "warning": (
+                            f"CE11000: Keine Buchungen für GJAHR {gjahr_from}–{gjahr_to}. "
+                            f"Bitte einen anderen Zeitraum wählen."
+                        ),
+                        "meta": {"count": 0, "source": "copa"},
+                    }
+                return {"status": "error",
+                        "message": "CE11000: Kein lesbares Feldschema. "
+                                   "Bitte RFC_READ_TABLE-Berechtigung für CE11000 prüfen."}
+
+            # Diagnose: erste Zeile ausgeben — welche Felder haben tatsächlich Werte?
+            if copa_rows:
+                first_row = copa_rows[0]
+                nonzero = {k: str(v).strip() for k, v in first_row.items()
+                           if str(v or "").strip() not in ("", "0", "0.000", "0.00", "0.0")}
+                log.info("COPA Diagnose (Zeile 1 von %d): GJAHR=%s VRGAR=%s BUKRS=%s "
+                         "Nicht-Null-Felder=%s",
+                         len(copa_rows),
+                         (first_row.get("GJAHR") or "?").strip(),
+                         (first_row.get("VRGAR") or "?").strip(),
+                         (first_row.get("BUKRS") or "?").strip(),
+                         list(nonzero.keys()))
+                # Alle VV-Felder im Rohformat loggen → zeigt exakte SAP-Rückgabe inkl. Whitespace
+                vv_raw = {k: repr(v) for k, v in first_row.items() if k.startswith("VV")}
+                if vv_raw:
+                    log.info("COPA Diagnose VV-Felder ROH (Zeile 1): %s", vv_raw)
+
+            # Client-seitiger VRGAR-Filter: nur Ist-Buchungen (F = Faktura/Ist)
+            # VRGAR kann nicht im RFC_READ_TABLE WHERE verwendet werden (CE1-Tabellen-Einschränkung)
+            before_vrgar = len(copa_rows)
+            copa_rows = [r for r in copa_rows if (r.get("VRGAR") or "").strip() == "F"]
+            log.info("COPA: VRGAR='F'-Filter: %d → %d Zeilen.", before_vrgar, len(copa_rows))
+
+            # Client-seitiger WRTTP-Filter: nur Währungstyp '10' (Buchungskreiswährung)
+            # KE24 zeigt standardmäßig WRTTP=10 (Company Code Currency).
+            # CE11000 speichert Beträge für jeden Währungstyp (10,12,B0,B2) → ohne Filter 4× zu hoch!
+            if "WRTTP" in dd_all_fns:
+                before_wrttp = len(copa_rows)
+                copa_rows = [r for r in copa_rows if (r.get("WRTTP") or "").strip() == "10"]
+                log.info("COPA: WRTTP='10'-Filter (BuKrs-Währg): %d → %d Zeilen.", before_wrttp, len(copa_rows))
+            else:
+                log.warning("COPA: WRTTP nicht im DDIC — Währungstyp-Filter übersprungen "
+                            "(Beträge können mehrfach gezählt sein!).")
+
+            # Client-seitiger BUKRS-Filter
+            # CE11000 kann BUKRS ohne führende Null speichern (z.B. "435" statt "0435")
+            if comp_codes and has_bukrs:
+                norm_codes = set()
+                for c in comp_codes:
+                    norm_codes.add(c)
+                    norm_codes.add(c.lstrip("0") or "0")   # "0435" → "435"
+                    norm_codes.add(c.zfill(4))              # "435"  → "0435"
+                before = len(copa_rows)
+                copa_rows = [r for r in copa_rows if r.get("BUKRS", "").strip() in norm_codes]
+                log.info("COPA: BUKRS-Filter %s (normalisiert: %s): %d → %d Zeilen.",
+                         comp_codes, sorted(norm_codes), before, len(copa_rows))
+            elif comp_codes:
+                log.warning("COPA: BUKRS nicht in Feldern — Buchungskreis-Filter übersprungen.")
+
+            def _or_opts(field: str, vals: list) -> list:
+                """RFC_READ_TABLE OPTIONS mit OR-Bedingungen (SAIS-kompatibel, kein IN-Operator)."""
+                opts = []
+                for i, v in enumerate(vals):
+                    pfx = "" if i == 0 else " OR "
+                    opts.append({"TEXT": pfx + field + " = '" + v + "'"})
+                return opts
+
+            # KNA1-Lookup für Kundennamen (COPA) — OR statt IN (SAIS blockt IN-Klausel)
+            kndnr_set = {(r.get("KNDNR") or "").strip() for r in copa_rows if (r.get("KNDNR") or "").strip()}
+            copa_kna1 = {}
+            if kndnr_set:
+                kndnr_list = list(kndnr_set)
+                for i in range(0, len(kndnr_list), 80):
+                    chunk = kndnr_list[i:i+80]
+                    try:
+                        kna1_r = _rfc_read(conn, "KNA1", ["KUNNR", "NAME1"],
+                                           _or_opts("KUNNR", chunk), maxrows=5000)
+                        for k in kna1_r:
+                            copa_kna1[k["KUNNR"].strip()] = k.get("NAME1", "").strip()
+                    except Exception as e_kna1:
+                        log.warning("COPA: KNA1-Lookup fehlgeschlagen: %s", str(e_kna1)[:120])
+            log.info("COPA: KNA1-Lookup: %d Kundennamen geladen (aus %d eindeutigen KNDNR).",
+                     len(copa_kna1), len(kndnr_set))
+
+            # MAKT-Lookup für Materialbeschreibungen (COPA) — OR statt IN, SPRAS-Filter Python-seitig
+            artnr_set = {(r.get("ARTNR") or "").strip() for r in copa_rows if (r.get("ARTNR") or "").strip()}
+            copa_makt = {}
+            if artnr_set:
+                artnr_list = list(artnr_set)
+                for i in range(0, len(artnr_list), 80):
+                    chunk = artnr_list[i:i+80]
+                    try:
+                        makt_r = _rfc_read(conn, "MAKT", ["MATNR", "SPRAS", "MAKTX"],
+                                           _or_opts("MATNR", chunk), maxrows=5000)
+                        for m in makt_r:
+                            if (m.get("SPRAS") or "").strip() != "D":
+                                continue
+                            matnr_k = m["MATNR"].strip()
+                            maktx   = m.get("MAKTX", "").strip()
+                            copa_makt[matnr_k] = maktx
+                            copa_makt[matnr_k.lstrip("0") or "0"] = maktx
+                    except Exception as e_makt:
+                        log.warning("COPA: MAKT-Lookup fehlgeschlagen: %s", str(e_makt)[:120])
+            log.info("COPA: MAKT-Lookup: %d Materialtexte geladen (aus %d eindeutigen ARTNR).",
+                     len(copa_makt), len(artnr_set))
+
+            # VBRP-Lookup als Fallback für Revenue/Menge (CE11000 VVU/VVE sind in laufendem Jahr oft 0)
+            # Join: CE11000.VBELN + CE11000.ARTNR = VBRP.VBELN + VBRP.MATNR
+            # VBELN in CE11000 kann weniger als 10 Zeichen haben (Stripping) → auf 10 Stellen auffüllen
+            vbeln_raw_set = {(r.get("VBELN") or "").strip() for r in copa_rows if (r.get("VBELN") or "").strip()}
+            # Für SAP-Abfrage immer auf 10 Stellen auffüllen (VBELN = CHAR(10))
+            vbeln_padded  = {v: v.zfill(10) for v in vbeln_raw_set}
+            vbrp_idx      = {}   # key: (vbeln_10, matnr) → {netwr, fkimg, vrkme}
+            if vbeln_padded:
+                padded_list = list(set(vbeln_padded.values()))
+                for i in range(0, len(padded_list), 80):
+                    chunk = padded_list[i:i+80]
+                    try:
+                        vbrp_r = _rfc_read(conn, "VBRP",
+                                           ["VBELN", "POSNR", "MATNR", "NETWR", "FKIMG", "VRKME"],
+                                           _or_opts("VBELN", chunk), maxrows=5000)
+                        for pos in vbrp_r:
+                            vbeln_10 = pos["VBELN"].strip().zfill(10)
+                            matnr_k  = pos["MATNR"].strip()
+                            vbrp_idx[(vbeln_10, matnr_k)] = {
+                                "netwr": _safe_float(pos.get("NETWR", "")),
+                                "fkimg": _safe_float(pos.get("FKIMG", "")),
+                                "vrkme": (pos.get("VRKME") or "").strip(),
+                            }
+                    except Exception as e_vbrp:
+                        log.warning("COPA: VBRP-Lookup fehlgeschlagen: %s", str(e_vbrp)[:120])
+            log.info("COPA: VBRP-Lookup: %d Positionen geladen (aus %d VBELN).",
+                     len(vbrp_idx), len(vbeln_raw_set))
+
+            # Fallback wenn VBELN-Join leer: VBRK nach Datum lesen → Join über KUNAG+MATNR+Monat
+            # RFC_COFACE hat keine S_TABU_DIS für VBRK → User-Connection (HUEMMKMA) verwenden
+            vbrp_copa_idx = {}   # key: (kunnr, matnr, month_2d) → {netwr, fkimg, vrkme}
+            if len(vbrp_idx) == 0 and (date_from_sap or date_to_sap):
+                log.info("COPA: VBELN-Join leer → Fallback VBRK/VBRP nach Datum (User-Connection).")
+                conn_vbrk = None
+                try:
+                    conn_vbrk = _rfc_connection_with_auth(sap_auth)
+                    log.info("COPA: User-Connection für VBRK-Fallback geöffnet.")
+                except Exception as e_uc:
+                    log.warning("COPA: User-Connection fehlgeschlagen → VBRK-Fallback übersprungen: %s",
+                                str(e_uc)[:100])
+                if conn_vbrk:
+                    try:
+                        vbrk_fb_opts = []
+                        if date_from_sap:
+                            vbrk_fb_opts.append({"TEXT": "FKDAT >= '" + date_from_sap + "'"})
+                        if date_to_sap:
+                            pfx = "AND " if vbrk_fb_opts else ""
+                            vbrk_fb_opts.append({"TEXT": pfx + "FKDAT <= '" + date_to_sap + "'"})
+                        if comp_codes and len(comp_codes) == 1:
+                            vbrk_fb_opts.append({"TEXT": "AND BUKRS = '" + comp_codes[0].zfill(4) + "'"})
+                        try:
+                            vbrk_fb = _rfc_read(conn_vbrk, "VBRK",
+                                                ["VBELN", "KUNAG", "FKDAT", "WAERS"],
+                                                vbrk_fb_opts, maxrows=maxrows)
+                            vbrk_fb_idx = {r["VBELN"].strip(): r for r in vbrk_fb}
+                            log.info("COPA: VBRK-Fallback: %d Belege geladen.", len(vbrk_fb_idx))
+                            # VBRP für gefundene VBELN lesen
+                            vbeln_fb_list = list(vbrk_fb_idx.keys())
+                            for i in range(0, len(vbeln_fb_list), 80):
+                                chunk_fb = vbeln_fb_list[i:i+80]
+                                try:
+                                    vbrp_fb_r = _rfc_read(conn_vbrk, "VBRP",
+                                                          ["VBELN", "MATNR", "NETWR", "FKIMG", "VRKME"],
+                                                          _or_opts("VBELN", chunk_fb), maxrows=5000)
+                                    for pos in vbrp_fb_r:
+                                        hdr   = vbrk_fb_idx.get(pos["VBELN"].strip(), {})
+                                        fkdat = hdr.get("FKDAT", "")
+                                        m2d   = fkdat[4:6] if len(fkdat) >= 6 else "00"
+                                        kunnr = hdr.get("KUNAG", "").strip()
+                                        matnr = pos["MATNR"].strip()
+                                        key   = (kunnr, matnr, m2d)
+                                        if key not in vbrp_copa_idx:
+                                            vbrp_copa_idx[key] = {"netwr": 0.0, "fkimg": 0.0, "vrkme": ""}
+                                        vbrp_copa_idx[key]["netwr"] += _safe_float(pos.get("NETWR", ""))
+                                        vbrp_copa_idx[key]["fkimg"] += _safe_float(pos.get("FKIMG", ""))
+                                        if not vbrp_copa_idx[key]["vrkme"]:
+                                            vbrp_copa_idx[key]["vrkme"] = (pos.get("VRKME") or "").strip()
+                                except Exception as e_fb2:
+                                    log.warning("COPA: VBRP-Fallback chunk fehlgeschlagen: %s", str(e_fb2)[:100])
+                            log.info("COPA: VBRP-Fallback-Index: %d Einträge (KUNNR+MATNR+Monat).", len(vbrp_copa_idx))
+                        except Exception as e_vbrk_fb:
+                            log.warning("COPA: VBRK-Fallback fehlgeschlagen: %s", str(e_vbrk_fb)[:120])
+                    finally:
+                        try:
+                            conn_vbrk.close()
+                        except Exception:
+                            pass
+
+            # Diagnose KNA1/MAKT für erste 3 Zeilen
+            for _di, _dr in enumerate(copa_rows[:3]):
+                _dk = (_dr.get("KNDNR") or "").strip()
+                _da = (_dr.get("ARTNR") or "").strip()
+                log.info("COPA Diagnose[%d]: KNDNR=%r→kname=%r | ARTNR=%r(len=%d)→mtext=%r",
+                         _di, _dk, copa_kna1.get(_dk, "N/A"),
+                         _da, len(_da),
+                         copa_makt.get(_da) or copa_makt.get(_da.zfill(18)) or "N/A")
+
+            # Revenue-/Mengen-Kandidatenlisten (außerhalb Schleife berechnen)
+            _rev_cands = (rev_vv if rev_vv else []) + \
+                         (amount_vv if amount_vv else []) + \
+                         ["VV010", "WRBTR"]
+            _qty_cands = (qty_vv if qty_vv else []) + ["VV050", "ABSMG"]
+            log.info("COPA Revenue-Kandidaten: %s", _rev_cands[:8])
 
             for r in copa_rows:
+                gjahr_raw = (r.get("GJAHR") or "").strip()
+                perde_raw = (r.get("PERDE") or "").strip()
+                budat_raw = (r.get("BUDAT") or "").strip()
+                if budat_raw and budat_raw != "00000000":
+                    budat_disp = budat_raw
+                elif gjahr_raw and perde_raw:
+                    budat_disp = gjahr_raw + perde_raw.zfill(2) + "01"
+                elif gjahr_raw:
+                    budat_disp = gjahr_raw + "0101"
+                else:
+                    budat_disp = ""
+                # Revenue: erstes VV-Feld mit konvertiertem Float != 0.0
+                netwr_val = next(
+                    (v for f in _rev_cands
+                     for v in [_safe_float(r.get(f, ""))]
+                     if v != 0.0),
+                    0.0)
+                fkimg_val = next(
+                    (v for f in _qty_cands
+                     for v in [_safe_float(r.get(f, ""))]
+                     if v != 0.0),
+                    0.0)
+                kndnr_k   = (r.get("KNDNR") or "").strip()
+                artnr_k   = (r.get("ARTNR") or "").strip()
+                vbeln_k   = (r.get("VBELN") or "").strip()
+                vbeln_10  = vbeln_k.zfill(10)   # VBRP.VBELN ist immer 10-stellig
+                # MAKT: genaue Suche, dann ohne führende Nullen
+                mtext_val = (copa_makt.get(artnr_k)
+                             or copa_makt.get(artnr_k.lstrip("0") or "0")
+                             or "")
+                # VBRP-Fallback 1: direkt über VBELN (zfill 10)
+                vbrp_pos  = vbrp_idx.get((vbeln_10, artnr_k), {})
+                if netwr_val == 0.0:
+                    netwr_val = vbrp_pos.get("netwr", 0.0)
+                if fkimg_val == 0.0:
+                    fkimg_val = vbrp_pos.get("fkimg", 0.0)
+                vrkme_val = ((r.get("ABSMG_ME") or "").strip()
+                             or (r.get("VRKME") or "").strip()
+                             or vbrp_pos.get("vrkme", ""))
+                # VBRP-Fallback 2: VBRK-Datum-Join (KUNNR+MATNR+Monat)
+                if (netwr_val == 0.0 or not vrkme_val) and vbrp_copa_idx:
+                    month_2d = str(int(perde_raw or 0)).zfill(2) if perde_raw else "00"
+                    fb = (vbrp_copa_idx.get((kndnr_k, artnr_k, month_2d))
+                          or vbrp_copa_idx.get((kndnr_k.lstrip("0") or "0", artnr_k, month_2d)))
+                    if fb:
+                        if netwr_val == 0.0:
+                            netwr_val = fb["netwr"]
+                        if fkimg_val == 0.0:
+                            fkimg_val = fb["fkimg"]
+                        if not vrkme_val:
+                            vrkme_val = fb["vrkme"]
+                # Kostenfelder aus CE11000 extrahieren (Kostenschichtung)
+                cost_detail = {}
+                for _cf in cost_vv:
+                    _cv = _safe_float(r.get(_cf, ""))
+                    if _cv != 0.0:
+                        cost_detail[_cf] = _cv
+                # Diagnose: erste Zeile mit Kosten loggen
+                if len(rows) == 0:
+                    log.info("COPA row[0] Kosten-RAW: WEINS=%r VVK05=%r VVK10=%r VVK15=%r cost_vv=%s",
+                             r.get("WEINS","?"), r.get("VVK05","?"),
+                             r.get("VVK10","?"), r.get("VVK15","?"), cost_vv[:8])
                 rows.append({
-                    "bukrs":  r.get("BUKRS", "").strip(),
-                    "kunnr":  r.get("KNDNR", "").strip(),
-                    "matnr":  r.get("ARTNR", "").strip(),
-                    "budat":  r.get("BUDAT", "").strip(),
-                    "netwr":  _safe_float(r.get("WRBTR", "")),
-                    "waers":  r.get("WAERS", "EUR").strip(),
-                    "kname":  "",
-                    "mtext":  "",
-                    "source": "copa",
+                    "bukrs":       (r.get("BUKRS") or "").strip(),
+                    "vkorg":       (r.get("VKORG") or "").strip(),   # Verkaufsorg. (SOrg)
+                    "kunnr":       kndnr_k,
+                    "matnr":       artnr_k,
+                    "vbeln":       vbeln_k,                           # Fakturabeleg
+                    "fkart":       (r.get("FKART") or "").strip(),   # Faktura-Art (BllT)
+                    "aubel":       (r.get("AUBEL") or "").strip(),   # Kundenauftrag
+                    "budat":       budat_disp,
+                    "gjahr":       gjahr_raw,
+                    "perde":       perde_raw,
+                    "netwr":       netwr_val,
+                    "waers":       (r.get("WAERS") or "EUR").strip(),
+                    "fkimg":       fkimg_val,
+                    "vrkme":       vrkme_val,
+                    "kname":       copa_kna1.get(kndnr_k, ""),
+                    "mtext":       mtext_val,
+                    # Kostenfelder (Kostenschichtung KE24)
+                    "weins":       _safe_float(r.get("WEINS", "")),   # Wareneinsatz gesamt
+                    "vvk05":       _safe_float(r.get("VVK05", "")),   # Rohstoff
+                    "vvk10":       _safe_float(r.get("VVK10", "")),   # Kaufteile Fremd
+                    "vvk15":       _safe_float(r.get("VVK15", "")),   # Verpackung
+                    "cost_detail": cost_detail,                        # alle VVK*-Werte ≠ 0
+                    "source":      "copa",
+                    "_dbg":        {k: str(v) for k, v in r.items()},  # Diagnose
                 })
 
         else:
@@ -3566,7 +4472,20 @@ def copa_sales_report(task: dict, payload: dict) -> dict:
                 vbrk_opt.append({"TEXT": "AND KUNAG >= '" + customer_filter + "'"})
 
             vbrk_fields = ["VBELN", "BUKRS", "KUNAG", "FKDAT", "NETWR", "WAERS", "FKART"]
-            vbrk_rows   = _rfc_read(conn, "VBRK", vbrk_fields, vbrk_opt, maxrows=maxrows)
+            try:
+                vbrk_rows = _rfc_read(conn, "VBRK", vbrk_fields, vbrk_opt, maxrows=maxrows)
+            except Exception as _e:
+                _es = str(_e)
+                if "TABLE_WITHOUT_DATA" in _es or ("718" in _es and "AD" in _es):
+                    return {
+                        "rows":    [],
+                        "status":  "ok",
+                        "warning": "Tabelle VBRK enthält keine Daten in diesem SAP-System. "
+                                   "Bitte wechseln Sie auf SEP (Produktion).",
+                        "meta":    {"count": 0, "comp_codes": comp_codes, "source": "vbrk",
+                                    "hint": "VBRK leer — SEP (Produktion) verwenden"},
+                    }
+                raise
 
             if not vbrk_rows:
                 return {
@@ -3583,7 +4502,7 @@ def copa_sales_report(task: dict, payload: dict) -> dict:
                 chunk    = vbeln_list[i:i + 100]
                 in_str   = ",".join("'" + v + "'" for v in chunk)
                 vbrp_opt = [{"TEXT": "VBELN IN (" + in_str + ")"}]
-                vbrp_f   = ["VBELN", "POSNR", "MATNR", "NETWR", "MWSBP"]
+                vbrp_f   = ["VBELN", "POSNR", "MATNR", "NETWR", "MWSBP", "FKIMG", "VRKME"]
                 if material_filter:
                     vbrp_opt.append({"TEXT": "AND MATNR >= '" + material_filter + "'"})
                 try:
@@ -3635,21 +4554,27 @@ def copa_sales_report(task: dict, payload: dict) -> dict:
                     "netwr":  _safe_float(pos.get("NETWR", "")),
                     "waers":  hdr.get("WAERS", "EUR").strip(),
                     "fkart":  hdr.get("FKART", "").strip(),
+                    "fkimg":  _safe_float(pos.get("FKIMG", "")),   # Abrechnungsmenge
+                    "vrkme":  str(pos.get("VRKME") or "").strip(), # Mengeneinheit
                     "source": "vbrk",
                 })
 
-        return {
-            "rows":   rows,
-            "meta": {
-                "count":      len(rows),
-                "comp_codes": comp_codes,
-                "date_from":  date_from_sap,
-                "date_to":    date_to_sap,
-                "source":     source,
-                "maxrows":    maxrows,
-            },
-            "status": "ok",
+        meta = {
+            "count":      len(rows),
+            "comp_codes": comp_codes,
+            "date_from":  date_from_sap,
+            "date_to":    date_to_sap,
+            "source":     source,
+            "maxrows":    maxrows,
         }
+        if source == "copa":
+            _lv = locals()
+            meta["copa_table"]    = _lv.get("table", "")
+            meta["amount_fields"]  = _lv.get("amount_vv", [])
+            meta["revenue_fields"] = _lv.get("rev_vv", [])
+            meta["qty_fields"]     = _lv.get("qty_vv", [])
+            meta["used_vfields"]   = _lv.get("used_vfields", [])
+        return {"rows": rows, "meta": meta, "status": "ok"}
 
     except Exception as e:
         log.exception("copa_sales_report: Unerwarteter Fehler")
@@ -3714,18 +4639,28 @@ def bapi_incominginvoice_create(task: dict, payload: dict) -> str:
     hdr_raw = payload.get("HEADERDATA") or {}
     items_raw = payload.get("ITEMDATA") or []
 
+    # Generelle Regel: angemeldeter Benutzer wird als Buchungsbenutzer an SAP übergeben.
+    # USERNAME in HEADERDATA → SAP trägt diesen User als Erfasser im Beleg ein (nicht Service-Account).
+    _miro_user = (
+        (sap_auth or {}).get("sap_username") or
+        (sap_auth or {}).get("user") or ""
+    ).upper()
+
     # HEADERDATA normalisieren
     header = {
         "INVOICE_IND":  str(hdr_raw.get("INVOICE_IND", "X")),
         "COMP_CODE":    str(hdr_raw.get("COMP_CODE", "")),
-        "DOC_DATE":     str(hdr_raw.get("DOC_DATE", "")),
-        "PSTNG_DATE":   str(hdr_raw.get("PSTNG_DATE", "")),
+        "DOC_DATE":     parse_date(hdr_raw.get("DOC_DATE", "")),
+        "PSTNG_DATE":   parse_date(hdr_raw.get("PSTNG_DATE", "")),
+        "BLINE_DATE":   parse_date(hdr_raw.get("BLINE_DATE") or hdr_raw.get("DOC_DATE", "")),
         "GROSS_AMOUNT": float(hdr_raw.get("GROSS_AMOUNT", 0.0)),
         "CURRENCY":     str(hdr_raw.get("CURRENCY", "EUR")),
         "CALC_TAX_IND": str(hdr_raw.get("CALC_TAX_IND", "X")),
-        "HEADERTEXT":   str(hdr_raw.get("HEADERTEXT", "")),
+        "HEADER_TXT":   str(hdr_raw.get("HEADER_TXT") or hdr_raw.get("HEADERTEXT") or ""),
         "REF_DOC_NO":   str(hdr_raw.get("REF_DOC_NO", "")),
     }
+    if _miro_user:
+        header["USERNAME"] = _miro_user
 
     if not header["COMP_CODE"]:
         raise ValueError("HEADERDATA.COMP_CODE fehlt.")
@@ -3733,15 +4668,18 @@ def bapi_incominginvoice_create(task: dict, payload: dict) -> str:
     # ITEMDATA normalisieren
     items = []
     for it in items_raw:
-        items.append({
+        item = {
             "INVOICE_DOC_ITEM": str(it.get("INVOICE_DOC_ITEM", "")),
             "PO_NUMBER":        str(it.get("PO_NUMBER", "")),
             "PO_ITEM":          str(it.get("PO_ITEM", "")),
-            "QUANTITY":         float(it.get("QUANTITY", 1.0)),
-            "PO_UNIT":          str(it.get("PO_UNIT", "ST")),
             "ITEM_AMOUNT":      float(it.get("ITEM_AMOUNT", 0.0)),
             "TAX_CODE":         str(it.get("TAX_CODE", "")),
-        })
+        }
+        # QUANTITY/PO_UNIT nur wenn explizit übergeben (Dienstleistungs-POs: nicht erlaubt)
+        if "QUANTITY" in it and it["QUANTITY"] not in (None, "", 0):
+            item["QUANTITY"] = float(it["QUANTITY"])
+            item["PO_UNIT"]  = str(it.get("PO_UNIT", "ST"))
+        items.append(item)
 
     log.info(
         "BAPI_INCOMINGINVOICE_CREATE: BUKRS=%s DOC_DATE=%s GROSS=%s PO=%s Positionen=%d",
@@ -3785,11 +4723,143 @@ def bapi_incominginvoice_create(task: dict, payload: dict) -> str:
 
 
 # ---------------------------------------------------------------------------
+# GOS-Anhang: PDF an SAP FI-Dokument anhängen
+# ---------------------------------------------------------------------------
+def gos_attach_pdf(task: dict, payload: dict):
+    """
+    Hängt eine PDF-Datei via GOS (Generic Object Services) an ein SAP FI-Dokument an.
+    Technisch: SO_DOCUMENT_INSERT_API1 + BINARY_RELATION_CREATE_COMMIT.
+    Objekt-Typ BUS2012 (Buchhaltungsbeleg) mit Schlüssel BUKRS+BELNR+GJAHR.
+    """
+    import base64 as _b64
+
+    sap_auth = payload.get("_sap_auth") or payload.get("_sap_conn")
+
+    bukrs   = str(payload.get("bukrs", "")).strip()
+    belnr   = str(payload.get("belnr", "")).strip().zfill(10)
+    gjahr   = str(payload.get("gjahr", "")).strip()
+    fname   = str(payload.get("filename", "Rechnung.pdf"))[:40]
+    pdf_b64 = payload.get("pdf_content_b64", "")
+
+    if not all([bukrs, belnr, gjahr, pdf_b64]):
+        raise ValueError("Pflichtfelder fehlen: bukrs, belnr, gjahr, pdf_content_b64")
+
+    try:
+        pdf_bytes = _b64.b64decode(pdf_b64)
+    except Exception as exc:
+        raise ValueError(f"PDF-Base64-Dekodierung fehlgeschlagen: {exc}") from exc
+
+    # PDF in 255-Byte-Zeilen aufteilen (SOLI-Tabelle, Feld LINE = CHAR255)
+    chunk_size = 255
+    obj_content = []
+    for i in range(0, len(pdf_bytes), chunk_size):
+        chunk = pdf_bytes[i : i + chunk_size]
+        # Auf genau 255 Bytes mit Nullen auffüllen
+        padded = chunk.ljust(chunk_size, b"\x00")
+        obj_content.append({"LINE": padded})
+
+    # RFC_COFACE: hat RFCPING-Auth (verbindet) aber kein persönl. SAPoffice-Profil
+    # HUEMMKMA: hat SAPoffice aber kein RFCPING → RFC_NO_AUTHORITY beim Connect
+    # Lösung: Service-Account + globaler SAPoffice-Ordner (REGION='G') der kein
+    #         persönliches Postfach des Aufrufers benötigt
+    # Immer Service-Account: RFC_COFACE hat RFCPING-Auth + Zugriff auf globalen SAPoffice-Ordner
+    conn = _rfc_connection_service_account(sap_auth)
+    try:
+        # Schritt 0: SAPoffice-Ordner für RFC_COFACE ermitteln
+        # Versuche Private (F) → dann Global (G) → dann ohne Folder
+        folder_id, folder_tp = "", ""
+        for region in ("F", "G", "C"):
+            try:
+                r = conn.call("SO_FOLDER_ROOT_ID_GET", REGION=region)
+                folder_id = r.get("FOLDER_ID", "")
+                folder_tp = region
+                log.info("GOS-Anhang: Folder-ID=%s (REGION=%s)", folder_id, region)
+                break
+            except Exception as e_f:
+                err_key = str(e_f)
+                if "005" in err_key or "SO_005" in err_key or "X_ERROR" in err_key:
+                    # RFC_COFACE hat kein SAPoffice-Profil – SAP-Basis-Aktion nötig
+                    raise RuntimeError(
+                        "SAP-Konfigurationsfehler: RFC_COFACE hat kein SAPoffice-Postfach. "
+                        "Bitte SAP-Basis beauftragen:\n"
+                        "  Option A (empfohlen): Transaktion SBWP → Einstellungen → "
+                        "Administrative Funktionen → Benutzer anlegen → RFC_COFACE\n"
+                        "  Option B: S_RFC-Berechtigung (ACTVT=16, RFC_TYPE=FUGR, "
+                        "RFC_NAME=SYST) für Benutzer HUEMMKMA ergänzen"
+                    ) from e_f
+                log.warning("SO_FOLDER_ROOT_ID_GET(REGION=%s) fehlgeschlagen: %s", region, e_f)
+
+        # Schritt 1: SAPoffice-Dokument anlegen
+        call_kwargs: dict = {
+            "DOCUMENT_DATA": {
+                "OBJ_NAME"  : fname,
+                "OBJ_DESCR" : fname,
+                "OBJ_LANGU" : "D",
+                "SENSITIVTY": "G",
+                "DOC_SIZE"  : str(len(pdf_bytes)),
+            },
+            "DOCUMENT_TYPE": "EXT",
+            "CONTENTS_HEX" : obj_content,
+        }
+        if folder_id:
+            call_kwargs["FOLDER_ROOT_TP"] = folder_tp
+            call_kwargs["FOLDER_ID"]      = folder_id
+        doc_result = conn.call("SO_DOCUMENT_INSERT_API1", **call_kwargs)
+
+        ret_msgs = doc_result.get("RETURN", [])
+        errors   = [r for r in ret_msgs if r.get("TYPE") in ("E", "A")]
+        if errors:
+            msgs = "; ".join(e.get("MESSAGE", str(e)) for e in errors)
+            raise RuntimeError(f"SO_DOCUMENT_INSERT_API1 Fehler: {msgs}")
+
+        doc_info = doc_result.get("DOCUMENT_INFO", {})
+        doc_id   = doc_info.get("DOC_ID", "").strip()
+        if not doc_id:
+            raise RuntimeError("SO_DOCUMENT_INSERT_API1: Keine DOC_ID zurückgegeben")
+
+        log.info("GOS-Anhang: SAPoffice-Dokument erstellt DOC_ID=%s für %s/%s/%s",
+                 doc_id, bukrs, belnr, gjahr)
+
+        # Schritt 2: Verknüpfung mit FI-Dokument (BUS2012: BUKRS+BELNR+GJAHR)
+        obj_key_b = bukrs + belnr + gjahr        # 4+10+4 = 18 Zeichen
+        class_key_a = {
+            "FOLTP": doc_info.get("FOLDER_ROOT_TP", "F"),
+            "FOLID": doc_info.get("FOLDER_ID", ""),
+            "DOCTP": doc_info.get("OBJ_TYPE", "PDF"),
+            "DOCID": doc_id,
+            "DOCNO": doc_info.get("OBJ_NAME", fname),
+            "OBJTP": "PDF",
+            "OBJNO": doc_id,
+        }
+
+        conn.call(
+            "BINARY_RELATION_CREATE_COMMIT",
+            CLASSNAME_A="MESSAGE",
+            CLASSKEY_A=class_key_a,
+            CLASSNAME_B="BUS2012",
+            CLASSKEY_B=obj_key_b,
+            RELATIONTYPE="ATTA",
+        )
+
+        log.info("GOS-Anhang: PDF '%s' (%d Bytes) an BUS2012 %s angehängt",
+                 fname, len(pdf_bytes), obj_key_b)
+        return (f"PDF \"{fname}\" ({len(pdf_bytes):,} Bytes) erfolgreich an "
+                f"FI-Beleg {belnr} ({bukrs} / GJ {gjahr}) angehängt. DOC_ID: {doc_id}")
+
+    finally:
+        try:
+            conn.close()
+        except Exception:
+            pass
+
+
+# ---------------------------------------------------------------------------
 # Handler-Dispatch-Tabelle
 # ---------------------------------------------------------------------------
 HANDLERS: dict[tuple[str, str], callable] = {
     ("BAPI", "BAPI_ACC_DOCUMENT_POST"):      bapi_acc_document_post,
     ("BAPI", "BAPI_ACC_DOCUMENT_REV"):       bapi_acc_document_rev,
+    ("BAPI", "COST_ALLOC_EINGANG"):          cost_allocation_eingang,
     ("BAPI", "BAPI_INCOMINGINVOICE_CREATE"): bapi_incominginvoice_create,
     ("BAPI", "FBL1N"):                   bapi_vendor_open_items,
     ("BAPI", "FBL5N"):                   bapi_customer_open_items,
@@ -3813,4 +4883,5 @@ HANDLERS: dict[tuple[str, str], callable] = {
     ("BAPI", "STAMMDATEN"):              bapi_stammdaten,
     ("BAPI", "BAPI_VENDOR_CHANGE"):      bapi_vendor_change,
     ("BAPI", "COPA_SALES_REPORT"):       copa_sales_report,
+    ("BAPI", "GOS_ATTACH_PDF"):          gos_attach_pdf,
 }

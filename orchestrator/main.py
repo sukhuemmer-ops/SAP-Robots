@@ -107,6 +107,8 @@ engine = create_engine(
 # Rechnungen-PDF-Ablage (relativ zum Orchestrator-Verzeichnis → ../rechnungen/)
 RECHNUNGEN_DIR = pathlib.Path(__file__).parent.parent / "rechnungen"
 RECHNUNGEN_DIR.mkdir(parents=True, exist_ok=True)
+INVOICES_DIR = pathlib.Path(__file__).parent.parent / "invoices"
+INVOICES_DIR.mkdir(parents=True, exist_ok=True)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
 
 
@@ -237,6 +239,7 @@ class InvoiceRecord(Base):
     positions_json: Mapped[str]    = mapped_column(Text,       default="[]")  # JSON-Array der Positionen
     is_storno:    Mapped[int]      = mapped_column(Integer,    default=0)
     bukrs:        Mapped[str]      = mapped_column(String(4),  default="0435")  # Buchungskreis
+    sap_belnr:    Mapped[str]      = mapped_column(String(20), default="")      # SAP-Belegnummer nach CA-Buchung
     imported_at:  Mapped[datetime] = mapped_column(DateTime,   default=datetime.utcnow)
     updated_at:   Mapped[datetime] = mapped_column(DateTime,   default=datetime.utcnow)
 
@@ -738,8 +741,10 @@ class InvoiceRecordIn(BaseModel):
 
 class InvoiceStatusIn(BaseModel):
     status:     str
-    invoice_nr: str = ""
-    order_nr:   str = ""
+    invoice_nr: Optional[str] = None   # None = nicht ändern; "" = explizit leeren
+    order_nr:   Optional[str] = None
+    sap_belnr:  str = ""   # SAP-Belegnummer nach CA-Eingangsrechnungsbuchung
+    sap_msg:    str = ""
 
 
 class InvoiceEmailConfigIn(BaseModel):
@@ -1232,6 +1237,13 @@ def _migrate_db() -> None:
             if col not in mir_cols:
                 cur.execute(f"ALTER TABLE mgmt_invoice_runs ADD COLUMN {col} {typedef}")
                 log.info("Migration: mgmt_invoice_runs Spalte '%s' hinzugefuegt.", col)
+
+        # invoice_records: sap_belnr (CA-Eingangsrechnung Belegnummer, ab v7)
+        cur.execute("PRAGMA table_info(invoice_records)")
+        ir_cols = {row[1] for row in cur.fetchall()}
+        if "sap_belnr" not in ir_cols:
+            cur.execute("ALTER TABLE invoice_records ADD COLUMN sap_belnr VARCHAR(20) NOT NULL DEFAULT ''")
+            log.info("Migration: Spalte 'sap_belnr' zu invoice_records hinzugefuegt.")
 
         # ── Knowledge Universe + Decision Engine: per create_all (neue Tabellen) ──
         # Neue Tabellen werden automatisch via Base.metadata.create_all angelegt.
@@ -2138,9 +2150,13 @@ def update_invoice_record(
     rec = db.get(InvoiceRecord, record_id)
     if not rec:
         raise HTTPException(404, "Datensatz nicht gefunden")
-    rec.status     = body.status
-    rec.invoice_nr = body.invoice_nr
-    rec.order_nr   = body.order_nr
+    rec.status = body.status
+    if body.invoice_nr is not None:
+        rec.invoice_nr = body.invoice_nr
+    if body.order_nr is not None:
+        rec.order_nr = body.order_nr
+    if body.sap_belnr is not None:
+        rec.sap_belnr = body.sap_belnr
     rec.updated_at = datetime.utcnow()
     db.commit()
     return _invoice_to_dict(rec)
@@ -2174,6 +2190,7 @@ def _invoice_to_dict(r: InvoiceRecord) -> dict:
         "leistungsart": r.leistungsart, "mwst_code": r.mwst_code,
         "waehrung": r.waehrung, "total": r.total, "status": r.status,
         "invoice_nr": r.invoice_nr, "order_nr": r.order_nr,
+        "sap_belnr": getattr(r, "sap_belnr", "") or "",
         "positions": positions, "is_storno": bool(r.is_storno),
         "bukrs": getattr(r, "bukrs", "0435") or "0435",
         "has_pdf": has_pdf,
@@ -2219,6 +2236,30 @@ def download_invoice_pdf(record_id: int, db: Session = Depends(get_db)):
         media_type="application/pdf",
         filename=f"Rechnung_{rec.invoice_nr}.pdf",
     )
+
+
+@app.get("/invoices/file")
+def get_invoice_file_b64(invoice_nr: str):
+    """Liefert Invoice_{invoice_nr}.pdf aus dem invoices-Verzeichnis als base64."""
+    import base64 as _b64
+    fname = f"Invoice_{invoice_nr}.pdf"
+    fpath = INVOICES_DIR / fname
+    if not fpath.exists():
+        raise HTTPException(404, f"Datei {fname} nicht gefunden in {INVOICES_DIR}")
+    with open(fpath, "rb") as f:
+        content_b64 = _b64.b64encode(f.read()).decode()
+    return {"filename": fname, "content_b64": content_b64}
+
+
+@app.get("/invoices/preview/{invoice_nr}")
+def preview_invoice_pdf(invoice_nr: str):
+    """Liefert Invoice_{invoice_nr}.pdf direkt als PDF zum Anzeigen im Browser."""
+    from fastapi.responses import FileResponse
+    fname = f"Invoice_{invoice_nr}.pdf"
+    fpath = INVOICES_DIR / fname
+    if not fpath.exists():
+        raise HTTPException(404, f"Datei {fname} nicht gefunden in {INVOICES_DIR}")
+    return FileResponse(path=str(fpath), media_type="application/pdf", filename=fname)
 
 
 # ============================================================================
@@ -4499,3 +4540,227 @@ def sales_delete(run_id: int):
         if result.rowcount == 0:
             raise HTTPException(404, "Sales-Run nicht gefunden")
         return {"deleted": run_id}
+
+
+# ---------------------------------------------------------------------------
+# Budget Endpoints
+# ---------------------------------------------------------------------------
+
+def _get_budget_engine():
+    import importlib.util, sys as _sys
+    _worker_dir = _pathlib.Path(__file__).parent.parent / "worker"
+    _spec = importlib.util.spec_from_file_location(
+        "budget_engine", _worker_dir / "budget_engine.py"
+    )
+    if _spec is None:
+        raise HTTPException(503, "budget_engine.py nicht gefunden")
+    mod = importlib.util.module_from_spec(_spec)
+    _sys.modules["budget_engine"] = mod
+    _spec.loader.exec_module(mod)
+    return mod
+
+
+def _get_budget_reports():
+    import importlib.util, sys as _sys
+    _worker_dir = _pathlib.Path(__file__).parent.parent / "worker"
+    _spec = importlib.util.spec_from_file_location(
+        "budget_reports", _worker_dir / "budget_reports.py"
+    )
+    if _spec is None:
+        raise HTTPException(503, "budget_reports.py nicht gefunden")
+    mod = importlib.util.module_from_spec(_spec)
+    _sys.modules["budget_reports"] = mod
+    _spec.loader.exec_module(mod)
+    return mod
+
+
+@app.get("/budget/summary", tags=["Budget"])
+def budget_summary():
+    """Lade Budget-KPIs aus den Input-Daten (Sales, Material, FX)."""
+    try:
+        eng = _get_budget_engine()
+        return eng.get_budget_summary()
+    except Exception as exc:
+        raise HTTPException(500, str(exc))
+
+
+@app.post("/budget/lucanet-databook", tags=["Budget"])
+def budget_lucanet_databook():
+    """Erzeuge LucaNet DataBook Excel (Download)."""
+    from fastapi.responses import Response
+    try:
+        eng = _get_budget_engine()
+        xls_bytes = eng.generate_lucanet_databook()
+        return Response(
+            content=xls_bytes,
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={"Content-Disposition": "attachment; filename=lucanet_databook.xlsx"},
+        )
+    except Exception as exc:
+        raise HTTPException(500, str(exc))
+
+
+@app.post("/budget/lucanet-upload", tags=["Budget"])
+def budget_lucanet_upload():
+    """Lade Budget-Daten direkt zu LucaNet hoch."""
+    try:
+        eng = _get_budget_engine()
+        result = eng.lucanet_upload()
+        return result
+    except Exception as exc:
+        raise HTTPException(500, str(exc))
+
+
+@app.get("/budget/reports", tags=["Budget"])
+def budget_reports():
+    """
+    Lese LucaNet-Report-Dateien (GuV, Bilanz, Cashflow) für 2026/2027/2028
+    und gib strukturierte Finanzdaten zurück.
+    """
+    try:
+        rep = _get_budget_reports()
+        return rep.get_reports()
+    except Exception as exc:
+        raise HTTPException(500, str(exc))
+
+
+def _get_material_price_analysis():
+    import importlib.util, sys as _sys
+    _worker_dir = _pathlib.Path(__file__).parent.parent / "worker"
+    _spec = importlib.util.spec_from_file_location(
+        "material_price_analysis", _worker_dir / "material_price_analysis.py"
+    )
+    if _spec is None:
+        raise HTTPException(503, "material_price_analysis.py nicht gefunden")
+    mod = importlib.util.module_from_spec(_spec)
+    _sys.modules["material_price_analysis"] = mod
+    _spec.loader.exec_module(mod)
+    return mod
+
+
+@app.get("/budget/material-analysis", tags=["Budget"])
+def budget_material_analysis():
+    """
+    Materialpreisanalyse: Budget (FC 6+6) vs Ist (COPA/VBRK) je Material × Entität.
+    Budget-Quelle: Sales Master Excel. Ist-Quelle: neuester sales_run in DB.
+    """
+    try:
+        mod = _get_material_price_analysis()
+        return mod.get_material_price_analysis()
+    except Exception as exc:
+        raise HTTPException(500, str(exc))
+
+
+def _get_ist_vs_budget():
+    import importlib.util, sys as _sys
+    _worker_dir = _pathlib.Path(__file__).parent.parent / "worker"
+    _spec = importlib.util.spec_from_file_location(
+        "ist_vs_budget", _worker_dir / "ist_vs_budget.py"
+    )
+    if _spec is None:
+        raise HTTPException(503, "ist_vs_budget.py nicht gefunden")
+    mod = importlib.util.module_from_spec(_spec)
+    _sys.modules["ist_vs_budget"] = mod
+    _spec.loader.exec_module(mod)
+    return mod
+
+
+@app.get("/budget/ist-vs-budget", tags=["Budget"])
+def budget_ist_vs_budget():
+    """
+    Ist (FC 6+6) vs Budget Vergleich je Gesellschaft und Monat.
+    Liest Entity-Fcst-Review-Dateien + Sales Master.
+    FC 6+6 = H1 2026 Ist + H2 2026 Forecast.
+    """
+    try:
+        mod = _get_ist_vs_budget()
+        return mod.get_ist_vs_budget()
+    except Exception as exc:
+        raise HTTPException(500, str(exc))
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# BUDGET — FC 6+6 2026
+# ═══════════════════════════════════════════════════════════════════════════════
+
+def _get_budget_engine():
+    """Lazy-Import von budget_engine aus dem worker-Verzeichnis."""
+    import importlib.util, sys as _sys
+    _worker_dir = _pathlib.Path(__file__).parent.parent / "worker"
+    _spec = importlib.util.spec_from_file_location(
+        "budget_engine", _worker_dir / "budget_engine.py"
+    )
+    if _spec is None:
+        raise HTTPException(503, "budget_engine.py nicht gefunden")
+    mod = importlib.util.module_from_spec(_spec)
+    _sys.modules.setdefault("budget_engine", mod)
+    _spec.loader.exec_module(mod)
+    return mod
+
+
+@app.get("/budget/summary", tags=["Budget"])
+def budget_summary():
+    """
+    Lädt alle Budget-Quelldateien aus data/ und gibt aggregierte KPIs zurück.
+    Cached wird nicht — jeder Aufruf liest die aktuellen Dateien.
+    """
+    try:
+        eng = _get_budget_engine()
+        result = eng.get_budget_summary()
+        return result
+    except Exception as exc:
+        log.error("budget_summary Fehler: %s", exc, exc_info=True)
+        raise HTTPException(500, str(exc))
+
+
+@app.post("/budget/lucanet-databook", tags=["Budget"])
+def budget_lucanet_databook():
+    """
+    Generiert das LucaNet DataBook Excel (5 Blätter) und gibt es als Download zurück.
+    """
+    try:
+        eng = _get_budget_engine()
+        # Daten laden
+        fx    = eng.load_fx_rates()
+        sales = eng.load_sales_data(fx)
+        mat   = eng.load_material_cost(fx)
+        if "error" in sales:
+            raise HTTPException(422, sales["error"])
+        datenebene = os.getenv("LUCANET_DATENEBENE", "2026 FC 6+6")
+        xlsx_bytes = eng.generate_lucanet_databook(sales, mat, datenebene)
+        filename = f"LucaNet_DataBook_{datenebene.replace(' ','_')}.xlsx"
+        return Response(
+            content=xlsx_bytes,
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        log.error("budget_lucanet_databook Fehler: %s", exc, exc_info=True)
+        raise HTTPException(500, str(exc))
+
+
+@app.post("/budget/lucanet-upload", tags=["Budget"])
+def budget_lucanet_upload():
+    """
+    Generiert das DataBook und lädt es direkt in LucaNet hoch.
+    Gibt {ok, message, detail} zurück.
+    """
+    try:
+        eng = _get_budget_engine()
+        fx    = eng.load_fx_rates()
+        sales = eng.load_sales_data(fx)
+        mat   = eng.load_material_cost(fx)
+        if "error" in sales:
+            raise HTTPException(422, sales["error"])
+        datenebene = os.getenv("LUCANET_DATENEBENE", "2026 FC 6+6")
+        xlsx_bytes = eng.generate_lucanet_databook(sales, mat, datenebene)
+        filename   = f"LucaNet_DataBook_{datenebene.replace(' ','_')}.xlsx"
+        result = eng.lucanet_upload(xlsx_bytes, filename)
+        return result
+    except HTTPException:
+        raise
+    except Exception as exc:
+        log.error("budget_lucanet_upload Fehler: %s", exc, exc_info=True)
+        raise HTTPException(500, str(exc))
