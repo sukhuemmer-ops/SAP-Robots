@@ -619,7 +619,7 @@ function toggleNewKnowledge() {
 async function saveKnowledge() {
   const key = document.getElementById('nk-key').value.trim();
   const title = document.getElementById('nk-title').value.trim();
-  if (!key || !title) { toast('Schlüssel und Titel sind Pflichtfelder.', 'error'); return; }
+  if (!key || !title) { toast(T('Schlüssel und Titel sind Pflichtfelder.'), 'error'); return; }
 
   const tags = document.getElementById('nk-tags').value.split(',').map(t=>t.trim()).filter(Boolean);
   const payload = {
@@ -640,11 +640,11 @@ async function saveKnowledge() {
       body: JSON.stringify(payload)
     });
     if (!r.ok) throw new Error(await r.text());
-    toast('Wissenseintrag gespeichert.', 'success');
+    toast(T('Wissenseintrag gespeichert.'), 'success');
     toggleNewKnowledge();
     loadKnowledge();
   } catch(e) {
-    toast('Fehler: ' + e.message, 'error');
+    toast(T('Fehler:') + ' ' + e.message, 'error');
   }
 }
 
@@ -680,29 +680,29 @@ async function showKnowledgeDetail(id) {
       <div class="detail-row">
         <span class="detail-badge" style="background:${color}20;color:${color}">${item.layer}</span>
         <span class="detail-badge" style="background:var(--bg3)">${item.object_type}</span>
-        <span class="detail-badge" style="background:var(--bg3)">Konfidenz: ${item.confidence}/5</span>
-        <span class="detail-badge" style="background:var(--bg3)">Wichtigkeit: ${item.importance}/5</span>
-        ${item.active ? '' : '<span class="detail-badge" style="background:rgba(239,68,68,0.2);color:#ef4444">INAKTIV</span>'}
+        <span class="detail-badge" style="background:var(--bg3)">${T('Konfidenz:')} ${item.confidence}/5</span>
+        <span class="detail-badge" style="background:var(--bg3)">${T('Wichtigkeit:')} ${item.importance}/5</span>
+        ${item.active ? '' : '<span class="detail-badge" style="background:rgba(239,68,68,0.2);color:#ef4444">' + T('INAKTIV') + '</span>'}
       </div>
       ${item.summary ? `<div style="font-size:13px;color:var(--muted);line-height:1.5;margin-bottom:8px">${escHtml(item.summary)}</div>` : ''}
-      <div class="section-label">Schlüssel</div>
+      <div class="section-label">${T('Schlüssel')}</div>
       <div style="font-size:12px;font-family:monospace;color:var(--accent2)">${escHtml(item.key)}</div>
-      <div class="section-label">Quelle</div>
-      <div style="font-size:12px;color:var(--muted)">${escHtml(item.source_module || '—')} · ${escHtml(item.source_type)} · Erstellt: ${fmtDate(item.created_at)} · Aktualisiert: ${fmtDate(item.updated_at)}</div>
-      ${tags.length ? `<div class="section-label">Tags</div><div class="kc-footer">${tags.map(t=>`<span class="tag">${escHtml(t)}</span>`).join('')}</div>` : ''}
-      ${bodyJson !== '{}' ? `<div class="section-label">Inhalt (JSON)</div><div class="body-content">${escHtml(bodyJson)}</div>` : ''}
-      <div class="section-label">Wissensbeziehungen (${rels.length})</div>
+      <div class="section-label">${T('Quelle')}</div>
+      <div style="font-size:12px;color:var(--muted)">${escHtml(item.source_module || '—')} · ${escHtml(item.source_type)} · ${T('Erstellt:')} ${fmtDate(item.created_at)} · ${T('Aktualisiert:')} ${fmtDate(item.updated_at)}</div>
+      ${tags.length ? `<div class="section-label">${T('Tags')}</div><div class="kc-footer">${tags.map(t=>`<span class="tag">${escHtml(t)}</span>`).join('')}</div>` : ''}
+      ${bodyJson !== '{}' ? `<div class="section-label">${T('Inhalt (JSON)')}</div><div class="body-content">${escHtml(bodyJson)}</div>` : ''}
+      <div class="section-label">${T('Wissensbeziehungen')} (${rels.length})</div>
       ${relsHtml}
       <div style="display:flex;gap:6px;margin-top:14px">
         <button class="btn btn-ghost" style="font-size:11px" onclick="toggleKnowledgeActive(${item.id},${item.active})">
-          ${item.active ? 'Deaktivieren' : 'Aktivieren'}
+          ${item.active ? T('Deaktivieren') : T('Aktivieren')}
         </button>
         <button class="btn btn-ghost" style="font-size:11px" onclick="useAsDecisionContext(${JSON.stringify(item.title).replace(/'/g,'&#39;')})">
-          Als Entscheidungskontext nutzen
+          ${T('Als Entscheidungskontext nutzen')}
         </button>
       </div>`;
   } catch(e) {
-    body.innerHTML = '<div style="color:var(--red)">Fehler: ' + e.message + '</div>';
+    body.innerHTML = '<div style="color:var(--red)">' + T('Fehler:') + ' ' + e.message + '</div>';
   }
 }
 
@@ -713,10 +713,10 @@ function closeModal() {
 async function toggleKnowledgeActive(id, current) {
   try {
     await fetch(ORCH_URL + '/knowledge/' + id + '?active=' + (current ? 0 : 1), { method: 'PATCH' });
-    toast(current ? 'Deaktiviert.' : 'Aktiviert.', 'success');
+    toast(current ? T('Deaktiviert.') : T('Aktiviert.'), 'success');
     closeModal();
     loadKnowledge();
-  } catch(e) { toast('Fehler', 'error'); }
+  } catch(e) { toast(T('Fehler'), 'error'); }
 }
 
 function useAsDecisionContext(title) {
@@ -776,31 +776,31 @@ function renderDecisionResult(result) {
 
   const renderItems = (arr, cls) => arr.length
     ? arr.map(a => `<div class="dr-item ${cls}">${escHtml(a)}</div>`).join('')
-    : `<div class="dr-item" style="color:var(--muted);font-style:italic">Keine</div>`;
+    : `<div class="dr-item" style="color:var(--muted);font-style:italic">${T('Keine')}</div>`;
 
   el.innerHTML = `
     <div class="decision-result">
       <div class="dr-header">
-        <span class="dr-status ${confLabel}">Konfidenz: ${confText}</span>
-        <span style="font-size:11px;color:var(--muted)">Entscheidung #${result.id}</span>
-        <span style="font-size:11px;color:var(--muted)">Modul: ${result.module || 'global'}</span>
+        <span class="dr-status ${confLabel}">${T('Konfidenz:')} ${T(confText)}</span>
+        <span style="font-size:11px;color:var(--muted)">${T('Entscheidung')} #${result.id}</span>
+        <span style="font-size:11px;color:var(--muted)">${T('Modul:')} ${result.module || 'global'}</span>
       </div>
       <div class="dr-recommendation">${escHtml(result.recommendation)}</div>
       <div class="dr-sections">
         <div class="dr-section">
-          <div class="dr-section-title">Pro-Argumente (${pros.length})</div>
+          <div class="dr-section-title">${T('Pro-Argumente')} (${pros.length})</div>
           ${renderItems(pros, 'pro')}
         </div>
         <div class="dr-section">
-          <div class="dr-section-title">Contra-Argumente (${contras.length})</div>
+          <div class="dr-section-title">${T('Contra-Argumente')} (${contras.length})</div>
           ${renderItems(contras, 'contra')}
         </div>
         <div class="dr-section">
-          <div class="dr-section-title">Risiken (${risks.length})</div>
+          <div class="dr-section-title">${T('Risiken')} (${risks.length})</div>
           ${renderItems(risks, 'risk')}
         </div>
         <div class="dr-section">
-          <div class="dr-section-title">Alternativen (${alts.length})</div>
+          <div class="dr-section-title">${T('Alternativen')} (${alts.length})</div>
           ${renderItems(alts, 'alt')}
         </div>
       </div>

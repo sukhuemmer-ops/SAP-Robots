@@ -1,0 +1,557 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<script>
+if(location.protocol==='file:'){
+  var _fn=(location.pathname.split('/').pop()||location.pathname.split('\\').pop());
+  location.replace('http://localhost:8000/cockpit/'+_fn+location.search+location.hash);
+}
+</script>
+<title>YCONN | U.S. Tariff – Details-CBP</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--navy:#17365D;--blue:#2F75B5;--teal:#b45309;--teal-l:#f59e0b;
+      --bg:#F4F7FB;--white:#fff;--line:#D9E2F0;--muted:#6B7A99;
+      --ok:#1E7E34;--err:#C0392B;--warn:#856404;}
+html,body{height:100%;font-family:"Segoe UI",Arial,sans-serif;font-size:14px;background:var(--bg);}
+.sidebar{width:250px;background:linear-gradient(180deg,#17365D 0%,#204C78 100%);color:white;
+  padding:22px 16px;position:fixed;inset:0 auto 0 0;overflow-y:auto;z-index:100;}
+.brand{font-weight:800;font-size:27px;letter-spacing:1px;padding:4px 10px 22px;
+  border-bottom:1px solid rgba(255,255,255,.16);color:#fff;}
+.brand span{color:#7FD7D7;}
+.nav{margin-top:22px;}
+.nav a{display:flex;align-items:center;gap:11px;padding:12px 13px;margin:5px 0;
+  color:#E8F0F8;text-decoration:none;border-radius:9px;font-size:14px;font-weight:500;transition:.15s;}
+.nav a:hover:not(.active){background:rgba(255,255,255,.10);color:#fff;}
+.nav a.active{background:#fff;color:var(--navy);font-weight:700;}
+.nav-grp{display:block;font-size:10px;text-transform:uppercase;color:rgba(255,255,255,.45);
+  padding:10px 13px 3px;letter-spacing:.5px;}
+.content{margin-left:250px;padding:24px 28px;min-height:100vh;}
+.page-header{margin-bottom:20px;}
+.page-header h1{font-size:22px;color:var(--navy);font-weight:800;}
+.page-header p{color:var(--muted);font-size:13px;margin-top:3px;}
+#status-bar{padding:10px 16px;border-radius:8px;font-size:13px;margin-bottom:18px;
+  display:none;font-weight:500;}
+#status-bar.success{background:#E6F4EA;color:var(--ok);}
+#status-bar.error{background:#FDECEA;color:var(--err);}
+#status-bar.info{background:#EAF3FF;color:var(--teal);}
+.tab-bar{display:flex;gap:4px;margin-bottom:20px;border-bottom:2px solid var(--line);padding-bottom:0;}
+.tab-btn{padding:9px 20px;border:none;background:none;font-size:13px;font-weight:600;
+  color:var(--muted);cursor:pointer;border-bottom:3px solid transparent;margin-bottom:-2px;transition:.15s;}
+.tab-btn.active{color:var(--teal);border-bottom-color:var(--teal-l);}
+.tab-pane{display:none;}
+.tab-pane.active{display:block;}
+.panel{background:var(--white);border:1px solid var(--line);border-radius:12px;margin-bottom:20px;}
+.panel-head{padding:14px 20px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;}
+.panel-head h2{font-size:14px;color:var(--navy);font-weight:700;}
+.panel-body{padding:20px;}
+.drop-zone{border:2px dashed var(--line);border-radius:10px;padding:36px;text-align:center;
+  cursor:pointer;transition:.2s;background:#FFFBF2;}
+.drop-zone:hover,.drop-zone.drag{border-color:var(--teal-l);background:#FFF4DE;}
+.drop-zone .dz-icon{font-size:36px;margin-bottom:8px;}
+.drop-zone .dz-text{font-size:13px;color:var(--muted);}
+.drop-zone input{display:none;}
+.btn{padding:8px 18px;border-radius:7px;border:1px solid var(--line);font-size:13px;
+  font-weight:600;cursor:pointer;font-family:inherit;transition:.15s;}
+.btn.primary{background:var(--teal);color:#fff;border-color:var(--teal);}
+.btn.primary:hover{background:var(--teal-l);}
+.btn.secondary{background:#fff;color:var(--navy);}
+.btn.secondary:hover{background:#F0F5FA;}
+.btn.xs{padding:4px 10px;font-size:12px;}
+.btn:disabled{opacity:.55;cursor:not-allowed;}
+.stdaten-sub-btn.active{background:var(--teal);color:#fff;border-color:var(--teal);}
+.tbl-wrap{overflow-x:auto;}
+table{width:100%;border-collapse:collapse;font-size:12px;}
+th{padding:8px 10px;text-align:left;background:#FFF7EA;color:var(--navy);font-size:11px;
+  font-weight:700;text-transform:uppercase;letter-spacing:.04em;border-bottom:2px solid var(--line);
+  white-space:nowrap;}
+.th-sum{display:block;font-size:11px;font-weight:700;text-transform:none;letter-spacing:0;
+  color:var(--teal);margin-top:3px;}
+td{padding:7px 10px;border-bottom:1px solid #F0F4F8;color:#333;vertical-align:middle;}
+tr:hover td{background:#FFFBF2;}
+tr.clickable{cursor:pointer;}
+.badge{display:inline-block;padding:2px 9px;border-radius:99px;font-size:11px;font-weight:600;white-space:nowrap;}
+.badge.ok{background:#E6F4EA;color:var(--ok);}
+.badge.warn{background:#FFF3CD;color:var(--warn);}
+.badge.err{background:#FDECEA;color:var(--err);}
+.badge.muted{background:#EEF1F6;color:var(--muted);}
+.kpi-row{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:20px;}
+.kpi{background:var(--white);border:1px solid var(--line);border-radius:10px;padding:14px 20px;flex:1;min-width:140px;}
+.kpi-label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin-bottom:4px;}
+.kpi-value{font-size:22px;font-weight:800;color:var(--navy);}
+.kpi-sub{font-size:11px;color:var(--muted);margin-top:2px;}
+.spin{display:inline-block;width:16px;height:16px;border:2px solid rgba(180,83,9,.2);
+  border-top-color:var(--teal);border-radius:50%;animation:spin .7s linear infinite;vertical-align:middle;}
+@keyframes spin{to{transform:rotate(360deg)}}
+.field-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px 24px;}
+.field{font-size:12px;}
+.field label{display:block;font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;margin-bottom:2px;}
+.field .val{color:#222;font-weight:600;word-break:break-word;}
+.modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:500;
+  align-items:flex-start;justify-content:center;overflow-y:auto;padding:40px 20px;}
+.modal-overlay.open{display:flex;}
+.modal-box{background:#fff;border-radius:12px;max-width:980px;width:100%;max-height:92vh;overflow-y:auto;}
+.modal-head{padding:16px 22px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;background:#fff;border-radius:12px 12px 0 0;}
+.modal-head h3{font-size:15px;color:var(--navy);}
+.modal-body{padding:20px 22px;}
+select, input[type=text], input[type=password]{padding:7px 10px;border:1px solid var(--line);border-radius:7px;font-size:12px;font-family:inherit;}
+.conn-pill{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:99px;font-size:12px;font-weight:700;}
+.conn-pill.unknown{background:#EEF1F6;color:var(--muted);}
+.conn-pill.ok{background:#E6F4EA;color:var(--ok);}
+.conn-pill.err{background:#FDECEA;color:var(--err);}
+.dcbp-filter-row th{padding:4px 6px;background:#fff;}
+.dcbp-filter-input{width:100%;box-sizing:border-box;font-size:11px;font-weight:400;
+  text-transform:none;letter-spacing:normal;padding:3px 6px;border:1px solid var(--line);
+  border-radius:4px;color:var(--navy);}
+</style>
+</head>
+<body>
+
+<aside class="sidebar">
+  <div class="brand">Y<span>CONN</span></div>
+  <div class="nav">
+    <a href="startseite.html">← Startseite</a>
+    <div class="nav-grp">U.S. Tariff</div>
+    <a id="navlink-import" href="us-tariff.html">🛃 Übersicht</a>
+    <a id="navlink-detailscbp" href="us-tariff-details-cbp.html" class="active">📄 Details-CBP</a>
+    <a id="navlink-detailskunde" href="us-tariff-details-kunde.html">🏢 Details-Kunde</a>
+    <a id="navlink-detailszusammenfassung" href="us-tariff-details-zusammenfassung.html">📈 Details-Zusammenfassung</a>
+    <a id="navlink-verrechnung" href="us-tariff-verrechnung.html">📋 Erstattung Kunden/CBP</a>
+    <a id="navlink-reportgesamt" href="us-tariff-report-gesamt.html">🧾 Report-Gesamt</a>
+  </div>
+</aside>
+
+<div class="content">
+  <div class="page-header">
+    <h1>📄 Details-CBP</h1>
+    <p>Einzelpositionen des CBP-Reports · U.S. Tariff</p>
+  </div>
+
+  <div id="status-bar"></div>
+
+      <p style="font-size:12px;color:var(--muted);margin-bottom:16px;max-width:760px">
+      Alle Einzelpositionen des importierten CBP-Reports (Excel-Export aus dem CBP/ACE-Portal) –
+      jede Zeile einzeln, nicht nur je Entry-Nr. zusammengefasst wie unter „Finance-Report".
+    </p>
+
+    <div class="panel">
+      <div class="panel-head">
+        <h2>📥 CBP-Report importieren</h2>
+        <div style="display:flex;gap:8px;align-items:center">
+          <button class="btn secondary xs" onclick="document.getElementById('dcbp-excel-input').click()">📤 Excel hochladen</button>
+          <input type="file" id="dcbp-excel-input" accept=".xlsx,.xlsm" style="display:none" onchange="uploadDetailsCbpExcel(this)">
+        </div>
+      </div>
+      <div class="panel-body">
+        <p style="font-size:12px;color:var(--muted);margin:0 0 10px">
+          Export „PBC U.S. Customs and Border Protection Report (Main)" aus dem CBP/ACE-Portal,
+          unverändert als .xlsx. Ein erneuter Upload (auch nach einer Post Summary Correction)
+          ersetzt nur die betroffenen Positionen, bestehende Daten anderer Entries bleiben erhalten.
+        </p>
+        <div id="dcbp-import-result" style="display:none;padding:10px 12px;border-radius:8px;font-size:12px;font-weight:600;margin-bottom:10px"></div>
+        <div id="dcbp-imports-body" style="font-size:12px;color:var(--muted)"></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <h2>📅 Monatliche Zusammenfassung</h2>
+        <span style="font-size:11px;color:var(--muted)">folgt denselben Filtern wie die Einzelpositionen unten — nach Jahr gruppiert, Zeile anklicken zum Auf-/Zuklappen</span>
+      </div>
+      <div class="panel-body tbl-wrap">
+        <table>
+          <thead>
+          <tr>
+            <th>Jahr / Monat</th><th>Positionen</th><th>Verzollter Wert (Σ)</th><th>Zollbetrag (Σ)</th><th>HMF (Σ)</th><th>MPF (Σ)</th>
+          </tr>
+          </thead>
+          <tbody id="dcbp-monthly-body"><tr><td colspan="6" style="text-align:center;color:var(--muted)">Lädt…</td></tr></tbody>
+          <tfoot id="dcbp-monthly-foot"></tfoot>
+        </table>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <h2>📄 CBP-Report – Einzelpositionen</h2>
+        <div style="display:flex;gap:8px;align-items:center">
+          <input type="text" id="dcbp-search" placeholder="Entry-Nr. / HTS / Port / Hersteller…"
+            oninput="debouncedLoadDetailsCbp()">
+          <button class="btn secondary xs" onclick="loadDetailsCbp()">↻ Aktualisieren</button>
+        </div>
+      </div>
+      <div class="panel-body tbl-wrap">
+        <table>
+          <thead>
+          <tr>
+            <!-- G-182 (Nutzer-Wunsch "alle Spalten wie in Excel Datei zur
+            Verfuegung"): alle 36 Spalten des CBP/ACE-Excel-Exports, exakte
+            Reihenfolge und Originalbezeichnung wie im Excel-Export (Sheet
+            "Main Report") - list_cbp_report_lines() liest bereits per
+            SELECT * alle Spalten, hier wurden bisher nur 10 davon gezeigt. -->
+            <th>Entry Summary Number</th><th>Entry Summary Status</th><th>Entry Type Code</th>
+            <th>Importer Number</th><th>Entry Date</th><th>Entry Summary Date</th>
+            <th>Initial Entry Summary Create Date</th><th>Country of Origin Code</th>
+            <th>Country of Export Code</th><th>Entry Summary Line Number</th><th>Tariff Ordinal Number</th>
+            <th>HTS Number - Full</th><th>HTS Number - First 8</th><th>HTS Number - First 6</th>
+            <th>IEEPA Tariff Indicator</th><th>Claim Number</th><th>Claim Status</th>
+            <th>Line Tariff Goods Value Amount</th><th>Line Tariff Duty Amount</th>
+            <th>Line HMF Amount</th><th>Line MPF Amount</th>
+            <th>Post Summary Correction Filer Code</th><th>Post Summary Correction Filer Name</th>
+            <th>Post Summary Correction Indicator</th><th>PSC Filing Explanation</th>
+            <th>PSC Reason</th><th>PSC Reason Code</th><th>Protest Number</th><th>Protest Status</th>
+            <th>Continuous Bond Number</th><th>Port of Entry Code</th><th>Port of Entry Name</th>
+            <th>Master BOL Number</th><th>House BOL Number</th><th>Manufacturer ID</th><th>Manufacturer Name</th>
+          </tr>
+          <tr class="dcbp-filter-row">
+            <th>
+              <input type="text" id="dcbpf-entry-nr" class="dcbp-filter-input" list="dcbpf-entry-nr-list" placeholder="Suchen…" autocomplete="off" oninput="debouncedLoadDetailsCbp()">
+              <datalist id="dcbpf-entry-nr-list"></datalist>
+            </th>
+            <th>
+              <input type="text" id="dcbpf-status" class="dcbp-filter-input" list="dcbpf-status-list" placeholder="Suchen…" autocomplete="off" oninput="debouncedLoadDetailsCbp()">
+              <datalist id="dcbpf-status-list"></datalist>
+            </th>
+            <th></th><th></th>
+            <th>
+              <input type="text" id="dcbpf-entry-datum" class="dcbp-filter-input" list="dcbpf-entry-datum-list" placeholder="Suchen…" autocomplete="off" oninput="debouncedLoadDetailsCbp()">
+              <datalist id="dcbpf-entry-datum-list"></datalist>
+            </th>
+            <th></th><th></th><th></th><th></th><th></th><th></th>
+            <th>
+              <input type="text" id="dcbpf-hts" class="dcbp-filter-input" list="dcbpf-hts-list" placeholder="Suchen…" autocomplete="off" oninput="debouncedLoadDetailsCbp()">
+              <datalist id="dcbpf-hts-list"></datalist>
+            </th>
+            <th></th><th></th><th></th><th></th><th></th>
+            <th><span style="font-weight:400;color:var(--muted)">Σ</span> <span id="dcbpf-sum-value">0,00</span></th>
+            <th><span style="font-weight:400;color:var(--muted)">Σ</span> <span id="dcbpf-sum">0,00</span></th>
+            <th></th><th></th><th></th><th></th><th></th><th></th><th></th><th></th><th></th>
+            <th></th><th></th><th></th><th></th><th></th><th></th><th></th><th></th>
+          </tr>
+          </thead>
+          <tbody id="dcbp-body"><tr><td colspan="36" style="text-align:center;color:var(--muted)">Lädt…</td></tr></tbody>
+        </table>
+      </div>
+      <div class="panel-body" style="padding-top:0;display:flex;justify-content:space-between;align-items:center">
+        <span id="dcbp-count" style="font-size:12px;color:var(--muted)"></span>
+        <div style="display:flex;gap:8px">
+          <button class="btn secondary xs" onclick="detailsCbpPage(-1)">‹ Zurück</button>
+          <button class="btn secondary xs" onclick="detailsCbpPage(1)">Weiter ›</button>
+        </div>
+      </div>
+    </div>
+
+</div>
+
+<script>
+var _ORCH = window.location.origin.replace(':8765',':8000');
+var AUTH = window.AUTH || {};
+
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function(c) {
+    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+  });
+}
+function fmtDate(iso) {
+  if (!iso) return '–';
+  var m = String(iso).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? (m[3] + '.' + m[2] + '.' + m[1]) : iso;
+}
+function fmtAmount(n) {
+  return n.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+var _DCBP_MONTH_NAMES = ['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
+function fmtYearMonth(ym) {
+  var m = /^(\d{4})-(\d{2})$/.exec(ym || '');
+  if (!m) return ym || '–';
+  var idx = parseInt(m[2], 10) - 1;
+  return (_DCBP_MONTH_NAMES[idx] || m[2]) + ' ' + m[1];
+}
+// G-183 (Nutzer-Skizze "Gruppieren pro Jahr" + "Ausklappen"): nur die Monats-
+// bezeichnung ohne Jahr, da das Jahr bereits in der (anklickbaren) Jahres-
+// Kopfzeile steht, unter der die Monate eingerueckt erscheinen.
+function fmtMonthOnly(ym) {
+  var m = /^(\d{4})-(\d{2})$/.exec(ym || '');
+  if (!m) return ym || '–';
+  var idx = parseInt(m[2], 10) - 1;
+  return _DCBP_MONTH_NAMES[idx] || m[2];
+}
+
+// ─── CBP-Report-Import (G-58, 2026-10-16): Upload direkt auf dieser Seite,
+// damit nicht erst zum Finance-Report-Tab gewechselt werden muss, um einen
+// neuen CBP-Report zu importieren, bevor man seine Details hier ansieht.
+// Nutzt den bereits bestehenden Import-Endpunkt (siehe Finance-Report-Tab
+// in us-tariff.html) - derselbe Bericht/dieselbe Datenbanktabelle.
+async function uploadDetailsCbpExcel(input) {
+  const file = (input.files || [])[0];
+  if (!file) return;
+  const resultBox = document.getElementById('dcbp-import-result');
+  resultBox.style.display = 'block';
+  resultBox.style.background = '#FFF7EA';
+  resultBox.style.color = 'var(--navy)';
+  resultBox.innerHTML = '<span class="spin"></span> "' + esc(file.name) + '" wird eingelesen …';
+
+  const fd = new FormData();
+  fd.append('file', file);
+  try {
+    const r = await fetch(_ORCH + '/us-tariff/cbp-report/import-excel', { method: 'POST', body: fd });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.detail || ('HTTP ' + r.status));
+    resultBox.style.background = '#E8F8EE';
+    resultBox.style.color = '#1a7a3c';
+    resultBox.textContent = `✓ "${file.name}" (Blatt "${data.sheet}"): ${data.rows_imported} von ${data.rows_total} Zeilen `
+      + `importiert, ${data.distinct_entries} Entry Summaries betroffen.`;
+    loadDetailsCbpImports();
+    loadDetailsCbp();
+  } catch (e) {
+    resultBox.style.background = '#FDE8E8';
+    resultBox.style.color = 'var(--err)';
+    resultBox.textContent = '⚠ Import fehlgeschlagen: ' + e.message;
+  } finally {
+    input.value = '';
+  }
+}
+
+async function loadDetailsCbpImports() {
+  var box = document.getElementById('dcbp-imports-body');
+  try {
+    var r = await fetch(_ORCH + '/us-tariff/cbp-report/imports?limit=5');
+    var rows = await r.json();
+    if (!Array.isArray(rows) || !rows.length) {
+      box.innerHTML = 'Noch kein CBP-Report importiert.';
+      return;
+    }
+    box.innerHTML = '<b>Letzte Importe:</b><br>' + rows.map(function(x) {
+      return esc(x.file_name) + ' — ' + fmtDate(x.imported_at) + ' — ' + esc(x.detail || '');
+    }).join('<br>');
+  } catch (e) {
+    box.innerHTML = '';
+  }
+}
+
+var _dcbpOffset = 0;
+var _dcbpLimit = 100;
+var _dcbpSearchTimer = null;
+var _dcbpFilterOptionsLoaded = false;
+
+function debouncedLoadDetailsCbp() {
+  _dcbpOffset = 0;
+  clearTimeout(_dcbpSearchTimer);
+  _dcbpSearchTimer = setTimeout(loadDetailsCbp, 300);
+}
+
+// G-158 (2026-11-09, Nutzer-Skizze "DropDown Filter mit Such-Funktion +
+// Summe"): durchsuchbare Spalten-Filter (input+datalist, wie im Erstattung-
+// Kunden/CBP-Report und bei Details-Zusammenfassung) fuer Entry-Nr./
+// Entry-Datum/HTS-Code/Status. Anders als dort ist diese Liste server-seitig
+// paginiert - die Filter werden daher als Query-Parameter an den Server
+// geschickt (nicht clientseitig gefiltert), und auch die Zollbetrag-Summe
+// (Σ) kommt vom Server ueber ALLE Treffer, nicht nur die aktuelle Seite.
+async function loadDetailsCbpFilterOptions() {
+  if (_dcbpFilterOptionsLoaded) return;
+  try {
+    var r = await fetch(_ORCH + '/us-tariff/details/cbp/filter-options');
+    var opts = await r.json();
+    fillDcbpDatalist('dcbpf-entry-nr-list', opts.entry_nr || []);
+    fillDcbpDatalist('dcbpf-entry-datum-list', opts.entry_datum || []);
+    fillDcbpDatalist('dcbpf-hts-list', opts.hts_code || []);
+    fillDcbpDatalist('dcbpf-status-list', opts.status || []);
+    _dcbpFilterOptionsLoaded = true;
+  } catch (e) { /* Vorschlagsliste bleibt dann leer - Freitextsuche geht trotzdem */ }
+}
+function fillDcbpDatalist(id, values) {
+  var dl = document.getElementById(id);
+  dl.innerHTML = values.map(function(v) { return '<option value="' + esc(v) + '"></option>'; }).join('');
+}
+function detailsCbpPage(dir) {
+  var next = _dcbpOffset + dir * _dcbpLimit;
+  if (next < 0) return;
+  _dcbpOffset = next;
+  loadDetailsCbp();
+}
+
+// G-181 (Nutzer-Wunsch: "die summe der verzollte Wert und Zollbetrag je
+// Monat gruppieren"): monatliche Zusammenfassung ueber die neue Backend-
+// Route, respektiert dieselben Filter wie die Einzelpositionen-Tabelle -
+// wird daher direkt aus loadDetailsCbp() mit angestossen (siehe unten),
+// nicht separat verdrahtet.
+//
+// G-183 (Nutzer-Skizze, Pfeile "Ausklappen" + "Gruppieren pro Jahr"):
+// die vom Server bereits nach Monat geliefertenZeilen werden hier
+// client-seitig zu Jahres-Gruppen zusammengefasst. Jede Jahres-Zeile ist
+// anklickbar (auf-/zuklappbar) und zeigt die Jahres-Summe; die Monate
+// erscheinen eingerueckt darunter, wenn das Jahr aufgeklappt ist. Die
+// Gesamt-Fusszeile bleibt unveraendert ueber ALLE Jahre (nicht nur die
+// aufgeklappten), damit sie weiterhin der Gesamtsumme der Einzelpositionen-
+// Tabelle entspricht.
+var _dcbpMonthlyRows = [];
+var _dcbpExpandedYears = null; // lazy: beim ersten Laden wird nur das juengste Jahr aufgeklappt
+
+function _dcbpGroupByYear(rows) {
+  var order = [];
+  var map = {};
+  rows.forEach(function(m) {
+    var year = (m.year_month || '').slice(0, 4) || '–';
+    if (!map[year]) {
+      map[year] = { year: year, months: [], agg: { v: 0, d: 0, h: 0, p: 0, n: 0 } };
+      order.push(year);
+    }
+    map[year].months.push(m);
+    map[year].agg.v += m.goods_value_total || 0;
+    map[year].agg.d += m.duty_total || 0;
+    map[year].agg.h += m.hmf_total || 0;
+    map[year].agg.p += m.mpf_total || 0;
+    map[year].agg.n += m.lines_count || 0;
+  });
+  return order.map(function(y) { return map[y]; });
+}
+
+function toggleDcbpYear(year) {
+  if (_dcbpExpandedYears.has(year)) _dcbpExpandedYears.delete(year);
+  else _dcbpExpandedYears.add(year);
+  renderDcbpMonthlyGrouped(_dcbpMonthlyRows);
+}
+
+function renderDcbpMonthlyGrouped(rows) {
+  var body = document.getElementById('dcbp-monthly-body');
+  var foot = document.getElementById('dcbp-monthly-foot');
+  var groups = _dcbpGroupByYear(rows);
+  if (_dcbpExpandedYears === null) {
+    _dcbpExpandedYears = new Set(groups.length ? [groups[0].year] : []);
+  }
+  body.innerHTML = groups.map(function(g) {
+    var expanded = _dcbpExpandedYears.has(g.year);
+    var arrow = expanded ? '▼' : '▶';
+    var yearRow = '<tr onclick="toggleDcbpYear(\'' + g.year + '\')" '
+      + 'style="cursor:pointer;background:var(--bg3);font-weight:700">'
+      + '<td>' + arrow + ' ' + esc(g.year) + '</td>'
+      + '<td>' + g.agg.n + '</td>'
+      + '<td>' + fmtAmount(g.agg.v) + '</td>'
+      + '<td>' + fmtAmount(g.agg.d) + '</td>'
+      + '<td>' + fmtAmount(g.agg.h) + '</td>'
+      + '<td>' + fmtAmount(g.agg.p) + '</td>'
+      + '</tr>';
+    var monthRows = !expanded ? '' : g.months.map(function(m) {
+      return '<tr>'
+        + '<td style="padding-left:28px;color:var(--muted)">' + esc(fmtMonthOnly(m.year_month)) + '</td>'
+        + '<td>' + (m.lines_count != null ? m.lines_count : '–') + '</td>'
+        + '<td>' + fmtAmount(m.goods_value_total || 0) + '</td>'
+        + '<td>' + fmtAmount(m.duty_total || 0) + '</td>'
+        + '<td>' + fmtAmount(m.hmf_total || 0) + '</td>'
+        + '<td>' + fmtAmount(m.mpf_total || 0) + '</td>'
+        + '</tr>';
+    }).join('');
+    return yearRow + monthRows;
+  }).join('');
+
+  var tot = rows.reduce(function(acc, m) {
+    acc.v += m.goods_value_total || 0; acc.d += m.duty_total || 0;
+    acc.h += m.hmf_total || 0; acc.p += m.mpf_total || 0; acc.n += m.lines_count || 0;
+    return acc;
+  }, { v: 0, d: 0, h: 0, p: 0, n: 0 });
+  foot.innerHTML = '<tr style="font-weight:700;background:#FFF7EA">'
+    + '<td>Gesamt</td><td>' + tot.n + '</td>'
+    + '<td>' + fmtAmount(tot.v) + '</td><td>' + fmtAmount(tot.d) + '</td>'
+    + '<td>' + fmtAmount(tot.h) + '</td><td>' + fmtAmount(tot.p) + '</td></tr>';
+}
+
+async function loadDetailsCbpMonthly(params) {
+  var body = document.getElementById('dcbp-monthly-body');
+  var foot = document.getElementById('dcbp-monthly-foot');
+  body.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--muted)">Lädt…</td></tr>';
+  foot.innerHTML = '';
+  try {
+    var url = _ORCH + '/us-tariff/details/cbp/monthly-summary?' + params;
+    var r = await fetch(url);
+    var rows = await r.json().catch(() => []);
+    if (!r.ok) throw new Error((rows && rows.detail) || ('HTTP ' + r.status));
+    if (!Array.isArray(rows) || !rows.length) {
+      body.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--muted)">Keine Treffer</td></tr>';
+      _dcbpMonthlyRows = [];
+      return;
+    }
+    _dcbpMonthlyRows = rows;
+    renderDcbpMonthlyGrouped(rows);
+  } catch (e) {
+    body.innerHTML = '<tr><td colspan="6" style="text-align:center;color:#ef4444">Fehler: ' + esc(e.message) + '</td></tr>';
+  }
+}
+
+async function loadDetailsCbp() {
+  await loadDetailsCbpFilterOptions();
+  var body = document.getElementById('dcbp-body');
+  var search = (document.getElementById('dcbp-search').value || '').trim();
+  var entryNr = (document.getElementById('dcbpf-entry-nr').value || '').trim();
+  var entryDatum = (document.getElementById('dcbpf-entry-datum').value || '').trim();
+  var htsCode = (document.getElementById('dcbpf-hts').value || '').trim();
+  var status = (document.getElementById('dcbpf-status').value || '').trim();
+  var _filterParams = (search ? '&search=' + encodeURIComponent(search) : '')
+    + (entryNr ? '&entry_nr=' + encodeURIComponent(entryNr) : '')
+    + (entryDatum ? '&entry_datum=' + encodeURIComponent(entryDatum) : '')
+    + (htsCode ? '&hts_code=' + encodeURIComponent(htsCode) : '')
+    + (status ? '&status=' + encodeURIComponent(status) : '');
+  loadDetailsCbpMonthly(_filterParams.replace(/^&/, ''));
+  body.innerHTML = '<tr><td colspan="36" style="text-align:center;color:var(--muted)">Lädt…</td></tr>';
+  try {
+    var url = _ORCH + '/us-tariff/details/cbp?limit=' + _dcbpLimit + '&offset=' + _dcbpOffset
+      + (search ? '&search=' + encodeURIComponent(search) : '')
+      + (entryNr ? '&entry_nr=' + encodeURIComponent(entryNr) : '')
+      + (entryDatum ? '&entry_datum=' + encodeURIComponent(entryDatum) : '')
+      + (htsCode ? '&hts_code=' + encodeURIComponent(htsCode) : '')
+      + (status ? '&status=' + encodeURIComponent(status) : '');
+    var r = await fetch(url);
+    var data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.detail || ('HTTP ' + r.status));
+    var rows = data.rows || [];
+    document.getElementById('dcbp-count').textContent = data.total
+      ? ('Zeige ' + (_dcbpOffset + 1) + '–' + Math.min(_dcbpOffset + _dcbpLimit, data.total) + ' von ' + data.total)
+      : '';
+    document.getElementById('dcbpf-sum').textContent = fmtAmount(data.duty_sum || 0);
+    document.getElementById('dcbpf-sum-value').textContent = fmtAmount(data.goods_value_sum || 0);
+    if (!rows.length) {
+      body.innerHTML = '<tr><td colspan="36" style="text-align:center;color:var(--muted)">Keine Treffer</td></tr>';
+      return;
+    }
+    // G-182: eine Spalte je Excel-Originalspalte (siehe thead oben, gleiche
+    // Reihenfolge) - "date"/"num" steuern nur die Formatierung, die
+    // Datenfelder selbst kommen 1:1 aus list_cbp_report_lines() (SELECT *).
+    var _DCBP_COLS = [
+      ["entry_summary_number", "txt"], ["entry_summary_status", "txt"], ["entry_type_code", "txt"],
+      ["importer_number", "txt"], ["entry_date", "date"], ["entry_summary_date", "date"],
+      ["initial_entry_summary_create_date", "date"], ["country_of_origin_code", "txt"],
+      ["country_of_export_code", "txt"], ["entry_summary_line_number", "txt"], ["tariff_ordinal_number", "txt"],
+      ["hts_number_full", "txt"], ["hts_number_first8", "txt"], ["hts_number_first6", "txt"],
+      ["ieepa_tariff_indicator", "txt"], ["claim_number", "txt"], ["claim_status", "txt"],
+      ["line_tariff_goods_value_amount", "num"], ["line_tariff_duty_amount", "num"],
+      ["line_hmf_amount", "num"], ["line_mpf_amount", "num"],
+      ["psc_filer_code", "txt"], ["psc_filer_name", "txt"], ["psc_indicator", "txt"],
+      ["psc_filing_explanation", "txt"], ["psc_reason", "txt"], ["psc_reason_code", "txt"],
+      ["protest_number", "txt"], ["protest_status", "txt"], ["continuous_bond_number", "txt"],
+      ["port_of_entry_code", "txt"], ["port_of_entry_name", "txt"],
+      ["master_bol_number", "txt"], ["house_bol_number", "txt"],
+      ["manufacturer_id", "txt"], ["manufacturer_name", "txt"],
+    ];
+    body.innerHTML = rows.map(function(l) {
+      return '<tr>' + _DCBP_COLS.map(function(c, i) {
+        var key = c[0], kind = c[1], v = l[key];
+        var inner = kind === 'date' ? fmtDate(v)
+          : kind === 'num' ? (v != null ? fmtAmount(v) : '–')
+          : esc(v != null && v !== '' ? v : '–');
+        return '<td>' + (i === 0 ? ('<b>' + inner + '</b>') : inner) + '</td>';
+      }).join('') + '</tr>';
+    }).join('');
+  } catch (e) {
+    body.innerHTML = '<tr><td colspan="36" style="text-align:center;color:#ef4444">Fehler: ' + esc(e.message) + '</td></tr>';
+  }
+}
+
+(function init() {
+  loadDetailsCbpImports();
+  loadDetailsCbp();
+})();
+</script>
+
+</body>
+</html>

@@ -642,7 +642,7 @@ function setLoading(on) {
   const dot = document.getElementById('rfDot');
   const lbl = document.getElementById('rfLabel');
   dot.className = on ? 'refresh-dot loading' : 'refresh-dot';
-  lbl.textContent = on ? 'Aktualisiere…' : 'Auto-Refresh alle 30s';
+  lbl.textContent = on ? T('Aktualisiere…') : T('Auto-Refresh alle 30s');
 }
 
 // ── Stats + Hero ──────────────────────────────────────────────────────────────
@@ -668,15 +668,15 @@ function renderLayerStrip(s) {
     { n:1, icon:'🗄️', name:'Core Database',   desc:'robots · tasks · runs · sap_users · imports · invoices',
       count: (s.core_robots||0)+(s.core_tasks||0)+(s.core_runs||0)+(s.core_sap_users||0)+(s.core_payroll_imports||0)+(s.core_invoice_records||0),
       color:'#79b8ff', max:200 },
-    { n:2, icon:'🔍', name:'3W-Schicht',       desc:'three_w_answers — Buchungs-Audit-Trail',
+    { n:2, icon:'🔍', name:T('3W-Schicht'),       desc:T('three_w_answers — Buchungs-Audit-Trail'),
       count: s.three_w_answers||0,   color:'#a78bfa', max:500 },
-    { n:3, icon:'📚', name:'Wissensschicht',   desc:'knowledge_items — Regeln, BAPI, Fehler',
+    { n:3, icon:'📚', name:T('Wissensschicht'),   desc:T('knowledge_items — Regeln, BAPI, Fehler'),
       count: s.knowledge_items||0,   color:'#f59e0b', max:200 },
-    { n:4, icon:'🧠', name:'Lernschicht',      desc:'learning_patterns — Erkannte Muster',
+    { n:4, icon:'🧠', name:T('Lernschicht'),      desc:T('learning_patterns — Erkannte Muster'),
       count: s.learning_patterns||0, color:'#10b981', max:100 },
-    { n:5, icon:'💡', name:'Reorganisations.',  desc:'structure_suggestions — Vorschläge',
+    { n:5, icon:'💡', name:T('Reorganisations.'),  desc:T('structure_suggestions — Vorschläge'),
       count: s.structure_suggestions||0, color:'#ef4444', max:50 },
-    { n:6, icon:'⚖️', name:'Governance',        desc:'governance_rules — App-Regeln',
+    { n:6, icon:'⚖️', name:'Governance',        desc:T('governance_rules — App-Regeln'),
       count: s.governance_rules||0,  color:'#fb923c', max:30 },
   ];
   document.getElementById('layerStrip').innerHTML = layers.map(l => {
@@ -725,8 +725,8 @@ async function loadAudit() {
   const el = document.getElementById('auditStream');
   if (!rows.length) {
     el.innerHTML = `<div style="text-align:center;padding:30px;color:var(--muted);font-size:12px;">
-      Keine Audit-Einträge vorhanden.<br>
-      <span style="font-size:11px;opacity:.6;">Entstehen automatisch nach SAP-Buchungen.</span>
+      ${T('Keine Audit-Einträge vorhanden.')}<br>
+      <span style="font-size:11px;opacity:.6;">${T('Entstehen automatisch nach SAP-Buchungen.')}</span>
     </div>`;
     return;
   }
@@ -745,8 +745,8 @@ async function loadAudit() {
         </div>
         <div style="font-size:10px;color:var(--muted);">
           ${r.object_ref ? `<span style="font-family:monospace;">${esc(r.object_ref)}</span> ·` : ''}
-          ${r.periode ? `Periode ${esc(r.periode)} ·` : ''}
-          ${r.comp_code ? `BK ${esc(r.comp_code)}` : ''}
+          ${r.periode ? `${T('Periode')} ${esc(r.periode)} ·` : ''}
+          ${r.comp_code ? `${T('BK')} ${esc(r.comp_code)}` : ''}
         </div>
       </div>
       <div class="audit-meta">
@@ -762,7 +762,7 @@ async function loadGov() {
   const rows = await fetch(`${API}/3w/rules`).then(r=>r.json()).catch(()=>[]);
   const el = document.getElementById('govList');
   if (!rows.length) {
-    el.innerHTML = `<div style="text-align:center;padding:20px;color:var(--muted);font-size:12px;">Keine Regeln (Orchestrator prüfen)</div>`;
+    el.innerHTML = `<div style="text-align:center;padding:20px;color:var(--muted);font-size:12px;">${T('Keine Regeln (Orchestrator prüfen)')}</div>`;
     return;
   }
   // Show top 10
@@ -782,7 +782,7 @@ async function loadGov() {
 
 async function toggleRule(ruleId, active) {
   await fetch(`${API}/3w/rules/${encodeURIComponent(ruleId)}?active=${active?1:0}`,{method:'PATCH'});
-  toast(`Regel ${ruleId} ${active?'aktiviert':'deaktiviert'}`);
+  toast(`${T('Regel')} ${ruleId} ${active?T('aktiviert'):T('deaktiviert')}`);
 }
 
 // ── Knowledge ─────────────────────────────────────────────────────────────────
@@ -790,7 +790,7 @@ async function loadKnowledge() {
   const rows = await fetch(`${API}/3w/knowledge`).then(r=>r.json()).catch(()=>[]);
   const el = document.getElementById('knowList');
   if (!rows.length) {
-    el.innerHTML = `<div style="text-align:center;padding:20px;color:var(--muted);font-size:12px;">Leer — Wissen eintragen ↑</div>`;
+    el.innerHTML = `<div style="text-align:center;padding:20px;color:var(--muted);font-size:12px;">${T('Leer — Wissen eintragen ↑')}</div>`;
     return;
   }
   el.innerHTML = rows.slice(0,6).map(r => {
@@ -811,7 +811,7 @@ async function loadSuggestions() {
   const rows = await fetch(`${API}/3w/suggestions?status=open`).then(r=>r.json()).catch(()=>[]);
   const el = document.getElementById('sugList');
   if (!rows.length) {
-    el.innerHTML = `<div style="text-align:center;padding:20px;color:var(--muted);font-size:12px;">Keine offenen Vorschläge ✓</div>`;
+    el.innerHTML = `<div style="text-align:center;padding:20px;color:var(--muted);font-size:12px;">${T('Keine offenen Vorschläge ✓')}</div>`;
     return;
   }
   el.innerHTML = rows.slice(0,5).map(r => {
@@ -835,7 +835,7 @@ async function loadSuggestions() {
 
 async function decide(id, status) {
   await fetch(`${API}/3w/suggestions/${id}?status=${status}`,{method:'PATCH'});
-  toast(`Vorschlag ${status === 'accepted' ? 'akzeptiert ✓' : 'abgelehnt ✗'}`);
+  toast(`${T('Vorschlag')} ${status === 'accepted' ? T('akzeptiert ✓') : T('abgelehnt ✗')}`);
   loadSuggestions();
   loadStats();
 }
@@ -845,29 +845,29 @@ async function checkHealth() {
   // Orchestrator
   try {
     const r = await fetch(`${API}/robots`,{signal:AbortSignal.timeout(3000)});
-    setHealth('orch', r.ok, r.ok ? 'Erreichbar' : `HTTP ${r.status}`);
-  } catch { setHealth('orch', false, 'Nicht erreichbar'); }
+    setHealth('orch', r.ok, r.ok ? T('Erreichbar') : `HTTP ${r.status}`);
+  } catch { setHealth('orch', false, T('Nicht erreichbar')); }
 
   // Bridge
   try {
     const r = await fetch(`${BRIDGE}/health`,{signal:AbortSignal.timeout(3000)});
     const d = r.ok ? await r.json().catch(()=>({})) : {};
     setHealth('bridge', r.ok, r.ok ? `OK · ${(d.handlers||[]).length} Handler` : `HTTP ${r.status}`);
-  } catch { setHealth('bridge', false, 'Nicht erreichbar'); }
+  } catch { setHealth('bridge', false, T('Nicht erreichbar')); }
 
   // 3W-Engine
   try {
     const r = await fetch(`${API}/3w/stats`,{signal:AbortSignal.timeout(3000)});
     setHealth('3w', r.ok, r.ok ? '3W-Engine OK' : `HTTP ${r.status}`);
-  } catch { setHealth('3w', false, 'Fehler'); }
+  } catch { setHealth('3w', false, T('Fehler')); }
 
   // Governance
   const govCount = _stats.governance_rules || 0;
-  setHealth('gov', govCount > 0, govCount > 0 ? `${govCount} Regeln aktiv` : 'Keine Regeln (neu seeden)');
+  setHealth('gov', govCount > 0, govCount > 0 ? `${govCount} ${T('Regeln aktiv')}` : T('Keine Regeln (neu seeden)'));
 
   // Auth
   const user = AUTH.user;
-  setHealth('auth', !!user, user ? `${user.display_name} (${user.role})` : 'Nicht angemeldet');
+  setHealth('auth', !!user, user ? `${user.display_name} (${user.role})` : T('Nicht angemeldet'));
 }
 
 function setHealth(key, ok, val) {
@@ -898,10 +898,10 @@ async function submitKnowledge() {
     source_module: document.getElementById('kn-mod').value,
     confidence:    parseInt(document.getElementById('kn-conf').value),
   };
-  if (!body.key || !body.title) { toast('Schlüssel und Titel sind Pflichtfelder.'); return; }
+  if (!body.key || !body.title) { toast(T('Schlüssel und Titel sind Pflichtfelder.')); return; }
   await fetch(`${API}/3w/knowledge`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   closeModalById('modal-know');
-  toast('Wissenseintrag gespeichert ✓');
+  toast(T('Wissenseintrag gespeichert ✓'));
   loadKnowledge(); loadStats();
 }
 
@@ -914,10 +914,10 @@ async function submitSuggestion() {
     priority:    parseInt(document.getElementById('sg-prio').value),
     proposed_by: user?.sap_username || user?.display_name || 'user',
   };
-  if (!body.title) { toast('Titel ist Pflichtfeld.'); return; }
+  if (!body.title) { toast(T('Titel ist Pflichtfeld.')); return; }
   await fetch(`${API}/3w/suggestions`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   closeModalById('modal-sug');
-  toast('Vorschlag eingereicht ✓');
+  toast(T('Vorschlag eingereicht ✓'));
   loadSuggestions(); loadStats();
 }
 
@@ -936,7 +936,7 @@ async function submitAudit() {
   };
   await fetch(`${API}/3w/answers`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   closeModalById('modal-audit');
-  toast('Audit-Eintrag gespeichert ✓');
+  toast(T('Audit-Eintrag gespeichert ✓'));
   loadAudit(); loadStats();
 }
 

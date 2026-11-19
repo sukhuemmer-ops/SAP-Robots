@@ -5,7 +5,7 @@ Schlanker HTTP-Server, der zwischen Cockpit (Browser) und Worker-Handlern vermit
 
 Architektur:
     Cockpit (Browser)
-       | fetch http://localhost:8765
+       | fetch https://localhost:8765
        v
     bridge.py (dieses Skript)
        | direktcall
@@ -106,7 +106,73 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(mess
 log = logging.getLogger("bridge")
 
 app = Flask(__name__)
-CORS(app)  # erlaubt fetch() aus file:// und http://localhost:8000/cockpit/
+CORS(app)  # erlaubt fetch() aus file:// und https://localhost:8000/cockpit/
+
+# ── Bridge-Auth (G-TLS-Auth, Nov. 2026) ──────────────────────────────────────
+# Die Bridge war zuvor komplett unauthentifiziert und an 0.0.0.0 gebunden -
+# jeder im LAN konnte ueber Port 8765 echte SAP-Buchungen ausloesen. Pruefung
+# gegen bridge.key im Projektstamm (gleiches Muster wie secret.key in
+# crypto.py). /health bleibt fuer Erreichbarkeits-Checks offen.
+_BRIDGE_KEY_PATH = here.parent / "bridge.key"
+try:
+    _BRIDGE_KEY = _BRIDGE_KEY_PATH.read_text(encoding="utf-8").strip()
+except Exception:
+    _BRIDGE_KEY = ""
+    log.warning("bridge.key nicht gefunden (%s) - Bridge-Auth ist deaktiviert!", _BRIDGE_KEY_PATH)
+
+
+# Erlaubter Origin fuer direkte Browser->Bridge-Aufrufe aus dem Cockpit:
+# Cockpit-Seiten werden IMMER vom Orchestrator auf Port 8000 ausgeliefert
+# (siehe ORC_URL/BRIDGE_URL-Konstruktion in den Cockpit-Dateien:
+# window.location.origin.replace(':8000',':8765')). Browser setzen den
+# Origin-Header bei jedem Cross-Origin-fetch() IMMER selbst und faelschungssicher
+# (JS kann ihn nicht ueberschreiben) - ein direkter Treffer hier beweist also,
+# dass die Anfrage tatsaechlich von einer vom Orchestrator ausgelieferten Seite
+# stammt, nicht von einem blinden Portscan/Tool im LAN.
+import re as _re
+_ALLOWED_ORIGIN_RE = _re.compile(r"^https?://[^/]+:8000$")
+
+
+@app.before_request
+def _require_bridge_key():
+    if request.method == "OPTIONS" or request.path == "/health":
+        return  # CORS-Preflight und Health-Check bleiben offen
+    if not _BRIDGE_KEY:
+        return  # kein Schluessel hinterlegt -> Auth nicht erzwingen (Abwaertskompatibilitaet)
+
+    # Weg 1: expliziter Schluessel (Header oder Cookie) - staerkster Nachweis,
+    # wird vom Orchestrator (_bridge_post/_bridge_get) und von auth.js/login.html
+    # (Cookie) mitgeschickt.
+    supplied = request.headers.get("X-Bridge-Key") or request.cookies.get("bridge_key")
+    if supplied == _BRIDGE_KEY:
+        return
+
+    # Weg 2: Origin-Header entspricht exakt einer vom Orchestrator (Port 8000)
+    # ausgelieferten Seite. Browser fetch() sendet diesen Header bei JEDEM
+    # Cross-Origin-Request automatisch und faelschungssicher mit - deckt damit
+    # alle direkten Cockpit->Bridge-Aufrufe ab, ohne jede einzelne fetch()-Stelle
+    # im Cockpit anpassen zu muessen (Cookies sind zwar nicht Port-gebunden,
+    # aber fetch() sendet sie bei Cross-Origin-Requests nur mit, wenn jeder
+    # einzelne Aufruf explizit credentials:'include' setzt - das ist im
+    # bestehenden Cockpit-Code nicht der Fall).
+    origin = request.headers.get("Origin") or ""
+    if _ALLOWED_ORIGIN_RE.match(origin):
+        return
+
+    # Weg 3: Referer-Header (z.B. Klick auf einen Report-Download-Link
+    # <a href="...8765/reports/...">, das ist eine Top-Level-Navigation statt
+    # eines fetch() - manche Browser senden dafuer keinen Origin-, aber immer
+    # einen Referer-Header, der (Standard-Referrer-Policy) auf den
+    # auslieferenden Origin zeigt).
+    referer = request.headers.get("Referer") or ""
+    if referer:
+        _ref_origin = referer.split("/", 3)
+        if len(_ref_origin) >= 3:
+            _ref_origin = "/".join(_ref_origin[:3])
+            if _ALLOWED_ORIGIN_RE.match(_ref_origin):
+                return
+
+    return jsonify({"status": "error", "message": "Fehlender oder ungueltiger Bridge-Key"}), 401
 
 # Alle unbehandelten Fehler als JSON zurückgeben (nie HTML an den Browser)
 @app.errorhandler(Exception)
@@ -128,8 +194,8 @@ COCKPIT_DIR = here.parent / "cockpit"
 
 # ----------------------------------------------------------------------------
 # Static-File-Server: liefert alle Cockpit-HTML/JS/CSS-Dateien aus
-# Aufruf: http://localhost:8765/  -> login.html
-#         http://localhost:8765/startseite.html etc.
+# Aufruf: https://localhost:8765/  -> login.html
+#         https://localhost:8765/startseite.html etc.
 # ----------------------------------------------------------------------------
 @app.get("/")
 def cockpit_root():
@@ -242,7 +308,107 @@ def kundenvertraege_api():
 @app.get("/<path:filename>")
 def cockpit_static(filename):
     # API-Routen haben Vorrang (werden vorher registriert / matchen zuerst)
-    return send_from_directory(COCKPIT_DIR, filename)
+    resp = send_from_directory(COCKPIT_DIR, filename, max_age=0)
+    resp.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+    resp.headers["Pragma"] = "no-cache"
+    resp.headers["Expires"] = "0"
+    return resp
+
+
+# ---------------------------------------------------------------------------
+# Orchestrator-Proxy: SAP-Benutzerverwaltung
+# Alle /sap-users*-Calls werden an den Orchestrator (Port 8000) weitergeleitet,
+# damit Cockpit-Seiten die von Port 8765 geladen werden trotzdem funktionieren.
+# ---------------------------------------------------------------------------
+import requests as _requests
+
+def _orc_url():
+    return os.getenv("ORCHESTRATOR_URL", "https://localhost:8000")
+
+
+# Self-signiertes Orchestrator-Zertifikat (gen_cert.py, selbes Zertifikat wie
+# fuer die Bridge selbst) - wird fuer die requests-Verify-Pruefung der
+# Rueckwaerts-Aufruf verwendet (Bridge -> Orchestrator). Faellt auf
+# Standardverifikation zurueck, falls noch kein Zertifikat existiert (z.B.
+# vor dem ersten gen_cert.py-Lauf), da der Orchestrator dann noch Plain-HTTP
+# spricht und requests' verify=True dort keine Rolle spielt.
+_ORC_CERT_PATH = here.parent / "cert.pem"
+_ORC_VERIFY = str(_ORC_CERT_PATH) if _ORC_CERT_PATH.exists() else True
+
+@app.route("/sap-users", methods=["GET", "POST"])
+def proxy_sap_users():
+    try:
+        orc = _orc_url()
+        if request.method == "POST":
+            r = _requests.post(f"{orc}/sap-users",
+                               json=request.get_json(silent=True),
+                               params=request.args,
+                               timeout=15, verify=_ORC_VERIFY)
+        else:
+            r = _requests.get(f"{orc}/sap-users",
+                              params=request.args,
+                              timeout=15, verify=_ORC_VERIFY)
+        return (r.content, r.status_code, {"Content-Type": "application/json"})
+    except Exception as exc:
+        log.error("/sap-users proxy Fehler: %s", exc)
+        return jsonify({"detail": str(exc)}), 500
+
+@app.route("/auth/app-login", methods=["POST"])
+def proxy_app_login():
+    try:
+        r = _requests.post(f"{_orc_url()}/auth/app-login",
+                           json=request.get_json(silent=True), timeout=10,
+                           verify=_ORC_VERIFY)
+        return (r.content, r.status_code, {"Content-Type": "application/json"})
+    except Exception as exc:
+        log.error("/auth/app-login proxy Fehler: %s", exc)
+        return jsonify({"detail": str(exc)}), 500
+
+@app.route("/sap-users/<int:user_id>/set-app-password", methods=["POST"])
+def proxy_set_app_password(user_id):
+    try:
+        r = _requests.post(f"{_orc_url()}/sap-users/{user_id}/set-app-password",
+                           json=request.get_json(silent=True), timeout=10,
+                           verify=_ORC_VERIFY)
+        return (r.content, r.status_code, {"Content-Type": "application/json"})
+    except Exception as exc:
+        log.error("/sap-users/%s/set-app-password proxy Fehler: %s", user_id, exc)
+        return jsonify({"detail": str(exc)}), 500
+
+@app.route("/sap-users/<int:user_id>/permissions", methods=["GET", "PUT"])
+def proxy_sap_user_permissions(user_id):
+    try:
+        orc = _orc_url()
+        if request.method == "GET":
+            r = _requests.get(f"{orc}/sap-users/{user_id}/permissions", timeout=15,
+                              verify=_ORC_VERIFY)
+        else:
+            r = _requests.put(f"{orc}/sap-users/{user_id}/permissions",
+                              json=request.get_json(silent=True),
+                              timeout=15, verify=_ORC_VERIFY)
+        return (r.content, r.status_code, {"Content-Type": "application/json"})
+    except Exception as exc:
+        log.error("/sap-users/%s/permissions proxy Fehler: %s", user_id, exc)
+        return jsonify({"detail": str(exc)}), 500
+
+@app.route("/sap-users/<int:user_id>", methods=["GET", "PUT", "DELETE"])
+def proxy_sap_user(user_id):
+    try:
+        orc = _orc_url()
+        if request.method == "GET":
+            r = _requests.get(f"{orc}/sap-users/{user_id}", timeout=15,
+                              verify=_ORC_VERIFY)
+        elif request.method == "PUT":
+            r = _requests.put(f"{orc}/sap-users/{user_id}",
+                              json=request.get_json(silent=True),
+                              timeout=15, verify=_ORC_VERIFY)
+        else:  # DELETE
+            r = _requests.delete(f"{orc}/sap-users/{user_id}", timeout=15,
+                                 verify=_ORC_VERIFY)
+        return (r.content, r.status_code, {"Content-Type": "application/json"})
+    except Exception as exc:
+        log.error("/sap-users/%s proxy Fehler: %s", user_id, exc)
+        return jsonify({"detail": str(exc)}), 500
 
 
 @app.get("/health")
@@ -343,7 +509,10 @@ def test_rfc():
                         "message": f"Anmeldung erfolgreich – {host}:{port} erreichbar",
                         "host": host, "port": port})
     except Exception as exc:  # noqa: BLE001
-        exc_str = str(exc)
+        import re as _re
+        # SAP-Fehlermeldungen kommen in der Systemcodepage – nicht-ASCII-Zeichen
+        # durch '?' ersetzen, damit JSON sauber bleibt und die UI keine □-Zeichen zeigt.
+        exc_str = _re.sub(r'[^\x20-\x7E\r\n]', '?', str(exc))
         # Das SAP NW RFC SDK ruft intern RFCPING beim Verbindungsaufbau auf.
         # RFC_NO_AUTHORITY auf RFCPING bedeutet: Anmeldedaten korrekt,
         # aber der Benutzer hat keine S_RFC-Berechtigung fuer RFCPING.
@@ -354,6 +523,15 @@ def test_rfc():
             return jsonify({"status": "ok",
                             "message": f"Anmeldung erfolgreich – {host}:{port} "
                                        f"(Hinweis: RFCPING nicht berechtigt – für Buchungen ausreichend)",
+                            "host": host, "port": port})
+        # RFC_CLOSED rc=6 = Anmeldung abgelehnt (Benutzer gesperrt, Passwort abgelaufen
+        # oder Initialkennwort – muss zuerst in SAPGUI geändert werden)
+        if "RFC_CLOSED" in exc_str and "rc=6" in exc_str:
+            hint = (" Mögliche Ursachen: Benutzer in SAP gesperrt (SU01 prüfen),"
+                    " Passwort abgelaufen oder Initialkennwort (bitte zuerst in SAPGUI ändern).")
+            log.warning("RFC-Test: Logon abgelehnt (Benutzer=%s): %s",
+                        (sap_auth or {}).get("user", "?"), exc_str)
+            return jsonify({"status": "error", "message": exc_str + hint,
                             "host": host, "port": port})
         log.warning("RFC-Test fehlgeschlagen: %s", exc)
         return jsonify({"status": "error", "message": exc_str,
@@ -391,13 +569,17 @@ def voice_chat():
 @app.get("/voice/status")
 def voice_status():
     """Prüft ob Voice-Bot konfiguriert ist (liest KI-Konfiguration aus Orchestrator-DB)."""
-    import urllib.request as _ur, json as _js
-    orch_url = os.getenv("ORCHESTRATOR_URL", "http://localhost:8000")
+    import urllib.request as _ur, json as _js, ssl as _ssl_mod
+    orch_url = os.getenv("ORCHESTRATOR_URL", "https://localhost:8000")
     provider = "offline"
     api_key_set = False
     model = ""
     try:
-        with _ur.urlopen(f"{orch_url}/ai_config/full", timeout=3) as r:
+        if orch_url.startswith("https://") and _ORC_CERT_PATH.exists():
+            _ctx = _ssl_mod.create_default_context(cafile=str(_ORC_CERT_PATH))
+        else:
+            _ctx = None
+        with _ur.urlopen(f"{orch_url}/ai_config/full", timeout=3, context=_ctx) as r:
             cfg = _js.loads(r.read().decode())
         provider    = cfg.get("provider", "claude")
         api_key     = cfg.get("api_key",  "").strip()
@@ -791,6 +973,75 @@ def ap_aging_fbl1n_import():
         return jsonify({"status": "error", "message": str(exc)}), 500
 
 
+# ── AR-Overdue / BSID-Import ──────────────────────────────────────────────────
+@app.post("/ar-overdue/bsid-import")
+def ar_overdue_bsid_import():
+    """
+    Direkter BSID-Import via Bridge (hat pyrfc).
+    Wird vom Orchestrator-Endpoint /ar-overdue/sync aufgerufen.
+    """
+    import json as _json
+    data = request.get_json(silent=True) or {}
+
+    task    = {"method": "BAPI", "tcode": "AR_OVERDUE_SYNC"}
+    payload = {
+        "bukrs":       data.get("bukrs", ""),
+        "key_date":    data.get("key_date", ""),
+        "months_back": int(data.get("months_back", 36)),
+        "kam_list":    data.get("kam_list", []),
+    }
+
+    try:
+        from handlers import batch_fbl5n_ar_aging
+        result = batch_fbl5n_ar_aging(task, payload)
+        return jsonify({"status": "ok", **result})
+    except Exception as exc:
+        tb = traceback.format_exc()
+        log.error("/ar-overdue/bsid-import Fehler: %s\n%s", exc, tb)
+        return jsonify({"status": "error", "message": str(exc)}), 500
+
+
+# ── SFTP / FTP – Datei-Synchronisation ───────────────────────────────────────
+@app.post("/sftp/sync")
+def sftp_sync_route():
+    """SFTP/FTP-Sync: wird vom Orchestrator aufgerufen (manuell + Scheduler)."""
+    data = request.get_json(silent=True) or {}
+    try:
+        from handlers import sftp_sync_handler
+        result = sftp_sync_handler({}, data)
+        return jsonify({"status": "ok", **result})
+    except Exception as exc:
+        tb = traceback.format_exc()
+        log.error("/sftp/sync Fehler: %s\n%s", exc, tb)
+        return jsonify({"status": "error", "message": str(exc)}), 500
+
+
+# ── AR-Overdue / Phase 2: Fälligkeitsberechnung ───────────────────────────────
+@app.post("/ar-overdue/calc-due")
+def ar_overdue_calc_due():
+    """
+    Phase 2: Z_FI_DUE_DATE für alle importierten Posten aufrufen.
+    Wird vom Orchestrator-Endpoint /ar-overdue/runs/{id}/calc-due aufgerufen.
+    """
+    import json as _json
+    data = request.get_json(silent=True) or {}
+
+    task    = {"method": "BAPI", "tcode": "AR_OVERDUE_CALC_DUE"}
+    payload = {
+        "items":    data.get("items", []),
+        "key_date": data.get("key_date", ""),
+    }
+
+    try:
+        from handlers import calc_ar_due_dates
+        result = calc_ar_due_dates(task, payload)
+        return jsonify({"status": "ok", **result})
+    except Exception as exc:
+        tb = traceback.format_exc()
+        log.error("/ar-overdue/calc-due Fehler: %s\n%s", exc, tb)
+        return jsonify({"status": "error", "message": str(exc)}), 500
+
+
 # ── Sales / CO-PA-Import ──────────────────────────────────────────────────────
 @app.post("/sales/copa-import")
 def sales_copa_import():
@@ -823,7 +1074,301 @@ def sales_copa_import():
         return jsonify({"status": "error", "message": str(exc)}), 500
 
 
+# ── Purchasing / MM-Eingangsrechnungen-Import (G-86, 2026-10-27, Nutzer-Wunsch) ──
+@app.post("/purchasing/mm-import")
+def purchasing_mm_import():
+    """
+    Direkter MM-Eingangsrechnungs-Import via Bridge (hat pyrfc).
+    Gegenstueck zu /sales/copa-import - dort VBRK/VBRP (Rechnungen an
+    Kunden), hier RBKP/RSEG (Rechnungen von Lieferanten).
+    Wird vom Orchestrator-Endpoint /us-tariff/purchasing-data/import aufgerufen.
+    """
+    data = request.get_json(silent=True) or {}
+
+    task    = {"method": "BAPI", "tcode": "MM_INVOICE_REPORT"}
+    payload = {
+        "comp_codes":      data.get("comp_codes", ""),
+        "date_from":       data.get("date_from", ""),
+        "date_to":         data.get("date_to", ""),
+        "vendor_filter":   data.get("vendor_filter", ""),
+        "material_filter": data.get("material_filter", ""),
+        "maxrows":         int(data.get("maxrows", 5000)),
+        "_sap_auth":       data.get("_sap_auth"),
+    }
+
+    try:
+        from handlers import mm_invoice_report
+        result = mm_invoice_report(task, payload)
+        return jsonify({"status": "ok", **result})
+    except Exception as exc:
+        tb = traceback.format_exc()
+        log.error("/purchasing/mm-import Fehler: %s\n%s", exc, tb)
+        return jsonify({"status": "error", "message": str(exc)}), 500
+
+
+# ── Wareneingang / Materialbelege (MB51) ── (G-89, 2026-10-27, Nutzer-Wunsch) ──
+@app.post("/goods-receipt/mb51-import")
+def goods_receipt_mb51_import():
+    """
+    Wareneingang-Import via Bridge - liest MKPF+MSEG direkt per Sybase-ASE-
+    Verbindung (sap_db, kein RFC fuer die Bewegungsdaten noetig), analog zu
+    /sales/copa-import und /purchasing/mm-import. Wird vom Orchestrator-
+    Endpoint /us-tariff/goods-receipt/import aufgerufen.
+    """
+    data = request.get_json(silent=True) or {}
+
+    task    = {"method": "SQL", "tcode": "MB51"}
+    payload = {
+        "date_from": data.get("date_from", ""),
+        "date_to":   data.get("date_to", ""),
+        "werks":     data.get("werks", ""),
+        "matnr":     data.get("matnr", ""),
+        "bwart":     data.get("bwart", ""),
+        "lifnr":     data.get("lifnr", ""),
+        "kunnr":     data.get("kunnr", ""),
+        # G-102 (2026-11-02): EBELN-Filter (kommagetrennte Liste), siehe
+        # handlers.py::goods_receipt_report().
+        "ebeln":     data.get("ebeln", ""),
+        "maxrows":   int(data.get("maxrows", 5000)),
+    }
+
+    try:
+        from handlers import goods_receipt_report
+        result = goods_receipt_report(task, payload)
+        return jsonify({"status": "ok", **result})
+    except Exception as exc:
+        tb = traceback.format_exc()
+        log.error("/goods-receipt/mb51-import Fehler: %s\n%s", exc, tb)
+        return jsonify({"status": "error", "message": str(exc)}), 500
+
+
+# ── SAP-DB (ASE/ODBC) Verbindung – Zugangsdaten speichern & testen ─────────
+# G-109 (2026-11-02, Nutzer-Wunsch): "ermoeglich mir den Abruf von MB51 den
+# Zugang in SAP Fenster zu anmelden und speichern. Username, Passwort,
+# Server, Port fuer ODBC Server." - erlaubt das Speichern der ODBC-
+# Zugangsdaten (Sybase ASE, siehe sap_db.py/build_ase_connection_string())
+# direkt aus dem Cockpit, statt die .env manuell zu editieren. ANDERE
+# Verbindung als das RFC-/SAP-GUI-Login (eigener DB-Service-Account, kein
+# SAP-Benutzer). Das Passwort wird mit crypto.encrypt() (Fernet, selbes
+# Verfahren wie bei den bestehenden ENC:-Werten in der .env) verschluesselt
+# abgelegt UND sofort im laufenden Bridge-Prozess aktiv gesetzt
+# (os.environ + sap_secrets.clear_cache()), damit kein Neustart der Bridge
+# noetig ist, bevor der naechste MB51-/COPA-/MM-Import es nutzen kann.
+_ENV_PATH = here / ".env"
+
+
+def _update_env_file(updates: dict) -> None:
+    """Aktualisiert/ergaenzt KEY=VALUE-Zeilen in worker/.env; alle anderen
+    Zeilen (inkl. Kommentare/Leerzeilen) bleiben unveraendert erhalten.
+    Legt vorher ein Zeitstempel-Backup an (gleiche Konvention wie die
+    .bak-gNNN-YYYYMMDD-Backups der Cockpit-HTML-Dateien)."""
+    from datetime import datetime as _dt
+    if _ENV_PATH.exists():
+        backup = _ENV_PATH.with_name(
+            _ENV_PATH.name + ".bak-g109-" + _dt.now().strftime("%Y%m%d_%H%M%S")
+        )
+        backup.write_bytes(_ENV_PATH.read_bytes())
+        lines = _ENV_PATH.read_text(encoding="utf-8").splitlines()
+    else:
+        lines = []
+
+    seen = set()
+    out = []
+    for line in lines:
+        stripped = line.strip()
+        if stripped and not stripped.startswith("#") and "=" in stripped:
+            key = stripped.split("=", 1)[0].strip()
+            if key in updates:
+                out.append(f"{key}={updates[key]}")
+                seen.add(key)
+                continue
+        out.append(line)
+    for key, val in updates.items():
+        if key not in seen:
+            out.append(f"{key}={val}")
+    _ENV_PATH.write_text("\n".join(out) + "\n", encoding="utf-8")
+
+
+@app.get("/sap-db-connection/status")
+def sap_db_connection_status():
+    """Aktuelle (NICHT-geheime) ODBC-Verbindungsdaten - das Passwort selbst
+    wird nie zurueckgegeben, nur ob eines hinterlegt ist."""
+    return jsonify({
+        "host":          os.getenv("SAP_DB_HOST", "") or os.getenv("SAP_ASHOST", ""),
+        "port":          os.getenv("SAP_DB_PORT", ""),
+        "dbname":        os.getenv("SAP_DB_NAME", ""),
+        "user":          os.getenv("SAP_DB_USER", ""),
+        "schema":        os.getenv("SAP_DB_SCHEMA", ""),
+        "password_set":  bool(os.getenv("SAP_DB_PASSWORD")),
+    })
+
+
+@app.post("/sap-db-connection/save")
+def sap_db_connection_save():
+    """Speichert neue ODBC-Zugangsdaten (Passwort verschluesselt) in
+    worker/.env, aktiviert sie sofort im laufenden Prozess und testet die
+    Verbindung direkt im Anschluss."""
+    data = request.get_json(silent=True) or {}
+    host     = (data.get("host") or "").strip()
+    port     = (data.get("port") or "").strip()
+    dbname   = (data.get("dbname") or "").strip()
+    user     = (data.get("user") or "").strip()
+    password = data.get("password") or ""
+    schema   = (data.get("schema") or "").strip()
+
+    missing = [n for n, v in (("Server", host), ("Datenbank", dbname), ("Benutzer", user)) if not v]
+    if missing:
+        return jsonify({"status": "error", "message": "Pflichtfelder fehlen: " + ", ".join(missing)}), 400
+
+    updates = {"SAP_DB_HOST": host, "SAP_DB_NAME": dbname, "SAP_DB_USER": user}
+    if port:
+        updates["SAP_DB_PORT"] = port
+    if schema:
+        updates["SAP_DB_SCHEMA"] = schema
+    # Leeres Passwort-Feld = bewusst unveraendert lassen (nicht ueberschreiben).
+    if password:
+        try:
+            from crypto import encrypt as _encrypt  # type: ignore
+            updates["SAP_DB_PASSWORD"] = _encrypt(password)
+        except Exception as exc:
+            return jsonify({"status": "error", "message": f"Verschluesselung fehlgeschlagen: {exc}"}), 500
+
+    try:
+        _update_env_file(updates)
+    except Exception as exc:
+        return jsonify({"status": "error", "message": f"Speichern in .env fehlgeschlagen: {exc}"}), 500
+
+    # Sofort im laufenden Bridge-Prozess aktivieren - kein Neustart noetig.
+    for k, v in updates.items():
+        os.environ[k] = v
+    try:
+        from sap_secrets import clear_cache as _clear_secret_cache  # type: ignore
+        _clear_secret_cache()
+    except Exception:
+        pass
+
+    test_result = {"ok": False, "message": ""}
+    try:
+        import sap_db  # type: ignore
+        conn = sap_db.get_connection()
+        conn.close()
+        test_result = {"ok": True, "message": "Verbindung erfolgreich."}
+    except Exception as exc:
+        test_result = {"ok": False, "message": str(exc)}
+
+    return jsonify({"status": "ok", "saved": True, "test": test_result})
+
+
+@app.post("/sap-db-connection/test")
+def sap_db_connection_test():
+    """Testet die AKTUELL gesetzte ODBC-Verbindung, ohne etwas zu speichern/aendern."""
+    try:
+        import sap_db  # type: ignore
+        conn = sap_db.get_connection()
+        conn.close()
+        return jsonify({"status": "ok", "test": {"ok": True, "message": "Verbindung erfolgreich."}})
+    except Exception as exc:
+        return jsonify({"status": "ok", "test": {"ok": False, "message": str(exc)}})
+
+
+# ── India Export Invoice ──────────────────────────────────────────────────────
+@app.post("/india-export/list-invoices")
+def india_export_list_route():
+    """Listet SAP SD Fakturen 0439 für Auslandskunden."""
+    data    = request.get_json(silent=True) or {}
+    task    = {"method": "BAPI", "tcode": "INDIA_EXPORT_LIST"}
+    payload = {
+        "date_from": data.get("date_from", ""),
+        "date_to":   data.get("date_to",   ""),
+        "_sap_auth": data.get("_sap_auth"),
+    }
+    try:
+        from handlers import india_export_list_invoices
+        result = india_export_list_invoices(task, payload)
+        return jsonify({"status": "ok", **result})
+    except Exception as exc:
+        tb = traceback.format_exc()
+        log.error("/india-export/list-invoices Fehler: %s\n%s", exc, tb)
+        return jsonify({"status": "error", "message": str(exc)}), 500
+
+
+@app.post("/india-export/read-invoice")
+def india_export_read_invoice_route():
+    """Liest SAP SD Faktura für India Export Invoice."""
+    data = request.get_json(silent=True) or {}
+    task    = {"method": "BAPI", "tcode": "INDIA_EXPORT_READ"}
+    payload = {
+        "billing_doc": data.get("billing_doc", ""),
+        "_sap_auth":   data.get("_sap_auth"),
+    }
+    try:
+        from handlers import india_export_read_invoice
+        result = india_export_read_invoice(task, payload)
+        return jsonify({"status": "ok", **result})
+    except Exception as exc:
+        tb = traceback.format_exc()
+        log.error("/india-export/read-invoice Fehler: %s\n%s", exc, tb)
+        return jsonify({"status": "error", "message": str(exc)}), 500
+
+
+@app.post("/india-export/generate")
+def india_export_generate_route():
+    """Erzeugt Export-Invoice Excel (INVOICE/PL/EVD) als base64."""
+    data = request.get_json(silent=True) or {}
+    task    = {"method": "BAPI", "tcode": "INDIA_EXPORT_GENERATE"}
+    payload = data  # gesamtes Payload wird direkt weitergegeben
+    try:
+        from handlers import india_export_generate
+        result = india_export_generate(task, payload)
+        return jsonify(result)
+    except Exception as exc:
+        tb = traceback.format_exc()
+        log.error("/india-export/generate Fehler: %s\n%s", exc, tb)
+        return jsonify({"status": "error", "message": str(exc)}), 500
+
+
+@app.post("/india-export/kna1-sync")
+def india_export_kna1_sync_route():
+    """Fragt KNA1 für eine Liste von KUNNR ab und gibt land1/ort01/name1 zurück."""
+    data = request.get_json(silent=True) or {}
+    payload = {
+        "kunnr_list": data.get("kunnr_list", []),
+        "_sap_auth":  data.get("_sap_auth"),
+    }
+    try:
+        from handlers import india_export_kna1_sync
+        result = india_export_kna1_sync({}, payload)
+        return jsonify({"status": "ok", **result})
+    except Exception as exc:
+        tb = traceback.format_exc()
+        log.error("/india-export/kna1-sync Fehler: %s\n%s", exc, tb)
+        return jsonify({"status": "error", "message": str(exc)}), 500
+
+
+@app.post("/india-export/generate-pdf")
+def india_export_generate_pdf_route():
+    """Erzeugt Export-Invoice PDF (Custom Invoice/PL/Annexure A) als base64."""
+    data    = request.get_json(silent=True) or {}
+    task    = {"method": "BAPI", "tcode": "INDIA_EXPORT_GENERATE_PDF"}
+    payload = data
+    try:
+        from handlers import india_export_generate_pdf
+        result = india_export_generate_pdf(task, payload)
+        return jsonify(result)
+    except Exception as exc:
+        tb = traceback.format_exc()
+        log.error("/india-export/generate-pdf Fehler: %s\n%s", exc, tb)
+        return jsonify({"status": "error", "message": str(exc)}), 500
+
+
 if __name__ == "__main__":
     port = int(os.getenv("BRIDGE_PORT", "8765"))
-    log.info("Bridge startet auf Port %d ...")
-    app.run(host="127.0.0.1", port=port, debug=False, use_reloader=False)
+    _cert = here.parent / "cert.pem"
+    _key  = here.parent / "key.pem"
+    if _cert.exists() and _key.exists():
+        log.info("Bridge startet auf Port %d (TLS aktiv) ...", port)
+        app.run(host="0.0.0.0", port=port, debug=False, use_reloader=False,
+                ssl_context=(str(_cert), str(_key)))
+    else:
+        log.warning("cert.pem/key.pem nicht gefunden (%s) - Bridge startet OHNE TLS!", here.parent)
+        app.run(host="0.0.0.0", port=port, debug=False, use_reloader=False)

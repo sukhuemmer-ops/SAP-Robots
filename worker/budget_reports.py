@@ -21,7 +21,7 @@ except ImportError:
 # ---------------------------------------------------------------------------
 
 def _reports_dir() -> Path:
-    base = os.getenv("LUCANET_DATA_PATH", r"C:\WF\sap-robots\data")
+    base = os.getenv("LUCANET_DATA_PATH", r"C:\WF\sap-robots\data\Budget")
     return Path(base) / "12_P+L_Reviews"
 
 

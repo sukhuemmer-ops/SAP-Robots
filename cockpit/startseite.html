@@ -11,7 +11,46 @@ if (location.protocol === 'file:') {
   location.replace('http://localhost:8000/cockpit/' + _fn + location.search + location.hash);
 }
 </script>
+<script>
+/* ── Berechtigungs-Bootstrap (synchron, vor DOM-Rendering) ────────────────
+   Setzt CSS-Klassen je nach Rolle:
+     System-User  → keine Klasse  → sieht alles
+     Admin-User   → role-admin    → sieht alle Module, KEINE System-Config-Tiles
+     Standard-User→ non-admin     → sieht nur zugewiesene Module (Whitelist via JS)
+*/
+(function(){
+  try {
+    var raw  = localStorage.getItem('yconn_user') || sessionStorage.getItem('yconn_user');
+    var u    = raw ? JSON.parse(raw) : null;
+    var role = u ? (u.role || 'Standard') : 'Standard';
+    var html = document.documentElement;
+    if (role === 'Admin') {
+      html.classList.add('role-admin');           // System-Config versteckt
+    } else if (role !== 'System') {
+      html.classList.add('non-admin');            // alle Tiles versteckt, Whitelist per JS
+    }
+    // System-User: keine Klasse → alles sichtbar
+  } catch(e) {}
+})();
+</script>
 <style>
+/* ── Rollen-basiertes Tile-Hiding ──────────────────────────────────────────
+   data-system-only = nur System-User sieht diese Tiles
+   data-system-only  = System + Admin sehen diese Tiles (Rückwärts-Kompatibilität)
+
+   System-User  → keine Einschränkung (keine CSS-Klasse gesetzt)
+   Admin-User   → sieht alle Module, NICHT System-Config-Tiles
+   Standard-User→ sieht nur per Whitelist freigegebene Tiles
+*/
+html.role-admin [data-system-only],
+html.non-admin  [data-system-only]  { display: none !important; }
+
+/* Standard-User: alle Tiles sofort verstecken, nur perm-visible freigeben */
+html.non-admin .aufg-tile           { display: none !important; }
+html.non-admin .aufg-tile.perm-visible { display: flex !important; }
+html.non-admin .section-title       { display: none; }
+html.non-admin .aufgaben-grid       { display: none; }
+
 /* ─── Reset & Base ─────────────────────────────────────────────── */
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 :root {
@@ -756,7 +795,7 @@ body::after {
   <div class="aufgaben-grid">
 
     <!-- a) Interest Posting / Zinsbuchungen -->
-    <div class="aufg-tile"
+    <div class="aufg-tile" data-perm="zinslauf"
        style="--at-color:#3b82f6;--at-dark:#1d4ed8;--at-bg1:#1a2f5e;--at-bg2:#0e1d3f;--at-border:rgba(59,130,246,.55);">
       <!-- Hauptbereich → zinsen.html -->
       <a href="zinsen.html" style="display:flex;align-items:center;gap:12px;text-decoration:none;color:inherit;">
@@ -815,7 +854,7 @@ body::after {
     </a>
 
     <!-- c4) Datenbank-Konfiguration -->
-    <a class="aufg-tile" href="db-config.html"
+    <a class="aufg-tile" href="db-config.html" data-system-only
        style="--at-color:#06b6d4;--at-dark:#0e7490;--at-bg1:#082030;--at-bg2:#04121c;--at-border:rgba(6,182,212,.45)">
       <div class="at-icon">🗄</div>
       <div>
@@ -826,7 +865,7 @@ body::after {
     </a>
 
     <!-- c4b) Netzwerk-Zugang -->
-    <a class="aufg-tile" href="server-info.html"
+    <a class="aufg-tile" href="server-info.html" data-system-only
        style="--at-color:#22d3ee;--at-dark:#0891b2;--at-bg1:#071e2a;--at-bg2:#041219;--at-border:rgba(34,211,238,.4)">
       <div class="at-icon">🌐</div>
       <div>
@@ -836,8 +875,19 @@ body::after {
       <span class="at-badge ok">● Netzwerk</span>
     </a>
 
+    <!-- SFTP-Sync -->
+    <a class="aufg-tile" href="sftp-sync.html" data-system-only
+       style="--at-color:#22d3ee;--at-dark:#0891b2;--at-bg1:#071e2a;--at-bg2:#041219;--at-border:rgba(34,211,238,.5)">
+      <div class="at-icon">🔄</div>
+      <div>
+        <div class="at-name">SFTP-Sync</div>
+        <div class="at-desc">Externe Daten synchronisieren · FTP / SFTP → Lokal · 12:00 &amp; 14:00 Uhr</div>
+      </div>
+      <span class="at-badge ok">● Zeitplan</span>
+    </a>
+
     <!-- c3) Modul-Versionen / Backup -->
-    <a class="aufg-tile" href="versions.html"
+    <a class="aufg-tile" href="versions.html" data-system-only
        style="--at-color:#34d399;--at-dark:#059669;--at-bg1:#0a2a1e;--at-bg2:#061a12;--at-border:rgba(52,211,153,.45)">
       <div class="at-icon">📦</div>
       <div>
@@ -867,6 +917,17 @@ body::after {
       <div>
         <div class="at-name">Rechnungserstellung</div>
         <div class="at-desc">Ausgangsrechnungen automatisch erstellen</div>
+      </div>
+      <span class="at-badge ok">● Verfügbar</span>
+    </a>
+
+    <!-- External AR Invoices 0440 -->
+    <a class="aufg-tile" href="ar-invoice.html"
+       style="--at-color:#f97316;--at-dark:#c2410c;--at-bg1:#2d1709;--at-bg2:#1c0e05;--at-border:rgba(249,115,22,.45)">
+      <div class="at-icon">📄</div>
+      <div>
+        <div class="at-name">AR Invoice 0440</div>
+        <div class="at-desc">Externe Ausgangsrechnungen · Ford Motor · VA01 GUI Script</div>
       </div>
       <span class="at-badge ok">● Verfügbar</span>
     </a>
@@ -926,6 +987,81 @@ body::after {
       <span class="at-badge ok">● Verfügbar</span>
     </a>
 
+    <!-- h) Kalk-Personal Rst -->
+    <a class="aufg-tile" href="personal-kalkulation.html"
+       style="--at-color:#86efac;--at-dark:#16a34a;--at-bg1:#0a1f10;--at-bg2:#050f08;--at-border:rgba(134,239,172,.45)">
+      <div class="at-icon">👥</div>
+      <div>
+        <div class="at-name">Kalk-Personal Rst</div>
+        <div class="at-desc">Personal-Rückstellung BuKrs 0435 · Urlaub · Überstunden · Tantieme · Buchung_FI Export</div>
+      </div>
+      <span class="at-badge ok">● Verfügbar</span>
+    </a>
+
+    <!-- i) IFRS 16 Leasing -->
+    <a class="aufg-tile" href="ifrs16.html"
+       style="--at-color:#67e8f9;--at-dark:#0891b2;--at-bg1:#0c2233;--at-bg2:#071522;--at-border:rgba(103,232,249,.4)">
+      <div class="at-icon">📋</div>
+      <div>
+        <div class="at-name">IFRS 16 – Leasing</div>
+        <div class="at-desc">Leasingverträge · IFRS16-Kalkulation · Zinsbuchungen FB01</div>
+      </div>
+      <span class="at-badge ok">● Verfügbar</span>
+    </a>
+
+    <!-- i) Fixed Assets -->
+    <a class="aufg-tile" href="fixed-assets.html"
+       style="--at-color:#fbbf24;--at-dark:#d97706;--at-bg1:#1f1800;--at-bg2:#140f00;--at-border:rgba(251,191,36,.4)">
+      <div class="at-icon">🏗</div>
+      <div>
+        <div class="at-name">Fixed Assets</div>
+        <div class="at-desc">AnlageNr. anlegen (AS01) · SAP GUI Scripting · Batch-Upload</div>
+      </div>
+      <span class="at-badge ok">● Verfügbar</span>
+    </a>
+
+    <!-- Reise-Kosten -->
+    <a class="aufg-tile" href="reisekosten.html"
+       style="--at-color:#38bdf8;--at-dark:#0369a1;--at-bg1:#071e2a;--at-bg2:#041219;--at-border:rgba(56,189,248,.5);">
+      <div style="display:flex;align-items:center;gap:12px;">
+        <div class="at-icon" style="font-size:24px;">✈️</div>
+        <div style="flex:1;">
+          <div class="at-name">Reise-Kosten</div>
+          <div class="at-desc">Kreditkarten-Abrechnung importieren · SAP-Buchungsvorschlag · Kreditoren-Buchung</div>
+        </div>
+        <span class="at-badge ok">● Verfügbar</span>
+      </div>
+    </a>
+
+    <!-- G-20 (2026-10-08): U.S. Tariff - CBP Form 7501 PDF-Import + SAP-Anbindung,
+         uebernommen aus der alten Desktop-App C:\DEV\Tariff-Database -->
+    <a class="aufg-tile" href="us-tariff.html"
+       style="--at-color:#f59e0b;--at-dark:#b45309;--at-bg1:#2a1a00;--at-bg2:#1a0f00;--at-border:rgba(245,158,11,.5);">
+      <div style="display:flex;align-items:center;gap:12px;">
+        <div class="at-icon" style="font-size:24px;">🛃</div>
+        <div style="flex:1;">
+          <div class="at-name">U.S. Tariff</div>
+          <div class="at-desc">CBP Form 7501 Entry Summary aus Spediteur-PDFs importieren · SAP-Verbindung</div>
+        </div>
+        <span class="at-badge ok">● Verfügbar</span>
+      </div>
+    </a>
+
+    <!-- G-59 (2026-10-20): Nutzer-Wunsch - neues Modul "Gewaehrleistung"
+         fuer die Hyundai/KIA-Rueckmeldungen zum Motor-Kettensystem (R+D-
+         Feedback, Sales-Verhandlungsargument, IFRS-Rueckstellung). -->
+    <a class="aufg-tile" href="gewaehrleistung.html"
+       style="--at-color:#8b5cf6;--at-dark:#6d28d9;--at-bg1:#1e1033;--at-bg2:#140a22;--at-border:rgba(139,92,246,.5);">
+      <div style="display:flex;align-items:center;gap:12px;">
+        <div class="at-icon" style="font-size:24px;">⛓️</div>
+        <div style="flex:1;">
+          <div class="at-name">Gewährleistung</div>
+          <div class="at-desc">Motor-Kettensystem-Rückläufe · R+D-Feedback · Sales-Argument · IFRS-Rückstellung</div>
+        </div>
+        <span class="at-badge ok">● Verfügbar</span>
+      </div>
+    </a>
+
   </div>
 
   <!-- ═══ REPORTING ════════════════════════════════════════════════ -->
@@ -945,6 +1081,32 @@ body::after {
       </div>
     </a>
 
+    <!-- Customer Overdue -->
+    <a class="aufg-tile" href="customer-overdue.html"
+       style="--at-color:#ef4444;--at-dark:#b91c1c;--at-bg1:#2d0f0f;--at-bg2:#1a0808;--at-border:rgba(239,68,68,.5);">
+      <div style="display:flex;align-items:center;gap:12px;">
+        <div class="at-icon" style="font-size:24px;">📊</div>
+        <div style="flex:1;">
+          <div class="at-name">Customer Overdue</div>
+          <div class="at-desc">Überfällige Debitorenposten · BAPI_AR · Trend-Chart · KAM-Zuordnung · Action Items</div>
+        </div>
+        <span class="at-badge ok">● Verfügbar</span>
+      </div>
+    </a>
+
+    <!-- India Export Invoice -->
+    <a class="aufg-tile" href="india-export.html"
+       style="--at-color:#f97316;--at-dark:#c2410c;--at-bg1:#2d1400;--at-bg2:#1a0c00;--at-border:rgba(249,115,22,.5);">
+      <div style="display:flex;align-items:center;gap:12px;">
+        <div class="at-icon" style="font-size:24px;">🚢</div>
+        <div style="flex:1;">
+          <div class="at-name">India Export Invoice</div>
+          <div class="at-desc">SAP SD Faktura 0439 → Custom Invoice + Packing List + Annexure A EVD</div>
+        </div>
+        <span class="at-badge ok">● Verfügbar</span>
+      </div>
+    </a>
+
     <!-- Sales Report -->
     <a class="aufg-tile" href="sales.html"
        style="--at-color:#22c55e;--at-dark:#15803d;--at-bg1:#0a2e1a;--at-bg2:#061a0f;--at-border:rgba(34,197,94,.5);">
@@ -958,14 +1120,55 @@ body::after {
       </div>
     </a>
 
-    <!-- Budget -->
+    <!-- Sales-Planung -->
     <a class="aufg-tile" href="budget.html"
-       style="--at-color:#f59e0b;--at-dark:#b45309;--at-bg1:#2d1a00;--at-bg2:#1a0f00;--at-border:rgba(245,158,11,.5);">
+       style="--at-color:#06b6d4;--at-dark:#0e7490;--at-bg1:#061e2a;--at-bg2:#04121a;--at-border:rgba(6,182,212,.5);">
       <div style="display:flex;align-items:center;gap:12px;">
-        <div class="at-icon" style="font-size:24px;">💰</div>
+        <div class="at-icon" style="font-size:24px;">📊</div>
         <div style="flex:1;">
-          <div class="at-name">Budget</div>
+          <div class="at-name">Sales-Planung</div>
           <div class="at-desc">Umsatzplanung · Materialkosten · IC-Buchungen · Lucanet Export · Plausibilisierung</div>
+        </div>
+        <span class="at-badge ok">● Verfügbar</span>
+      </div>
+    </a>
+
+    <!-- Monatsabschluss -->
+    <a class="aufg-tile" href="monatsabschluss.html"
+       style="--at-color:#a78bfa;--at-dark:#7c3aed;--at-bg1:#1a0d33;--at-bg2:#0f0820;--at-border:rgba(167,139,250,.4)">
+      <div style="display:flex;align-items:center;gap:12px;">
+        <div class="at-icon" style="font-size:24px;">📅</div>
+        <div style="flex:1;">
+          <div class="at-name">Monatsabschluss</div>
+          <div class="at-desc">Status-Übersicht · Modul-Fortschritt · Auto-Status je SAP-Buchung</div>
+        </div>
+        <span class="at-badge ok">● Verfügbar</span>
+      </div>
+    </a>
+
+    <!-- LE-Package -->
+    <a class="aufg-tile" href="le-package.html"
+       style="--at-color:#a855f7;--at-dark:#6d28d9;--at-bg1:#1a0933;--at-bg2:#100520;--at-border:rgba(168,85,247,.5);">
+      <div style="display:flex;align-items:center;gap:12px;">
+        <div class="at-icon" style="font-size:24px;">📦</div>
+        <div style="flex:1;">
+          <div class="at-name">LE-Package</div>
+          <div class="at-desc">IFRS Reporting Package · Konzernabschluss · 34 Sheets · LucaNet DirectLink · PDF &amp; Excel Export</div>
+        </div>
+        <span class="at-badge ok">● Verfügbar</span>
+      </div>
+    </a>
+
+    <!-- G-26 (2026-10-12): IC-Pricing - VK13-Konditionsexport (Inter-Company-
+         Preise, Konditionsart PI01) hochladen + als formatierte Excel-Datei
+         exportieren, siehe orchestrator/ic_pricing.py -->
+    <a class="aufg-tile" href="ic-pricing.html"
+       style="--at-color:#6366f1;--at-dark:#4338ca;--at-bg1:#191245;--at-bg2:#0f0a2e;--at-border:rgba(99,102,241,.5);">
+      <div style="display:flex;align-items:center;gap:12px;">
+        <div class="at-icon" style="font-size:24px;">💱</div>
+        <div style="flex:1;">
+          <div class="at-name">IC-Pricing</div>
+          <div class="at-desc">Inter-Company-Konditionen · SAP VK13 (PI01) · Excel-Upload &amp; -Export</div>
         </div>
         <span class="at-badge ok">● Verfügbar</span>
       </div>
@@ -1216,7 +1419,7 @@ function log(level, msg){
 
 function renderLogs(){
   var box = document.getElementById("logBox");
-  if (!state.logs || !state.logs.length){ box.textContent = "Keine Logs."; return; }
+  if (!state.logs || !state.logs.length){ box.textContent = T("Keine Logs."); return; }
   box.innerHTML = state.logs.slice(0,30).map(function(l){
     return "<div class=\"log-line\">" +
       "<span class=\"log-ts\">" + esc(l.ts) + "</span>" +
@@ -1227,7 +1430,7 @@ function renderLogs(){
 
 function clearLogs(){
   state.logs = []; save(); renderLogs();
-  toast("Logs geleert", "info");
+  toast(T("Logs geleert"), "info");
 }
 
 // ─── Toast ─────────────────────────────────────────────────────────
@@ -1245,20 +1448,20 @@ function checkBridge(){
   var dot   = document.getElementById("bridgeDot");
   var label = document.getElementById("bridgeLabel");
   dot.className = "status-dot checking";
-  label.textContent = "Prüfe…";
+  label.textContent = T("Prüfe…");
   fetch(BRIDGE_URL + "/health", { method:"GET" })
     .then(function(r){ return r.ok ? r.json() : Promise.reject(r.statusText); })
     .then(function(d){
       REAL_MODE = true;
       dot.className = "status-dot connected";
-      label.textContent = "Bridge verbunden";
-      log("ok", "Bridge OK · " + (d.sap_host||"") + " · " + (d.handlers||[]).length + " Handler");
+      label.textContent = T("Bridge verbunden");
+      log("ok", T("Bridge OK · ") + (d.sap_host||"") + " · " + (d.handlers||[]).length + " Handler");
       renderOverview();
     })
     .catch(function(){
       REAL_MODE = false;
       dot.className = "status-dot";
-      label.textContent = "SIM-Modus (Bridge offline)";
+      label.textContent = T("SIM-Modus (Bridge offline)");
     });
 }
 
@@ -1294,7 +1497,7 @@ function renderRobots(){
       return t && t.robot===r.id && s.active;
     }).length;
     var dotClass = running ? "running" : (anyErr ? "error" : "idle");
-    var statusLabel = running ? "Läuft" : anyErr ? "Fehler" : "Bereit";
+    var statusLabel = running ? T("Läuft") : anyErr ? T("Fehler") : T("Bereit");
 
     // Top 4 tasks preview
     var taskRows = tasks.slice(0,4).map(function(t){
@@ -1306,7 +1509,7 @@ function renderRobots(){
       "</div>";
     }).join("");
     if (tasks.length > 4){
-      taskRows += "<div style=\"font-size:11px;color:var(--muted);text-align:center;padding:4px\">+ " + (tasks.length-4) + " weitere Aufgaben</div>";
+      taskRows += "<div style=\"font-size:11px;color:var(--muted);text-align:center;padding:4px\">+ " + (tasks.length-4) + " " + T("weitere Aufgaben") + "</div>";
     }
 
     var card = document.createElement("div");
@@ -1330,15 +1533,15 @@ function renderRobots(){
       "</div>" +
       "<div class=\"rc-body\">" +
         "<div class=\"rc-stats\">" +
-          "<div class=\"rc-stat\"><div class=\"rc-stat-val\">" + tasks.length + "</div><div class=\"rc-stat-lbl\">Aufgaben</div></div>" +
-          "<div class=\"rc-stat\"><div class=\"rc-stat-val\">" + scheds + "</div><div class=\"rc-stat-lbl\">Geplant</div></div>" +
+          "<div class=\"rc-stat\"><div class=\"rc-stat-val\">" + tasks.length + "</div><div class=\"rc-stat-lbl\">" + T("Aufgaben") + "</div></div>" +
+          "<div class=\"rc-stat\"><div class=\"rc-stat-val\">" + scheds + "</div><div class=\"rc-stat-lbl\">" + T("Geplant") + "</div></div>" +
           "<div class=\"rc-stat\"><div class=\"rc-stat-val\" style=\"color:var(--ok)\">" + okCnt + "</div><div class=\"rc-stat-lbl\">OK</div></div>" +
-          "<div class=\"rc-stat\"><div class=\"rc-stat-val\" style=\"color:var(--err)\">" + errCnt + "</div><div class=\"rc-stat-lbl\">Fehler</div></div>" +
+          "<div class=\"rc-stat\"><div class=\"rc-stat-val\" style=\"color:var(--err)\">" + errCnt + "</div><div class=\"rc-stat-lbl\">" + T("Fehler") + "</div></div>" +
         "</div>" +
-        "<div class=\"rc-tasks\">" + (taskRows || "<div style=\"color:var(--muted);font-size:12px;padding:8px 0\">Keine Aufgaben konfiguriert.</div>") + "</div>" +
+        "<div class=\"rc-tasks\">" + (taskRows || "<div style=\"color:var(--muted);font-size:12px;padding:8px 0\">" + T("Keine Aufgaben konfiguriert.") + "</div>") + "</div>" +
         "<div class=\"rc-actions\">" +
-          "<button class=\"rc-btn primary\" onclick=\"event.stopPropagation();openRunModal('" + r.id + "')\">▶ Alle starten</button>" +
-                    "<button class=\"rc-btn\" onclick=\"event.stopPropagation();location.href='cockpit-v2.html'\" style=\"flex:0;padding:9px 14px\">Zeitplan</button>" +
+          "<button class=\"rc-btn primary\" onclick=\"event.stopPropagation();openRunModal('" + r.id + "')\">▶ " + T("Alle starten") + "</button>" +
+                    "<button class=\"rc-btn\" onclick=\"event.stopPropagation();location.href='cockpit-v2.html'\" style=\"flex:0;padding:9px 14px\">" + T("Zeitplan") + "</button>" +
         "</div>" +
       "</div>";
     grid.appendChild(card);
@@ -1367,13 +1570,14 @@ function renderConns(){
 function openRunModal(robotId){
   var r = ROBOTS.find(function(x){ return x.id===robotId; });
   if(!r) return;
-  document.getElementById("modalTitle").textContent = r.name + " starten";
+  var _T = window.T || function(de){ return de; };
+  document.getElementById("modalTitle").textContent = r.name + " " + _T("starten");
   document.getElementById("modalBody").innerHTML =
-    "<p>Robot <strong>" + esc(r.name) + "</strong> (" + esc(r.domain) + ") wird gestartet.</p>" +
-    "<p style='margin-top:8px;color:var(--muted)'>Alle konfigurierten Aufgaben werden ausgeführt.</p>";
+    "<p>Robot <strong>" + esc(r.name) + "</strong> (" + esc(r.domain) + ") " + _T("wird gestartet.") + "</p>" +
+    "<p style='margin-top:8px;color:var(--muted)'>" + _T("Alle konfigurierten Aufgaben werden ausgeführt.") + "</p>";
   document.getElementById("modalConfirm").onclick = function(){
-    toast("▶ " + r.name + " gestartet", "info");
-    log("ok", "Robot " + r.name + " manuell gestartet");
+    toast("▶ " + r.name + " " + _T("gestartet"), "info");
+    log("ok", "Robot " + r.name + " " + _T("manuell gestartet"));
     closeModal();
   };
   document.getElementById("runModal").style.display = "flex";
@@ -1387,23 +1591,146 @@ function closeModal(){
 function initAdminSection(){
   try {
     var user = window.AUTH && window.AUTH.user;
-    if(user && user.role === "Admin"){
+    if(user && (user.role === "System" || user.role === "Admin")){
       var sec = document.getElementById("adminSection");
       if(sec) sec.style.display = "";
     }
   } catch(e){}
 }
 
+// ─── Berechtigungsfilter ────────────────────────────────────────
+// Mapping: href-Dateiname → task_key aus Rollenmatrix (benutzer.html RM_GROUPS)
+var TILE_PERM_MAP = {
+  'zinsen.html':               'zinslauf',
+  'rechnung.html':             'rechnung',
+  'ar-invoice.html':           'ar_invoice',
+  'mgmt-invoice.html':         'mgmt_invoice',
+  'payroll.html':              'payroll',
+  'cockpit.html':              'arap',
+  'rueckstellung.html':        'rueckst',
+  'monatsabschluss.html':      'mab',
+  'le-package.html':           'le_package',
+  'afa.html':                  'afa',
+  'ifrs16.html':               'ifrs16',
+  'fixed-assets.html':         'fixed_assets',
+  'personal-kalkulation.html': 'pers_kalk',
+  'personal-resturlaub.html':  'resturlaub',
+  'personal-ueberstunden.html':'ueberstunden',
+  'personal-stammdaten.html':  'pers_stamm',
+  'ap_aging.html':             'ap_aging',
+  'customer-overdue.html':     'overdue',
+  'india-export.html':         'india_exp',
+  'sales.html':                'sales',
+  'budget.html':               'budget',
+  'stammdaten.html':           'sap_stamm',
+  'kundenstamm.html':          'kundenstamm',
+  'lieferanten.html':          'lieferanten',
+};
+// Admin-only tiles (immer sichtbar für Admin, für andere immer versteckt)
+var ADMIN_TILES = ['db-config.html','server-info.html','sftp-sync.html','versions.html'];
+
+async function applyPermissions() {
+  var user = window.AUTH && window.AUTH.user;
+  if (!user) return;
+
+  // System + Admin: CSS übernimmt die System-Config-Hiding, JS nicht nötig.
+  if (user.role === 'System' || user.role === 'Admin') return;
+
+  // ── Berechtigungen vom Server laden ────────────────────────────────────────
+  var perms   = {};
+  var fetchOk = false;
+  try {
+    var r = await fetch(
+      window.location.origin + '/sap-users/' + user.id + '/permissions',
+      { signal: AbortSignal.timeout(6000) }
+    );
+    if (r.ok) {
+      var d = await r.json();
+      perms   = d['_'] || {};
+      fetchOk = true;
+    }
+  } catch(e) { /* Netzwerkfehler: perms bleibt leer, fetchOk = false */ }
+
+  // ── Tiles freigeben (Whitelist-Prinzip) ────────────────────────────────────
+  // CSS versteckt alle .aufg-tile für .non-admin bereits (display:none !important).
+  // Hier geben wir nur erlaubte Tiles durch Hinzufügen von .perm-visible frei.
+  // Tiles ohne permission-key (z.B. Esra) sind immer sichtbar.
+  document.querySelectorAll('.aufg-tile').forEach(function(el) {
+    // Admin-Tiles nie freigeben
+    if (el.hasAttribute('data-admin-only')) return;
+
+    // Permission-Key bestimmen
+    var key = el.dataset.perm || null;
+    if (!key) {
+      var fn = (el.getAttribute('href') || '').split('/').pop().split('?')[0].split('#')[0];
+      key = TILE_PERM_MAP[fn] || null;
+    }
+
+    // Kein key → unkontrolliertes Tile (Esra etc.) → immer freigeben
+    if (!key) {
+      el.classList.add('perm-visible');
+      return;
+    }
+
+    // Nur freigeben wenn Berechtigung > 0 UND Fetch erfolgreich war
+    if (fetchOk && perms[key]) {
+      el.classList.add('perm-visible');
+    }
+  });
+
+  // ── Sektionen (Überschrift + Grid) freigeben wenn sichtbare Tiles darin ────
+  document.querySelectorAll('.aufgaben-grid').forEach(function(grid) {
+    var hasVisible = grid.querySelector('.aufg-tile.perm-visible') !== null;
+    if (hasVisible) {
+      grid.style.display = '';          // Grid sichtbar schalten
+      var prev = grid.previousElementSibling;
+      while (prev) {
+        if (prev.classList.contains('section-title')) { prev.style.display = ''; break; }
+        prev = prev.previousElementSibling;
+      }
+    }
+  });
+
+  // ── Hinweis wenn gar kein Modul zugewiesen wurde ───────────────────────────
+  var anyGranted = document.querySelector('.aufg-tile.perm-visible') !== null;
+  if (!anyGranted) {
+    var wrap = document.querySelector('.page-content') ||
+               document.querySelector('main') ||
+               document.body;
+    var msg = document.getElementById('perm-no-access-msg');
+    if (!msg) {
+      msg = document.createElement('div');
+      msg.id = 'perm-no-access-msg';
+      msg.style.cssText =
+        'margin:40px auto;max-width:480px;padding:32px 24px;text-align:center;' +
+        'color:#8b949e;font-size:14px;border:1px solid #30363d;border-radius:12px;' +
+        'background:#161b22;';
+      msg.innerHTML =
+        '<div style="font-size:32px;margin-bottom:12px;">🔒</div>' +
+        '<div style="font-weight:600;color:#e6edf3;margin-bottom:6px;">' + T('Kein Modulzugriff') + '</div>' +
+        '<div style="font-size:12px;">' + T('Es wurden noch keine Module für Ihr Konto freigeschaltet.') +
+        '<br>' + T('Bitte wenden Sie sich an Ihren Administrator.') + '</div>';
+      wrap.appendChild(msg);
+    }
+  }
+}
+
 // ─── Init ────────────────────────────────────────────────────────
 function init(){
-  checkBridge();
-  renderKPI();
-  renderRobots();
-  renderConns();
-  renderLogs();
-  initAdminSection();
+  try { checkBridge(); }    catch(e){}
+  try { renderKPI(); }      catch(e){}
+  try { renderRobots(); }   catch(e){}
+  try { renderConns(); }    catch(e){}
+  try { renderLogs(); }     catch(e){}
+  try { initAdminSection(); } catch(e){}
 }
 
 init();
 AUTH.renderHeader("headerRight");
-</sc
+
+// Berechtigungsfilter IMMER ausführen – unabhängig von init()-Fehlern
+// setTimeout(0) stellt sicher, dass der DOM vollständig gerendert ist
+setTimeout(function(){ applyPermissions(); }, 0);
+</script>
+</body>
+</html>

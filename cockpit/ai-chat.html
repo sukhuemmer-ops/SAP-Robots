@@ -1,0 +1,815 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script>
+if(location.protocol==='file:'){
+  var _fn=(location.pathname.split('/').pop()||location.pathname.split('\\').pop());
+  location.replace('http://localhost:8000/cockpit/'+_fn+location.search+location.hash);
+}
+</script>
+<title>YCONN | AI-Assistent</title>
+<script src="cockpit-bar.js"></script>
+<!-- Markdown-Rendering -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/9.1.6/marked.min.js"></script>
+<!-- Code-Highlighting -->
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0d1117;--bg2:#161b22;--bg3:#21262d;
+  --border:#30363d;--text:#e6edf3;--muted:#8b949e;
+  --accent:#1f6feb;--ok:#10b981;--warn:#f59e0b;--err:#ef4444;
+  --blue:#58a6ff;--purple:#8b5cf6;
+}
+html,body{height:100%;background:var(--bg);color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  font-size:14px;line-height:1.5;overflow:hidden}
+
+/* ── Layout ─────────────────────────────────────────────────── */
+#layout{display:flex;height:100vh;flex-direction:column}
+#topbar{flex-shrink:0}
+#main{display:flex;flex:1;min-height:0}
+
+/* ── Sidebar ─────────────────────────────────────────────────── */
+#sidebar{width:240px;flex-shrink:0;background:var(--bg2);border-right:1px solid var(--border);
+  display:flex;flex-direction:column;overflow:hidden}
+#sidebar-header{padding:12px;border-bottom:1px solid var(--border);display:flex;gap:6px;align-items:center}
+#sidebar-header span{font-weight:700;font-size:13px;flex:1}
+#btn-new{padding:4px 10px;background:var(--accent);border:none;border-radius:6px;
+  color:#fff;font-size:11px;font-weight:600;cursor:pointer;white-space:nowrap}
+#btn-new:hover{background:#1a60d4}
+#history-list{flex:1;overflow-y:auto;padding:6px}
+.hist-item{padding:8px 10px;border-radius:6px;cursor:pointer;font-size:12px;
+  color:var(--muted);border:1px solid transparent;transition:.15s;margin-bottom:3px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hist-item:hover,.hist-item.active{background:var(--bg3);border-color:var(--border);color:var(--text)}
+#sidebar-footer{padding:10px;border-top:1px solid var(--border);font-size:11px;color:var(--muted)}
+#sidebar-footer button{width:100%;padding:6px;background:var(--bg3);border:1px solid var(--border);
+  border-radius:6px;color:var(--muted);cursor:pointer;font-size:11px;margin-bottom:4px}
+#sidebar-footer button:hover{color:var(--text);border-color:var(--blue)}
+
+/* ── Chat-Bereich ────────────────────────────────────────────── */
+#chat-area{flex:1;display:flex;flex-direction:column;min-width:0}
+#toolbar{padding:10px 14px;border-bottom:1px solid var(--border);display:flex;gap:8px;
+  align-items:center;background:var(--bg2);flex-wrap:wrap}
+#toolbar label{font-size:11px;color:var(--muted);font-weight:600;white-space:nowrap}
+#sel-model{background:var(--bg3);border:1px solid var(--border);border-radius:6px;
+  color:var(--text);padding:5px 10px;font-size:12px;min-width:180px}
+.toggle-btn{padding:5px 12px;border-radius:6px;border:1px solid var(--border);
+  background:var(--bg3);color:var(--muted);font-size:11px;cursor:pointer;
+  font-weight:600;transition:.15s;white-space:nowrap}
+.toggle-btn.on{background:rgba(16,185,129,.15);border-color:rgba(16,185,129,.4);color:var(--ok)}
+.toggle-btn:hover{border-color:var(--blue);color:var(--text)}
+#btn-index{padding:5px 12px;border-radius:6px;border:1px solid rgba(245,158,11,.3);
+  background:rgba(245,158,11,.08);color:var(--warn);font-size:11px;cursor:pointer;
+  font-weight:600;white-space:nowrap}
+#btn-index:hover{background:rgba(245,158,11,.18)}
+#btn-index:disabled{opacity:.5;cursor:not-allowed}
+#status-chip{font-size:11px;margin-left:auto;padding:3px 9px;border-radius:999px;
+  border:1px solid transparent}
+#status-chip.ok{background:rgba(16,185,129,.1);border-color:rgba(16,185,129,.3);color:var(--ok)}
+#status-chip.err{background:rgba(239,68,68,.1);border-color:rgba(239,68,68,.3);color:var(--err)}
+#status-chip.warn{background:rgba(245,158,11,.1);border-color:rgba(245,158,11,.3);color:var(--warn)}
+#status-chip.info{background:rgba(88,166,255,.1);border-color:rgba(88,166,255,.3);color:var(--blue)}
+
+#messages{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:12px}
+#messages:empty::after{content:"Stellen Sie eine Frage zur YCONN-Codebasis oder lassen Sie Code generieren.";
+  color:var(--muted);font-size:13px;text-align:center;margin-top:60px;display:block}
+
+/* ── Nachrichten ─────────────────────────────────────────────── */
+.msg{display:flex;gap:10px;max-width:100%;animation:fadeIn .2s ease}
+@keyframes fadeIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.msg.user{flex-direction:row-reverse}
+.avatar{width:32px;height:32px;border-radius:50%;flex-shrink:0;display:flex;
+  align-items:center;justify-content:center;font-size:13px;font-weight:700;
+  background:linear-gradient(135deg,var(--accent),var(--purple))}
+.msg.user .avatar{background:linear-gradient(135deg,var(--ok),#059669)}
+.bubble{background:var(--bg2);border:1px solid var(--border);border-radius:10px;
+  padding:10px 14px;max-width:calc(100% - 50px);overflow-x:auto}
+.msg.user .bubble{background:rgba(31,111,235,.12);border-color:rgba(31,111,235,.25)}
+
+/* Markdown in Bubbles */
+.bubble p{margin-bottom:.5em}
+.bubble p:last-child{margin-bottom:0}
+.bubble pre{background:var(--bg);border:1px solid var(--border);border-radius:6px;
+  padding:10px;margin:8px 0;overflow-x:auto;position:relative}
+.bubble code{font-family:"JetBrains Mono","Fira Code",monospace;font-size:12px}
+.bubble pre code{background:none;padding:0;border:none}
+.bubble :not(pre)>code{background:rgba(110,118,129,.2);border-radius:4px;
+  padding:1px 5px;font-size:12px}
+.bubble ul,.bubble ol{padding-left:1.2em;margin:.4em 0}
+.bubble li{margin-bottom:.2em}
+.bubble h1,.bubble h2,.bubble h3{margin:.6em 0 .3em;font-size:1em;font-weight:700}
+.bubble table{border-collapse:collapse;width:100%;font-size:12px;margin:.5em 0}
+.bubble th,.bubble td{border:1px solid var(--border);padding:4px 8px;text-align:left}
+.bubble th{background:var(--bg3);font-weight:700}
+.copy-btn{position:absolute;top:6px;right:6px;padding:2px 8px;font-size:10px;
+  background:var(--bg3);border:1px solid var(--border);border-radius:4px;
+  color:var(--muted);cursor:pointer;opacity:0;transition:.15s}
+.bubble pre:hover .copy-btn{opacity:1}
+.copy-btn:hover{color:var(--text)}
+
+/* ── Skill-Modal ─────────────────────────────────────────────── */
+#skill-modal-bg{display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);
+  z-index:1000;align-items:center;justify-content:center}
+#skill-modal-bg.show{display:flex}
+#skill-modal{background:var(--bg2);border:1px solid var(--border);border-radius:12px;
+  width:720px;max-width:95vw;max-height:90vh;display:flex;flex-direction:column;
+  box-shadow:0 24px 64px rgba(0,0,0,.5)}
+#skill-modal-header{padding:14px 18px;border-bottom:1px solid var(--border);
+  display:flex;align-items:center;gap:10px}
+#skill-modal-header span{font-weight:700;font-size:15px;flex:1}
+#skill-modal-header button{background:none;border:none;color:var(--muted);
+  font-size:18px;cursor:pointer;padding:2px 6px;border-radius:4px}
+#skill-modal-header button:hover{color:var(--text);background:var(--bg3)}
+#skill-modal-body{display:flex;flex:1;min-height:0}
+/* Linke Liste */
+#skill-list-panel{width:210px;flex-shrink:0;border-right:1px solid var(--border);
+  padding:10px;overflow-y:auto;display:flex;flex-direction:column;gap:4px}
+.skill-list-item{padding:8px 10px;border-radius:6px;cursor:pointer;font-size:12px;
+  display:flex;align-items:center;gap:6px;border:1px solid transparent;transition:.15s}
+.skill-list-item:hover,.skill-list-item.active{background:var(--bg3);border-color:var(--border)}
+.skill-list-item .skill-name{flex:1;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.skill-list-item .del-btn{font-size:11px;color:var(--muted);cursor:pointer;padding:1px 4px;
+  border-radius:3px;border:1px solid transparent;display:none}
+.skill-list-item:hover .del-btn{display:inline}
+.del-btn:hover{background:rgba(239,68,68,.15);border-color:rgba(239,68,68,.3);color:var(--err)}
+#btn-new-skill{width:100%;padding:7px;background:rgba(31,111,235,.1);border:1px solid rgba(31,111,235,.3);
+  border-radius:6px;color:var(--blue);font-size:12px;cursor:pointer;font-weight:600;margin-top:6px}
+#btn-new-skill:hover{background:rgba(31,111,235,.2)}
+/* Rechtes Formular */
+#skill-form-panel{flex:1;padding:14px;display:flex;flex-direction:column;gap:10px;overflow-y:auto}
+.sf-row{display:flex;flex-direction:column;gap:4px}
+.sf-row label{font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.4px}
+.sf-row input,.sf-row textarea{background:var(--bg3);border:1px solid var(--border);border-radius:6px;
+  color:var(--text);padding:8px 10px;font-size:13px;font-family:inherit;outline:none;
+  transition:border-color .15s}
+.sf-row input:focus,.sf-row textarea:focus{border-color:var(--accent)}
+.sf-row textarea{resize:vertical;min-height:220px;font-size:12px;font-family:"JetBrains Mono","Fira Code",monospace;line-height:1.5}
+#skill-form-footer{display:flex;gap:8px;justify-content:flex-end;padding:10px 14px;
+  border-top:1px solid var(--border)}
+#skill-form-footer button{padding:7px 16px;border-radius:6px;font-size:13px;
+  font-weight:600;cursor:pointer;border:1px solid}
+#btn-skill-save{background:var(--accent);border-color:var(--accent);color:#fff}
+#btn-skill-save:hover{background:#1a60d4}
+#btn-skill-cancel{background:var(--bg3);border-color:var(--border);color:var(--muted)}
+#btn-skill-cancel:hover{color:var(--text)}
+#skill-status{font-size:12px;padding:6px 14px;min-height:24px}
+#skill-status.ok{color:var(--ok)}
+#skill-status.err{color:var(--err)}
+
+.thinking{color:var(--muted);font-style:italic;font-size:12px;padding:6px 0}
+.cursor{display:inline-block;width:8px;height:14px;background:var(--blue);
+  margin-left:2px;animation:blink .8s infinite;vertical-align:middle;border-radius:1px}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:0}}
+
+/* ── Eingabe ─────────────────────────────────────────────────── */
+#input-area{padding:12px 14px;border-top:1px solid var(--border);background:var(--bg2)}
+#input-row{display:flex;gap:8px;align-items:flex-end}
+#inp{flex:1;background:var(--bg3);border:1px solid var(--border);border-radius:8px;
+  color:var(--text);padding:10px 12px;font-size:13px;font-family:inherit;resize:none;
+  min-height:42px;max-height:160px;outline:none;transition:border-color .15s;line-height:1.5}
+#inp:focus{border-color:var(--accent)}
+#inp::placeholder{color:var(--muted)}
+#btn-send{padding:10px 16px;background:var(--accent);border:none;border-radius:8px;
+  color:#fff;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap;
+  height:42px;transition:background .15s}
+#btn-send:hover{background:#1a60d4}
+#btn-send:disabled{background:var(--bg3);color:var(--muted);cursor:not-allowed;border:1px solid var(--border)}
+#btn-stop{padding:10px 16px;background:rgba(239,68,68,.15);border:1px solid rgba(239,68,68,.3);
+  border-radius:8px;color:var(--err);font-size:13px;font-weight:600;cursor:pointer;
+  height:42px;display:none;white-space:nowrap}
+#btn-stop:hover{background:rgba(239,68,68,.25)}
+#input-hint{font-size:11px;color:var(--muted);margin-top:5px;text-align:right}
+</style>
+</head>
+<body>
+<div id="layout">
+  <div id="topbar"></div>
+  <div id="main">
+
+    <!-- ── Sidebar: Verlauf ────────────────────────────── -->
+    <div id="sidebar">
+      <div id="sidebar-header">
+        <span>🤖 AI-Verlauf</span>
+        <button id="btn-new" onclick="newChat()">＋ Neu</button>
+      </div>
+      <div id="history-list"></div>
+      <div id="sidebar-footer">
+        <button onclick="clearHistory()">🗑 Verlauf löschen</button>
+        <div id="rag-info" style="font-size:10px;line-height:1.4">
+          RAG: <span id="rag-doc-count">–</span> Chunks indexiert
+        </div>
+      </div>
+    </div>
+
+    <!-- ── Chat-Bereich ────────────────────────────────── -->
+    <div id="chat-area">
+      <!-- Toolbar -->
+      <div id="toolbar">
+        <label>Modell</label>
+        <select id="sel-model" onchange="savePrefs()">
+          <option value="qwen2.5-coder:7b">qwen2.5-coder:7b (empfohlen)</option>
+          <option value="qwen2.5-coder:14b">qwen2.5-coder:14b (besser, langsamer)</option>
+          <option value="codellama:13b">codellama:13b</option>
+          <option value="mistral:7b">mistral:7b (allgemein)</option>
+          <option value="llama3.2:3b">llama3.2:3b (schnell, klein)</option>
+        </select>
+
+        <label>Persona</label>
+        <select id="sel-skill" onchange="onSkillChange()" style="background:var(--bg3);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:5px 10px;font-size:12px;min-width:200px">
+          <option value="">🤖 YCONN-Assistent (Standard)</option>
+        </select>
+
+        <button class="toggle-btn on" id="btn-rag" onclick="toggleRag()"
+                title="Sucht relevante Codeausschnitte aus der YCONN-Codebasis">
+          📚 RAG: AN
+        </button>
+
+        <button id="btn-index" onclick="indexCodebase()"
+                title="YCONN-Codebasis indexieren (beim ersten Start und nach Änderungen)">
+          🔍 Codebase indexieren
+        </button>
+
+        <button class="toggle-btn" onclick="openSkillModal()"
+                title="Skills verwalten — eigene Personas anlegen, bearbeiten, löschen">
+          ⚙ Skills
+        </button>
+
+        <span id="status-chip" class="info">Verbinde…</span>
+      </div>
+
+      <!-- Nachrichten -->
+      <div id="messages"></div>
+
+      <!-- Eingabe -->
+      <div id="input-area">
+        <div id="input-row">
+          <textarea id="inp" placeholder="Frage zu YCONN… (Shift+Enter = Zeilenumbruch)" rows="1"
+                    onkeydown="onKey(event)" oninput="autoResize(this)"></textarea>
+          <button id="btn-send" onclick="sendMessage()">Senden ↑</button>
+          <button id="btn-stop" onclick="stopStream()">■ Stop</button>
+        </div>
+        <div id="input-hint">Shift+Enter für Zeilenumbruch · Enter zum Senden</div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ── Skill-Verwaltungs-Modal ──────────────────────────────── -->
+<div id="skill-modal-bg">
+  <div id="skill-modal">
+    <div id="skill-modal-header">
+      <span>🎓 Skills verwalten</span>
+      <button onclick="closeSkillModal()" title="Schließen">✕</button>
+    </div>
+    <div id="skill-modal-body">
+      <!-- Liste -->
+      <div id="skill-list-panel">
+        <div id="skill-list-items"></div>
+        <button id="btn-new-skill" onclick="newSkillForm()">＋ Neuer Skill</button>
+      </div>
+      <!-- Formular -->
+      <div id="skill-form-panel">
+        <div class="sf-row">
+          <label>ID (nur a-z, 0-9, - _)</label>
+          <input type="text" id="sf-id" placeholder="z.B. sap-fi-experte" maxlength="60"
+                 oninput="this.value=this.value.toLowerCase().replace(/[^a-z0-9_-]/g,'-')">
+        </div>
+        <div class="sf-row">
+          <label>Titel (Anzeigename)</label>
+          <input type="text" id="sf-title" placeholder="z.B. SAP FI Experte">
+        </div>
+        <div class="sf-row">
+          <label>Kurzbeschreibung (optional)</label>
+          <input type="text" id="sf-desc" placeholder="Wofür ist dieser Skill?">
+        </div>
+        <div class="sf-row" style="flex:1">
+          <label>Skill-Prompt (Markdown)</label>
+          <textarea id="sf-content" placeholder="## Rolle&#10;Du bist ein erfahrener...&#10;&#10;## Fähigkeiten&#10;- ..."></textarea>
+        </div>
+      </div>
+    </div>
+    <div id="skill-status"></div>
+    <div id="skill-form-footer">
+      <button id="btn-skill-cancel" onclick="closeSkillModal()">Abbrechen</button>
+      <button id="btn-skill-save" onclick="saveSkill()">💾 Speichern</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const ORC = window.location.origin;
+const PREFS_KEY   = 'yconn_ai_prefs';
+const HIST_KEY    = 'yconn_ai_history';
+const MAX_HIST    = 30;
+
+let conversations  = [];  // [{id, title, messages:[]}]
+let currentConvId  = null;
+let useRag         = true;
+let streaming      = false;
+let abortCtrl      = null;
+let streamBubble   = null;
+let streamRaw      = '';
+let currentSkillId = '';   // aktiver Skill-Prompt
+
+// ── marked.js Konfiguration ─────────────────────────────────
+marked.setOptions({ breaks: true, gfm: true });
+
+// ── Init ─────────────────────────────────────────────────────
+window.addEventListener('DOMContentLoaded', async () => {
+  loadPrefs();
+  loadHistory();
+  await Promise.all([checkStatus(), loadSkills()]);
+  if (conversations.length === 0) newChat();
+  else selectConv(conversations[0].id);
+});
+
+// ── Präferenzen ──────────────────────────────────────────────
+function loadPrefs() {
+  try {
+    const p = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}');
+    if (p.model) document.getElementById('sel-model').value = p.model;
+    if (p.skill) { currentSkillId = p.skill; }
+    if (p.rag !== undefined) {
+      useRag = p.rag;
+      document.getElementById('btn-rag').className = 'toggle-btn' + (useRag ? ' on' : '');
+      document.getElementById('btn-rag').textContent = '📚 RAG: ' + (useRag ? 'AN' : 'AUS');
+    }
+  } catch(e){}
+}
+function savePrefs() {
+  localStorage.setItem(PREFS_KEY, JSON.stringify({
+    model: document.getElementById('sel-model').value,
+    skill: currentSkillId,
+    rag:   useRag,
+  }));
+}
+
+// ── Skills laden ──────────────────────────────────────────────
+async function loadSkills() {
+  try {
+    const r = await fetch(ORC + '/ai/skills');
+    const d = await r.json();
+    const sel = document.getElementById('sel-skill');
+    d.skills.forEach(s => {
+      const opt = document.createElement('option');
+      opt.value = s.id;
+      opt.textContent = '🎓 ' + s.title;
+      opt.title = s.description;
+      sel.appendChild(opt);
+    });
+    // Gespeicherte Auswahl wiederherstellen
+    if (currentSkillId) sel.value = currentSkillId;
+    updateSkillChip();
+  } catch(e) { /* Skills nicht verfügbar → ignorieren */ }
+}
+
+function onSkillChange() {
+  currentSkillId = document.getElementById('sel-skill').value;
+  savePrefs();
+  updateSkillChip();
+  // Neues Gespräch starten wenn Persona wechselt
+  newChat();
+}
+
+function updateSkillChip() {
+  const sel = document.getElementById('sel-skill');
+  const opt = sel.options[sel.selectedIndex];
+  const chip = document.getElementById('status-chip');
+  if (currentSkillId && opt) {
+    // Kurze Bestätigung
+    const prev = chip.textContent;
+    const prevClass = chip.className;
+    chip.textContent = '🎓 Persona: ' + opt.textContent.replace('🎓 ', '');
+    chip.className = 'info';
+    setTimeout(() => { chip.textContent = prev; chip.className = prevClass; }, 2500);
+  }
+}
+
+// ── Status ───────────────────────────────────────────────────
+async function checkStatus() {
+  const chip = document.getElementById('status-chip');
+  chip.textContent = 'Verbinde…'; chip.className = 'info';
+  try {
+    const r = await fetch(ORC + '/ai/status');
+    const d = await r.json();
+
+    // Modelle laden
+    if (d.ollama.ok && d.ollama.models.length) {
+      const sel = document.getElementById('sel-model');
+      const known = [...sel.options].map(o => o.value);
+      d.ollama.models.forEach(m => {
+        if (!known.includes(m.name)) {
+          const opt = document.createElement('option');
+          opt.value = m.name; opt.textContent = m.name;
+          sel.appendChild(opt);
+        }
+      });
+      chip.textContent = '✓ Ollama bereit'; chip.className = 'ok';
+    } else if (!d.ollama.ok) {
+      chip.textContent = '✗ Ollama offline'; chip.className = 'err';
+    }
+
+    // RAG-Info
+    const rc = document.getElementById('rag-doc-count');
+    if (d.rag.available) {
+      rc.textContent = (d.rag.doc_count || 0) + ' Chunks';
+      if (!d.rag.doc_count) {
+        chip.textContent = '⚠ Codebase nicht indexiert'; chip.className = 'warn';
+      }
+    } else {
+      rc.textContent = 'nicht verfügbar';
+      document.getElementById('btn-rag').disabled = true;
+    }
+  } catch(e) {
+    chip.textContent = '✗ Orchestrator offline'; chip.className = 'err';
+  }
+}
+
+// ── Codebase indexieren ──────────────────────────────────────
+async function indexCodebase() {
+  const btn  = document.getElementById('btn-index');
+  const chip = document.getElementById('status-chip');
+  btn.disabled = true; btn.textContent = '⏳ Indexiere…';
+  chip.textContent = 'Indexiere Codebasis…'; chip.className = 'warn';
+  try {
+    const r = await fetch(ORC + '/ai/index', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({force: false})
+    });
+    const d = await r.json();
+    chip.textContent = `✓ ${d.total_docs} Chunks indexiert (${d.elapsed_s}s)`;
+    chip.className = 'ok';
+    document.getElementById('rag-doc-count').textContent = d.total_docs + ' Chunks';
+    appendSystemMsg(`✅ Codebase indexiert: ${d.files} Dateien → ${d.total_docs} Chunks (${d.elapsed_s}s)`);
+  } catch(e) {
+    chip.textContent = '✗ Indexierung fehlgeschlagen'; chip.className = 'err';
+    appendSystemMsg('❌ Fehler bei der Indexierung: ' + e.message);
+  } finally {
+    btn.disabled = false; btn.textContent = '🔍 Codebase indexieren';
+  }
+}
+
+// ── RAG-Toggle ───────────────────────────────────────────────
+function toggleRag() {
+  useRag = !useRag;
+  const btn = document.getElementById('btn-rag');
+  btn.className = 'toggle-btn' + (useRag ? ' on' : '');
+  btn.textContent = '📚 RAG: ' + (useRag ? 'AN' : 'AUS');
+  savePrefs();
+}
+
+// ── Konversationsverwaltung ───────────────────────────────────
+function newChat() {
+  const id = Date.now().toString();
+  conversations.unshift({ id, title: 'Neues Gespräch', messages: [] });
+  saveHistory();
+  selectConv(id);
+}
+
+function selectConv(id) {
+  currentConvId = id;
+  renderHistory();
+  renderMessages();
+  document.getElementById('inp').focus();
+}
+
+function currentConv() {
+  return conversations.find(c => c.id === currentConvId);
+}
+
+function loadHistory() {
+  try { conversations = JSON.parse(localStorage.getItem(HIST_KEY) || '[]'); }
+  catch(e) { conversations = []; }
+}
+function saveHistory() {
+  // Auf MAX_HIST Einträge begrenzen
+  if (conversations.length > MAX_HIST) conversations = conversations.slice(0, MAX_HIST);
+  localStorage.setItem(HIST_KEY, JSON.stringify(conversations));
+}
+function clearHistory() {
+  if (!confirm('Alle Gespräche löschen?')) return;
+  conversations = [];
+  saveHistory();
+  newChat();
+}
+
+// ── Rendern ──────────────────────────────────────────────────
+function renderHistory() {
+  const list = document.getElementById('history-list');
+  list.innerHTML = conversations.map(c =>
+    `<div class="hist-item${c.id===currentConvId?' active':''}" onclick="selectConv('${c.id}')"
+          title="${escHtml(c.title)}">${escHtml(c.title)}</div>`
+  ).join('');
+}
+
+function renderMessages() {
+  const conv = currentConv();
+  const box  = document.getElementById('messages');
+  if (!conv || conv.messages.length === 0) { box.innerHTML = ''; return; }
+  box.innerHTML = conv.messages.map(renderMsg).join('');
+  highlightCode();
+  box.scrollTop = box.scrollHeight;
+}
+
+function renderMsg(m) {
+  if (m.role === 'system') return '';
+  if (m.role === '_info')  return `<div class="thinking">${escHtml(m.content)}</div>`;
+  const isUser = m.role === 'user';
+  const avatar = isUser ? '👤' : '🤖';
+  const html   = isUser ? `<p>${escHtml(m.content).replace(/\n/g,'<br>')}</p>`
+                        : marked.parse(m.content || '');
+  return `<div class="msg ${isUser?'user':'assistant'}">
+    <div class="avatar">${avatar}</div>
+    <div class="bubble">${html}</div>
+  </div>`;
+}
+
+function highlightCode() {
+  document.querySelectorAll('.bubble pre code').forEach(el => {
+    hljs.highlightElement(el);
+    // Copy-Button
+    const pre = el.parentElement;
+    if (!pre.querySelector('.copy-btn')) {
+      const btn = document.createElement('button');
+      btn.className = 'copy-btn'; btn.textContent = '📋 Kopieren';
+      btn.onclick = () => { navigator.clipboard.writeText(el.textContent);
+        btn.textContent='✓'; setTimeout(()=>btn.textContent='📋 Kopieren',1500); };
+      pre.appendChild(btn);
+    }
+  });
+}
+
+function appendSystemMsg(text) {
+  const conv = currentConv();
+  if (!conv) return;
+  conv.messages.push({role:'_info', content: text});
+  renderMessages();
+}
+
+// ── Nachricht senden ─────────────────────────────────────────
+async function sendMessage() {
+  if (streaming) return;
+  const inp  = document.getElementById('inp');
+  const text = inp.value.trim();
+  if (!text) return;
+  inp.value = ''; autoResize(inp);
+
+  const conv = currentConv();
+  if (!conv) return;
+
+  // User-Nachricht hinzufügen
+  conv.messages.push({ role: 'user', content: text });
+  if (conv.messages.filter(m=>m.role==='user').length === 1)
+    conv.title = text.slice(0, 50) + (text.length > 50 ? '…' : '');
+  renderMessages();
+  saveHistory();
+
+  // UI-Status
+  document.getElementById('btn-send').style.display = 'none';
+  document.getElementById('btn-stop').style.display = '';
+  streaming = true;
+  abortCtrl = new AbortController();
+
+  // Streaming-Bubble vorbereiten
+  streamRaw = '';
+  const box = document.getElementById('messages');
+  const div = document.createElement('div');
+  div.className = 'msg assistant';
+  div.innerHTML = '<div class="avatar">🤖</div><div class="bubble"><span class="cursor"></span></div>';
+  box.appendChild(div);
+  streamBubble = div.querySelector('.bubble');
+  box.scrollTop = box.scrollHeight;
+
+  const model = document.getElementById('sel-model').value;
+  const apiMessages = conv.messages.filter(m => m.role === 'user' || m.role === 'assistant');
+
+  try {
+    const resp = await fetch(ORC + '/ai/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model, messages: apiMessages, use_rag: useRag, stream: true, skill_id: currentSkillId }),
+      signal: abortCtrl.signal,
+    });
+
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({}));
+      throw new Error(err.detail || 'HTTP ' + resp.status);
+    }
+
+    const reader = resp.body.getReader();
+    const dec    = new TextDecoder();
+    let   buf    = '';
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      const lines = buf.split('\n');
+      buf = lines.pop();
+      for (const line of lines) {
+        if (!line.startsWith('data: ')) continue;
+        const raw = line.slice(6).trim();
+        if (raw === '[DONE]') break;
+        try {
+          const chunk = JSON.parse(raw);
+          if (chunk.error) {
+                            // Ollama-Fehler (z.B. Modell nicht installiert)
+                            const hint = chunk.error.includes('not found') || chunk.error.includes('pull')
+                              ? '\n\n💡 **Tipp:** Modell laden mit:\n```\nollama pull ' + model + '\n```'
+                              : '';
+                            streamBubble.innerHTML = `<span style="color:var(--err)">❌ ${escHtml(chunk.error)}${hint ? marked.parse(hint) : ''}</span>`;
+                            return;
+                          }
+          if (chunk.content) {
+            streamRaw += chunk.content;
+            streamBubble.innerHTML = marked.parse(streamRaw) + '<span class="cursor"></span>';
+            highlightCode();
+            box.scrollTop = box.scrollHeight;
+          }
+        } catch(e) { if(e.message !== 'Unexpected end of JSON input') console.warn(e); }
+      }
+    }
+
+    // Abschluss
+    streamBubble.innerHTML = marked.parse(streamRaw);
+    highlightCode();
+    conv.messages.push({ role: 'assistant', content: streamRaw });
+    saveHistory();
+
+  } catch(e) {
+    if (e.name === 'AbortError') {
+      streamBubble.innerHTML = marked.parse(streamRaw || '*(Abgebrochen)*');
+      conv.messages.push({ role: 'assistant', content: streamRaw || '*(Abgebrochen)*' });
+      saveHistory();
+    } else {
+      streamBubble.innerHTML = `<span style="color:var(--err)">❌ Fehler: ${escHtml(e.message)}</span>`;
+    }
+  } finally {
+    streaming  = false;
+    abortCtrl  = null;
+    streamBubble = null;
+    document.getElementById('btn-send').style.display = '';
+    document.getElementById('btn-stop').style.display  = 'none';
+    renderHistory();
+  }
+}
+
+function stopStream() {
+  if (abortCtrl) abortCtrl.abort();
+}
+
+// ── Keyboard ─────────────────────────────────────────────────
+function onKey(e) {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+}
+
+function autoResize(el) {
+  el.style.height = 'auto';
+  el.style.height = Math.min(el.scrollHeight, 160) + 'px';
+}
+
+// ── Skill-Modal ───────────────────────────────────────────────
+let _editingSkillId = null;   // null = neu, string = bearbeiten
+
+async function openSkillModal() {
+  await refreshSkillList();
+  document.getElementById('skill-modal-bg').classList.add('show');
+  newSkillForm();
+}
+
+function closeSkillModal() {
+  document.getElementById('skill-modal-bg').classList.remove('show');
+  setSkillStatus('', '');
+}
+
+// Skill-Liste im Modal neu laden
+async function refreshSkillList() {
+  try {
+    const r = await fetch(ORC + '/ai/skills');
+    const d = await r.json();
+    const container = document.getElementById('skill-list-items');
+    container.innerHTML = d.skills.map(s =>
+      `<div class="skill-list-item" id="sli-${s.id}" onclick="editSkill('${s.id}')">
+        <span class="skill-name" title="${escHtml(s.description)}">🎓 ${escHtml(s.title)}</span>
+        <span class="del-btn" onclick="deleteSkill(event,'${s.id}')" title="Löschen">🗑</span>
+      </div>`
+    ).join('');
+  } catch(e) { setSkillStatus('Fehler beim Laden: ' + e.message, 'err'); }
+}
+
+// Leeres Formular für neuen Skill
+function newSkillForm() {
+  _editingSkillId = null;
+  document.getElementById('sf-id').value      = '';
+  document.getElementById('sf-title').value   = '';
+  document.getElementById('sf-desc').value    = '';
+  document.getElementById('sf-content').value = '';
+  document.getElementById('sf-id').disabled   = false;
+  setSkillStatus('', '');
+  document.querySelectorAll('.skill-list-item').forEach(el => el.classList.remove('active'));
+  document.getElementById('sf-title').focus();
+}
+
+// Bestehenden Skill zum Bearbeiten laden
+async function editSkill(id) {
+  try {
+    const r = await fetch(ORC + `/ai/skills/${id}`);
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const d = await r.json();
+    _editingSkillId = id;
+    document.getElementById('sf-id').value      = id;
+    document.getElementById('sf-id').disabled   = true;  // ID nicht änderbar
+    document.getElementById('sf-title').value   = '';
+    document.getElementById('sf-desc').value    = '';
+    document.getElementById('sf-content').value = d.content;
+    // Frontmatter-Felder aus raw extrahieren
+    const raw = d.raw || '';
+    const titleMatch = raw.match(/^# (.+)$/m);
+    if (titleMatch) document.getElementById('sf-title').value = titleMatch[1].trim();
+    const descMatch  = raw.match(/^description:\s*"?(.+?)"?\s*$/m);
+    if (descMatch)  document.getElementById('sf-desc').value  = descMatch[1].trim();
+    // Inhalt = alles nach dem ersten H1 (Titel nicht nochmal anzeigen)
+    let bodyContent = d.content || '';
+    if (bodyContent.startsWith('# ')) {
+      const h1End = bodyContent.indexOf('\n');
+      bodyContent = h1End >= 0 ? bodyContent.slice(h1End + 1).trim() : '';
+    }
+    document.getElementById('sf-content').value = bodyContent;
+    setSkillStatus('', '');
+    document.querySelectorAll('.skill-list-item').forEach(el => el.classList.remove('active'));
+    const item = document.getElementById('sli-' + id);
+    if (item) item.classList.add('active');
+  } catch(e) { setSkillStatus('Fehler: ' + e.message, 'err'); }
+}
+
+// Skill speichern (neu oder überschreiben)
+async function saveSkill() {
+  const id      = _editingSkillId || document.getElementById('sf-id').value.trim().toLowerCase()
+                    .replace(/\s+/g, '-').replace(/[^a-z0-9_-]/g, '');
+  const title   = document.getElementById('sf-title').value.trim();
+  const desc    = document.getElementById('sf-desc').value.trim();
+  const content = document.getElementById('sf-content').value.trim();
+
+  if (!id)      { setSkillStatus('Bitte ID eingeben.', 'err'); return; }
+  if (!title)   { setSkillStatus('Bitte Titel eingeben.', 'err'); return; }
+  if (!content) { setSkillStatus('Bitte Skill-Prompt eingeben.', 'err'); return; }
+
+  setSkillStatus('Speichere…', '');
+  try {
+    const r = await fetch(ORC + '/ai/skills', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id, title, description: desc, content }),
+    });
+    if (!r.ok) {
+      const e = await r.json().catch(() => ({}));
+      throw new Error(e.detail || 'HTTP ' + r.status);
+    }
+    setSkillStatus('✅ Skill "' + title + '" gespeichert.', 'ok');
+    await refreshSkillList();
+    // Dropdown aktualisieren
+    await loadSkills();
+    _editingSkillId = id;
+    document.getElementById('sf-id').disabled = true;
+  } catch(e) { setSkillStatus('❌ ' + e.message, 'err'); }
+}
+
+// Skill löschen
+async function deleteSkill(event, id) {
+  event.stopPropagation();
+  if (!confirm(`Skill "${id}" wirklich löschen?`)) return;
+  try {
+    await fetch(ORC + `/ai/skills/${id}`, { method: 'DELETE' });
+    // Wenn aktuell aktiv → auf Standard zurück
+    if (currentSkillId === id) {
+      currentSkillId = '';
+      document.getElementById('sel-skill').value = '';
+      savePrefs();
+    }
+    await refreshSkillList();
+    await loadSkills();
+    newSkillForm();
+    setSkillStatus('✅ Skill gelöscht.', 'ok');
+  } catch(e) { setSkillStatus('❌ ' + e.message, 'err'); }
+}
+
+function setSkillStatus(msg, cls) {
+  const el = document.getElementById('skill-status');
+  el.textContent = msg; el.className = cls;
+}
+
+// ── Hilfsfunktionen ──────────────────────────────────────────
+function escHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+                  .replace(/"/g,'&quot;');
+}
+</script>
+</body>
+</html>

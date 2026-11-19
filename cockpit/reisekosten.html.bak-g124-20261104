@@ -1,0 +1,1380 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<script>
+if(location.protocol==='file:'){
+  var _fn=(location.pathname.split('/').pop()||location.pathname.split('\\').pop());
+  location.replace('http://localhost:8000/cockpit/'+_fn+location.search+location.hash);
+}
+</script>
+<title>YCONN | Reise-Kosten</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--navy:#17365D;--blue:#2F75B5;--teal:#0369a1;--teal-l:#38bdf8;
+      --bg:#F4F7FB;--white:#fff;--line:#D9E2F0;--muted:#6B7A99;
+      --ok:#1E7E34;--err:#C0392B;--warn:#856404;}
+html,body{height:100%;font-family:"Segoe UI",Arial,sans-serif;font-size:14px;background:var(--bg);}
+/* ── Sidebar ── */
+.sidebar{width:250px;background:linear-gradient(180deg,#17365D 0%,#204C78 100%);color:white;
+  padding:22px 16px;position:fixed;inset:0 auto 0 0;overflow-y:auto;z-index:100;}
+.brand{font-weight:800;font-size:27px;letter-spacing:1px;padding:4px 10px 22px;
+  border-bottom:1px solid rgba(255,255,255,.16);color:#fff;}
+.brand span{color:#7FD7D7;}
+.nav{margin-top:22px;}
+.nav a{display:flex;align-items:center;gap:11px;padding:12px 13px;margin:5px 0;
+  color:#E8F0F8;text-decoration:none;border-radius:9px;font-size:14px;font-weight:500;transition:.15s;}
+.nav a:hover:not(.active){background:rgba(255,255,255,.10);color:#fff;}
+.nav a.active{background:#fff;color:var(--navy);font-weight:700;}
+.nav-grp{display:block;font-size:10px;text-transform:uppercase;color:rgba(255,255,255,.45);
+  padding:10px 13px 3px;letter-spacing:.5px;}
+/* ── Content ── */
+.content{margin-left:250px;padding:24px 28px;min-height:100vh;}
+.page-header{margin-bottom:20px;}
+.page-header h1{font-size:22px;color:var(--navy);font-weight:800;}
+.page-header p{color:var(--muted);font-size:13px;margin-top:3px;}
+/* ── Status-Bar ── */
+#status-bar{padding:10px 16px;border-radius:8px;font-size:13px;margin-bottom:18px;
+  display:none;font-weight:500;}
+#status-bar.success{background:#E6F4EA;color:var(--ok);}
+#status-bar.error{background:#FDECEA;color:var(--err);}
+#status-bar.info{background:#EAF3FF;color:var(--teal);}
+/* ── Tabs ── */
+.tab-bar{display:flex;gap:4px;margin-bottom:20px;border-bottom:2px solid var(--line);padding-bottom:0;}
+.tab-btn{padding:9px 20px;border:none;background:none;font-size:13px;font-weight:600;
+  color:var(--muted);cursor:pointer;border-bottom:3px solid transparent;margin-bottom:-2px;transition:.15s;}
+.tab-btn.active{color:var(--teal);border-bottom-color:var(--teal-l);}
+.tab-pane{display:none;}
+.tab-pane.active{display:block;}
+/* ── Panels ── */
+.panel{background:var(--white);border:1px solid var(--line);border-radius:12px;margin-bottom:20px;}
+.panel-head{padding:14px 20px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;}
+.panel-head h2{font-size:14px;color:var(--navy);font-weight:700;}
+.panel-body{padding:20px;}
+/* ── Upload Drop Zone ── */
+.drop-zone{border:2px dashed var(--line);border-radius:10px;padding:36px;text-align:center;
+  cursor:pointer;transition:.2s;background:#FAFCFF;}
+.drop-zone:hover,.drop-zone.drag{border-color:var(--teal-l);background:#EAF5FF;}
+.drop-zone .dz-icon{font-size:36px;margin-bottom:8px;}
+.drop-zone .dz-text{font-size:13px;color:var(--muted);}
+.drop-zone input{display:none;}
+/* ── Form Grid ── */
+.form-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;margin-bottom:16px;}
+.form-field label{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;
+  letter-spacing:.4px;display:block;margin-bottom:4px;}
+.form-field input,.form-field select{width:100%;padding:8px 10px;border:1px solid var(--line);
+  border-radius:7px;font-size:13px;font-family:inherit;transition:.15s;}
+.form-field input:focus,.form-field select:focus{outline:none;border-color:var(--teal-l);}
+/* ── Buttons ── */
+.btn{padding:8px 18px;border-radius:7px;border:1px solid var(--line);font-size:13px;
+  font-weight:600;cursor:pointer;font-family:inherit;transition:.15s;}
+.btn.primary{background:var(--teal);color:#fff;border-color:var(--teal);}
+.btn.primary:hover{background:var(--teal-l);}
+.btn.secondary{background:#fff;color:var(--navy);}
+.btn.secondary:hover{background:#F0F5FA;}
+.btn.danger{background:#FFF0F0;color:var(--err);border-color:#F5C6C6;}
+.btn.danger:hover{background:#FDDCDC;}
+.btn.success-btn{background:var(--ok);color:#fff;border-color:var(--ok);}
+.btn.xs{padding:4px 10px;font-size:12px;}
+/* ── Table ── */
+.tbl-wrap{overflow-x:auto;}
+table{width:100%;border-collapse:collapse;font-size:12px;}
+th{padding:8px 10px;text-align:left;background:#F0F5FF;color:var(--navy);font-size:11px;
+  font-weight:700;text-transform:uppercase;letter-spacing:.04em;border-bottom:2px solid var(--line);
+  white-space:nowrap;}
+td{padding:7px 10px;border-bottom:1px solid #F0F4F8;color:#333;vertical-align:middle;}
+tr:hover td{background:#F8FAFF;}
+td input,td select{width:100%;padding:4px 6px;border:1px solid var(--line);border-radius:5px;
+  font-size:12px;font-family:inherit;}
+td input:focus,td select:focus{outline:none;border-color:var(--teal-l);}
+/* ── Badge ── */
+.badge{display:inline-block;padding:2px 9px;border-radius:99px;font-size:11px;font-weight:600;}
+.badge.ok{background:#E6F4EA;color:var(--ok);}
+.badge.offen{background:#FFF3CD;color:var(--warn);}
+.badge.err{background:#FDECEA;color:var(--err);}
+/* ── KPI ── */
+.kpi-row{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:20px;}
+.kpi{background:var(--white);border:1px solid var(--line);border-radius:10px;padding:14px 20px;flex:1;min-width:140px;}
+.kpi-label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin-bottom:4px;}
+.kpi-value{font-size:22px;font-weight:800;color:var(--navy);}
+.kpi-sub{font-size:11px;color:var(--muted);margin-top:2px;}
+/* ── Spinner ── */
+.spin{display:inline-block;width:16px;height:16px;border:2px solid rgba(3,105,161,.2);
+  border-top-color:var(--teal);border-radius:50%;animation:spin .7s linear infinite;vertical-align:middle;}
+@keyframes spin{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+
+<aside class="sidebar">
+  <div class="brand">Y<span>CONN</span></div>
+  <div class="nav">
+    <a href="startseite.html">← Startseite</a>
+    <div class="nav-grp">Reise-Kosten</div>
+    <a class="active" href="reisekosten.html">✈️ Übersicht</a>
+  </div>
+</aside>
+
+<div class="content">
+  <div class="page-header">
+    <h1>✈️ Reise-Kosten</h1>
+    <p>Kreditkarten-Abrechnung importieren · SAP-Buchungsvorschlag erstellen · Kreditoren buchen</p>
+  </div>
+
+  <div id="status-bar"></div>
+
+  <!-- Tab Bar -->
+  <div class="tab-bar">
+    <button class="tab-btn active" onclick="switchTab('import',this)">📂 Import PDF</button>
+    <button class="tab-btn" onclick="switchTab('buchung',this)">📋 Buchungsvorschlag</button>
+    <button class="tab-btn" onclick="switchTab('historie',this)">🗂 Übersicht</button>
+    <button class="tab-btn" onclick="switchTab('config',this)">⚙ Konfiguration</button>
+  </div>
+
+  <!-- ═══ TAB: IMPORT ═══ -->
+  <div id="tab-import" class="tab-pane active">
+
+    <!-- PDF Upload -->
+    <div class="panel">
+      <div class="panel-head"><h2>📄 Kreditkarten-Abrechnung (PDF)</h2></div>
+      <div class="panel-body">
+        <div class="drop-zone" id="drop-zone" onclick="document.getElementById('pdf-input').click()"
+             ondragover="event.preventDefault();this.classList.add('drag')"
+             ondragleave="this.classList.remove('drag')"
+             ondrop="onDrop(event)">
+          <div class="dz-icon">📑</div>
+          <div class="dz-text"><b>PDF(s) hierher ziehen</b> oder klicken um Datei(en) zu wählen<br>
+            <span style="font-size:11px">Kreditkarten-Abrechnung der Gesellschaft – auch mehrere gleichzeitig möglich</span></div>
+          <input type="file" id="pdf-input" accept=".pdf" multiple onchange="onFileSelect(this)">
+        </div>
+        <div id="pdf-meta" style="margin-top:12px;display:none">
+          <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center">
+            <span id="meta-karte" style="font-size:12px;color:var(--muted)"></span>
+            <span id="meta-inhaber" style="font-size:12px;font-weight:700;color:var(--navy)"></span>
+          </div>
+          <div id="pdf-dup-warning" style="display:none;margin-top:10px;padding:10px 12px;
+            border-radius:8px;background:#FFF6E0;color:var(--warn);font-size:12px;font-weight:600"></div>
+          <!-- G-21 (2026-10-09): Summenabgleich gegen den Abrechnungssaldo lt. PDF -
+               zeigt an, ob pdfplumber vermutlich eine Zeile verpasst hat. -->
+          <div id="pdf-sum-check" style="display:none;margin-top:10px;padding:10px 12px;
+            border-radius:8px;font-size:12px;font-weight:600"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Mitarbeiter-Mapping -->
+    <div class="panel">
+      <div class="panel-head"><h2>👤 Mitarbeiter & SAP-Felder</h2></div>
+      <div class="panel-body">
+        <div class="form-grid">
+          <div class="form-field">
+            <label>Mitarbeiter (Zuordnung)</label>
+            <input type="text" id="f-mitarbeiter" placeholder="z.B. Hans Müller">
+          </div>
+          <div class="form-field">
+            <label>GegenKonto (Lieferant)</label>
+            <input type="text" id="f-gegenkonto" placeholder="z.B. L91279">
+          </div>
+          <div class="form-field">
+            <label>SAP Konto (Aufwand)</label>
+            <input type="text" id="f-konto" value="685200">
+          </div>
+          <div class="form-field">
+            <label>Kostenstelle</label>
+            <input type="text" id="f-kostenstelle" placeholder="z.B. 0435-4022">
+          </div>
+          <div class="form-field">
+            <label>Buchungskreis</label>
+            <select id="f-bukrs">
+              <option value="0435">0435 – Deutschland</option>
+              <option value="0436">0436 – China</option>
+              <option value="0437">0437 – Slowakei</option>
+              <option value="0438">0438 – Korea</option>
+              <option value="0439">0439 – Indien</option>
+              <option value="0440">0440 – USA</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label>Standard MWST %</label>
+            <select id="f-mwst">
+              <option value="0">0% (kein VSt-Abzug)</option>
+              <option value="7">7% (ermäßigt)</option>
+              <option value="19">19% (VSt-berechtigt)</option>
+            </select>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /tab-import -->
+
+  <!-- ═══ TAB: BUCHUNGSVORSCHLAG ═══ -->
+  <div id="tab-buchung" class="tab-pane">
+    <div class="kpi-row" id="kpi-buchung">
+      <div class="kpi"><div class="kpi-label">Gesamt offen</div><div class="kpi-value" id="kpi-offen">—</div><div class="kpi-sub">Positionen</div></div>
+      <div class="kpi"><div class="kpi-label">Betrag offen</div><div class="kpi-value" id="kpi-betrag">—</div><div class="kpi-sub">EUR</div></div>
+      <div class="kpi"><div class="kpi-label">Gebucht</div><div class="kpi-value" id="kpi-gebucht">—</div><div class="kpi-sub">Positionen</div></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <h2>📋 SAP-Buchungsvorschlag</h2>
+        <div style="display:flex;gap:8px;align-items:center">
+          <input type="text" id="buch-filter" placeholder="Filter Mitarbeiter…"
+            style="padding:6px 10px;border:1px solid var(--line);border-radius:6px;font-size:12px;width:180px"
+            oninput="renderBuchung()">
+          <select id="buch-status" onchange="renderBuchung()"
+            style="padding:6px 10px;border:1px solid var(--line);border-radius:6px;font-size:12px">
+            <option value="">Alle Status</option>
+            <option value="offen">Offen</option>
+            <option value="gebucht">Gebucht</option>
+          </select>
+          <select id="buch-periode" onchange="renderBuchung()"
+            style="padding:6px 10px;border:1px solid var(--line);border-radius:6px;font-size:12px">
+            <option value="">Alle Perioden</option>
+          </select>
+          <button class="btn primary" onclick="bookAll()">🔖 Alle offenen buchen</button>
+          <button class="btn secondary" onclick="exportExcel()">📊 Excel-Export</button>
+          <button class="btn danger" onclick="deleteAll()">🗑 Alle löschen</button>
+        </div>
+      </div>
+      <div class="panel-body tbl-wrap">
+        <table id="buch-table">
+          <thead><tr>
+            <th style="width:36px"><input type="checkbox" id="chk-all-buch" onchange="toggleAllBuch(this.checked)"></th>
+            <th>Doc. Date</th>
+            <th>Doc. Nr.</th>
+            <th>Zuordnung</th>
+            <th>Entgelt</th>
+            <th>Per.</th>
+            <th>MWST</th>
+            <th>WAERS</th>
+            <th>Konto</th>
+            <th class="num" style="text-align:right">Betrag</th>
+            <th>GegenKonto</th>
+            <th>Kostenstelle</th>
+            <th>Status</th>
+            <th>Posting Nr.</th>
+            <th></th>
+          </tr></thead>
+          <tbody id="buch-tbody"></tbody>
+        </table>
+        <div id="buch-empty" style="padding:30px;text-align:center;color:var(--muted);display:none">
+          Keine Einträge vorhanden. Bitte zuerst PDF importieren.
+        </div>
+      </div>
+    </div>
+  </div><!-- /tab-buchung -->
+
+  <!-- ═══ TAB: ÜBERSICHT ═══ -->
+  <div id="tab-historie" class="tab-pane">
+    <div class="panel">
+      <div class="panel-head">
+        <h2>🗂 Alle Reisekosten</h2>
+        <div style="display:flex;gap:8px">
+          <button class="btn secondary" onclick="loadAll()">🔄 Aktualisieren</button>
+          <button class="btn danger" onclick="deleteAll()">🗑 Alle löschen</button>
+        </div>
+      </div>
+      <div class="panel-body tbl-wrap">
+        <table>
+          <thead><tr>
+            <th>ID</th><th>Mitarbeiter</th><th>Umsatzdatum</th>
+            <th>Zahlungsempfänger</th><th class="num" style="text-align:right">Betrag EUR</th>
+            <th>Kreditkarte</th><th>Status</th><th>SAP-Belegnr.</th><th>Erstellt am</th><th></th>
+          </tr></thead>
+          <tbody id="hist-tbody"></tbody>
+        </table>
+        <div id="hist-empty" style="padding:30px;text-align:center;color:var(--muted)">Laden…</div>
+      </div>
+    </div>
+  </div><!-- /tab-historie -->
+
+  <!-- ═══ TAB: KONFIGURATION ═══ -->
+  <div id="tab-config" class="tab-pane">
+
+    <div class="panel">
+      <div class="panel-head">
+        <h2>⚙ Mitarbeiter → Lieferant → Kostenstelle</h2>
+        <button class="btn primary" onclick="openCfgForm()">+ Neue Zuordnung</button>
+      </div>
+      <div class="panel-body">
+        <p style="font-size:12px;color:var(--muted);margin-bottom:14px">
+          Beim PDF-Import wird der erkannte Karteninhaber automatisch mit dieser Tabelle abgeglichen
+          und GegenKonto sowie Kostenstelle vorausgefüllt.
+        </p>
+        <div class="tbl-wrap">
+          <table>
+            <thead><tr>
+              <th>Mitarbeiter (Karteninhaber)</th>
+              <th>Lieferanten-Nr (GegenKonto)</th>
+              <th>Kostenstelle</th>
+              <th>SAP Konto</th>
+              <th>Doc. Nr. Präfix</th>
+              <th>Status</th>
+              <th></th>
+            </tr></thead>
+            <tbody id="cfg-tbody"></tbody>
+          </table>
+          <div id="cfg-empty" style="padding:24px;text-align:center;color:var(--muted)">Noch keine Zuordnungen definiert.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Formular (versteckt bis openCfgForm) -->
+    <div class="panel" id="cfg-form-panel" style="display:none">
+      <div class="panel-head">
+        <h2 id="cfg-form-title">Neue Zuordnung</h2>
+        <button class="btn secondary xs" onclick="closeCfgForm()">✕ Abbrechen</button>
+      </div>
+      <div class="panel-body">
+        <div class="form-grid">
+          <div class="form-field">
+            <label>Mitarbeiter / Karteninhaber</label>
+            <input type="text" id="cfg-mitarbeiter" placeholder="z.B. BJOERN BODENSTEIN">
+          </div>
+          <div class="form-field">
+            <label>Lieferanten-Nr (GegenKonto)</label>
+            <input type="text" id="cfg-lieferanten" placeholder="z.B. L91279">
+          </div>
+          <div class="form-field">
+            <label>Kostenstelle</label>
+            <input type="text" id="cfg-kostenstelle" placeholder="z.B. 0435-4022">
+          </div>
+          <div class="form-field">
+            <label>SAP Konto (Aufwand)</label>
+            <input type="text" id="cfg-konto" value="685200">
+          </div>
+          <div class="form-field">
+            <label>Doc. Nr. Präfix</label>
+            <input type="text" id="cfg-doc-prefix" placeholder="z.B. 01608"
+              title="Format: PRÄFIX + JJ + lfd. Nr. → z.B. 0160826001">
+            <div style="font-size:11px;color:var(--muted);margin-top:3px">
+              Ergibt: <b id="cfg-doc-preview">–</b>
+            </div>
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;margin-top:8px">
+          <button class="btn primary" onclick="saveCfg()">💾 Speichern</button>
+          <button class="btn secondary" onclick="closeCfgForm()">Abbrechen</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MWST-Zuordnung (automatische Erkennung) -->
+    <div class="panel">
+      <div class="panel-head">
+        <h2>🧾 MWST-Zuordnung (automatische Erkennung)</h2>
+        <button class="btn primary" onclick="openMwstForm()">+ Neue Regel</button>
+      </div>
+      <div class="panel-body">
+        <p style="font-size:12px;color:var(--muted);margin-bottom:14px">
+          Beim PDF-Import wird der Zahlungsempfänger jeder Transaktion gegen diese Suchbegriffe geprüft
+          (Groß-/Kleinschreibung egal, Teilstring-Treffer genügt). Bei Treffer wird der hinterlegte
+          MWST-Satz automatisch gesetzt und korrekt gebucht. Ohne Treffer gilt der „Standard MWST %“
+          aus dem Import-Formular. Regeln werden von oben nach unten geprüft — die erste passende Regel gewinnt.
+        </p>
+        <div class="tbl-wrap">
+          <table>
+            <thead><tr>
+              <th>Suchbegriff (im Zahlungsempfänger)</th>
+              <th>MWST %</th>
+              <th>Bezeichnung</th>
+              <th></th>
+            </tr></thead>
+            <tbody id="mwst-tbody"></tbody>
+          </table>
+          <div id="mwst-empty" style="padding:24px;text-align:center;color:var(--muted)">Noch keine MWST-Regeln definiert.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Formular (versteckt bis openMwstForm) -->
+    <div class="panel" id="mwst-form-panel" style="display:none">
+      <div class="panel-head">
+        <h2 id="mwst-form-title">Neue MWST-Regel</h2>
+        <button class="btn secondary xs" onclick="closeMwstForm()">✕ Abbrechen</button>
+      </div>
+      <div class="panel-body">
+        <div class="form-grid">
+          <div class="form-field">
+            <label>Suchbegriff (im Zahlungsempfänger)</label>
+            <input type="text" id="mwst-muster" placeholder="z.B. LUFTHAN">
+          </div>
+          <div class="form-field">
+            <label>MWST %</label>
+            <select id="mwst-satz">
+              <option value="0">0% (steuerfrei)</option>
+              <option value="7">7% (ermäßigt)</option>
+              <option value="19">19% (voll)</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label>Bezeichnung (optional)</label>
+            <input type="text" id="mwst-bezeichnung" placeholder="z.B. Flüge">
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;margin-top:8px">
+          <button class="btn primary" onclick="saveMwstRegel()">💾 Speichern</button>
+          <button class="btn secondary" onclick="closeMwstForm()">Abbrechen</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Steuerkennzeichen: MWST % → SAP-Steuerkennzeichen -->
+    <div class="panel">
+      <div class="panel-head">
+        <h2>🏷 Steuerkennzeichen (SAP-Zuordnung)</h2>
+      </div>
+      <div class="panel-body">
+        <p style="font-size:12px;color:var(--muted);margin-bottom:14px">
+          Zuordnung, mit welchem SAP-Steuerkennzeichen (MWSKZ) die einzelnen MWST-Sätze bei der
+          SAP-Buchung übergeben werden. Änderung hier wirkt sich sofort auf alle künftigen Buchungen aus.
+        </p>
+        <div class="tbl-wrap">
+          <table>
+            <thead><tr>
+              <th>MWST %</th>
+              <th>SAP-Steuerkennzeichen</th>
+              <th></th>
+            </tr></thead>
+            <tbody id="stkz-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /tab-config -->
+
+</div><!-- /content -->
+
+<script>
+const API = window.location.origin;
+let ENTRIES = [];       // alle DB-Einträge
+let PARSED  = [];       // aus PDF geparste Transaktionen (letzter Import)
+let LAST_PDF_FILENAME = ''; // Dateiname der zuletzt geparsten PDF-Datei
+
+// ── Tab-Navigation ──────────────────────────────────────────
+function switchTab(id, btn) {
+  document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('tab-' + id).classList.add('active');
+  btn.classList.add('active');
+  if (id === 'buchung')  { loadAll(); }
+  if (id === 'historie') { loadAll(); }
+  if (id === 'config')   { loadConfig(); loadMwstRegeln(); loadSteuerkennzeichen(); }
+}
+
+function showStatus(msg, type) {
+  const el = document.getElementById('status-bar');
+  el.textContent = msg;
+  el.className = type;
+  el.style.display = 'block';
+  clearTimeout(el._t);
+  el._t = setTimeout(() => { el.style.display = 'none'; }, 5000);
+}
+
+// ── PDF Upload ──────────────────────────────────────────────
+function onDrop(e) {
+  e.preventDefault();
+  document.getElementById('drop-zone').classList.remove('drag');
+  const files = Array.from(e.dataTransfer.files || []).filter(f => f.name.toLowerCase().endsWith('.pdf'));
+  if (!files.length) { showStatus('❌ Bitte eine oder mehrere PDF-Dateien auswählen.', 'error'); return; }
+  if (files.length === 1) uploadPdf(files[0]);
+  else uploadPdfBatch(files);
+}
+function onFileSelect(input) {
+  const files = Array.from(input.files || []).filter(f => f.name.toLowerCase().endsWith('.pdf'));
+  if (!files.length) return;
+  if (files.length === 1) uploadPdf(files[0]);
+  else uploadPdfBatch(files);
+}
+
+async function uploadPdf(file, opts = {}) {
+  const dz = document.getElementById('drop-zone');
+  if (!opts.silent) {
+    dz.innerHTML = `<div class="dz-icon"><span class="spin"></span></div>
+      <div class="dz-text">Wird geparst: <b>${file.name}</b></div>`;
+  }
+
+  const fd = new FormData();
+  fd.append('file', file);
+
+  try {
+    const resp = await fetch(API + '/reisekosten/parse-pdf', { method: 'POST', body: fd });
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({}));
+      throw new Error(err.detail || `HTTP ${resp.status}`);
+    }
+    const data = await resp.json();
+    const meta = data.meta || {};
+    PARSED = data.transactions || [];
+    LAST_PDF_FILENAME = file.name;
+
+    // Meta anzeigen
+    document.getElementById('meta-karte').textContent = '💳 ' + (meta.kartennummer || '');
+    document.getElementById('meta-inhaber').textContent = meta.inhaber || '';
+    document.getElementById('pdf-meta').style.display = 'block';
+
+    // Duplikat-Warnung: eine Datei mit demselben Namen wurde bereits importiert
+    // (nur Hinweis — gespeichert wird trotzdem, siehe unten. Bei Fehlimport:
+    // Lösch-Link unten in der Drop-Zone nutzen.)
+    const dupBox = document.getElementById('pdf-dup-warning');
+    if (meta.duplicate_filename) {
+      dupBox.style.display = 'block';
+      dupBox.textContent = `⚠ Eine Datei mit dem Namen "${file.name}" wurde bereits importiert (${meta.duplicate_count} Position(en)`
+        + (meta.duplicate_first_imported ? `, zuerst am ${meta.duplicate_first_imported}` : '')
+        + `). Wird trotzdem gespeichert — bitte prüfen und bei Fehlimport unten „Diesen Import löschen“ nutzen.`;
+    } else {
+      dupBox.style.display = 'none';
+    }
+
+    // G-21 (2026-10-09): Summenabgleich gegen den Abrechnungssaldo lt. PDF.
+    // meta.lines_match ist null, wenn kein "Abrechnungssaldo" im PDF gefunden
+    // wurde (z.B. anderes Kartenabrechnungs-Format) - dann kein Banner.
+    const sumBox = document.getElementById('pdf-sum-check');
+    if (meta.lines_match === true) {
+      sumBox.style.display = 'block';
+      sumBox.style.background = '#E8F8EE';
+      sumBox.style.color = '#1a7a3c';
+      sumBox.textContent = `✓ Summenabgleich OK: Summe aller erkannten Zeilen (${fmtEur(meta.sum_all_lines)}) `
+        + `stimmt mit dem Abrechnungssaldo lt. PDF (${fmtEur(meta.statement_total)}) überein.`;
+    } else if (meta.lines_match === false) {
+      sumBox.style.display = 'block';
+      sumBox.style.background = '#FDE8E8';
+      sumBox.style.color = 'var(--err)';
+      const diff = Math.round((meta.sum_all_lines - meta.statement_total) * 100) / 100;
+      sumBox.textContent = `⚠ Summenabgleich fehlgeschlagen: Summe aller erkannten Zeilen (${fmtEur(meta.sum_all_lines)}) `
+        + `weicht vom Abrechnungssaldo lt. PDF (${fmtEur(meta.statement_total)}) um ${fmtEur(diff)} ab. `
+        + `Möglicherweise wurde beim Einlesen eine Position übersehen — bitte PDF-Tabelle manuell prüfen.`;
+    } else {
+      sumBox.style.display = 'none';
+    }
+
+    if (!opts.silent) {
+      // DropZone zurücksetzen
+      dz.innerHTML = `<div class="dz-icon">✅</div>
+        <div class="dz-text"><b>${file.name}</b> – ${PARSED.length} Transaktion(en) importiert<br>
+        <span style="font-size:11px">Klicken um andere Datei zu wählen · <a href="javascript:void(0)"
+          onclick="event.stopPropagation();deleteThisImport()" style="color:var(--err)">🗑 Diesen Import löschen</a></span></div>
+        <input type="file" id="pdf-input" accept=".pdf" multiple onchange="onFileSelect(this)">`;
+    }
+
+    // Mitarbeiter aus PDF-Inhaber vorausfüllen
+    if (meta.inhaber) {
+      document.getElementById('f-mitarbeiter').value = meta.inhaber;
+    }
+
+    // Konfiguration automatisch nachschlagen → GegenKonto + Kostenstelle befüllen
+    let cfg = {};
+    if (meta.inhaber) {
+      try {
+        const cfgResp = await fetch(API + '/rk-config/lookup?mitarbeiter=' + encodeURIComponent(meta.inhaber));
+        if (cfgResp.ok) cfg = await cfgResp.json() || {};
+      } catch (_) {}
+    }
+    if (cfg.lieferanten_nr) {
+      document.getElementById('f-gegenkonto').value   = cfg.lieferanten_nr;
+      document.getElementById('f-kostenstelle').value = cfg.kostenstelle || '';
+      document.getElementById('f-konto').value        = cfg.konto || '685200';
+    }
+
+    // ── Immer sofort speichern — auch bei erkannter Dateinamen-Dublette und
+    // auch wenn der Mitarbeiter (noch) nicht zugeordnet werden konnte.
+    // So gehen geparste Daten nie durch einen Seiten-Refresh verloren.
+    // Echte inhaltliche Duplikate werden serverseitig separat übersprungen
+    // (X-Duplicates-Skipped). Bei Fehlimport: "🗑 Diesen Import löschen".
+    const result = await autoImportAll(meta, cfg, file.name, opts);
+    if (meta.duplicate_filename && !opts.silent && !result.error) {
+      showStatus(`⚠ Datei bereits einmal importiert – trotzdem gespeichert (${result.saved} neu` +
+        (result.skipped ? `, ${result.skipped} inhaltliche Duplikate übersprungen` : '') +
+        `). Bei Fehlimport „🗑 Diesen Import löschen“ nutzen.`, 'info');
+    }
+    return { ok: !result.error, txCount: PARSED.length, saved: result.saved, skipped: result.skipped, error: result.error, duplicateFile: !!meta.duplicate_filename };
+  } catch (ex) {
+    if (!opts.silent) {
+      dz.innerHTML = `<div class="dz-icon">❌</div><div class="dz-text">${ex.message}<br>
+        <span style="font-size:11px">Klicken um erneut zu versuchen</span></div>
+        <input type="file" id="pdf-input" accept=".pdf" multiple onchange="onFileSelect(this)">`;
+      showStatus('❌ Fehler: ' + ex.message, 'error');
+    }
+    return { ok: false, error: ex.message };
+  }
+}
+
+// Mehrere PDFs nacheinander verarbeiten (Drag&Drop / Auswahl mehrerer Dateien)
+async function uploadPdfBatch(files) {
+  const dz = document.getElementById('drop-zone');
+  let totalSaved = 0, totalSkippedDup = 0, dupFiles = 0;
+  const failed = [];
+
+  for (let i = 0; i < files.length; i++) {
+    const file = files[i];
+    dz.innerHTML = `<div class="dz-icon"><span class="spin"></span></div>
+      <div class="dz-text">Datei ${i + 1} von ${files.length}: <b>${file.name}</b> wird geparst…</div>`;
+    const result = await uploadPdf(file, { silent: true });
+    if (result && result.ok) {
+      totalSaved      += result.saved   || 0;
+      totalSkippedDup += result.skipped || 0;
+      if (result.duplicateFile) dupFiles++;
+    } else {
+      failed.push(file.name + (result && result.error ? ` (${result.error})` : ''));
+    }
+  }
+
+  dz.innerHTML = `<div class="dz-icon">✅</div>
+    <div class="dz-text"><b>${files.length} Datei(en) verarbeitet</b> – ${totalSaved} Position(en) gespeichert<br>
+    <span style="font-size:11px">Klicken um weitere Datei(en) zu wählen</span></div>
+    <input type="file" id="pdf-input" accept=".pdf" multiple onchange="onFileSelect(this)">`;
+
+  let msg = `✅ ${files.length} Datei(en) verarbeitet: ${totalSaved} Position(en) gespeichert`;
+  if (totalSkippedDup) msg += `, ${totalSkippedDup} inhaltliche Duplikate übersprungen`;
+  if (dupFiles)        msg += `, ${dupFiles} Datei(en) bereits einmal importiert (trotzdem gespeichert – bei Fehlimport „Diesen Import löschen“ nutzen)`;
+  if (failed.length)   msg += ` — Fehler bei: ${failed.join(', ')}`;
+  showStatus(msg, failed.length ? 'error' : 'success');
+
+  // Einmal gesammelt zum Buchungsvorschlag wechseln
+  const buchBtn = document.querySelector('.tab-btn:nth-child(2)');
+  if (buchBtn) buchBtn.click();
+}
+
+// Bei Fehlimport: bereits gespeicherte (noch nicht gebuchte) Positionen aus
+// der zuletzt angezeigten PDF-Datei wieder löschen.
+async function deleteThisImport() {
+  if (!LAST_PDF_FILENAME) { showStatus('ℹ Keine Import-Datei ausgewählt.', 'info'); return; }
+  if (!confirm(`Alle bereits gespeicherten, noch offenen Positionen aus der Datei\n"${LAST_PDF_FILENAME}"\nwieder löschen?`)) return;
+
+  try {
+    const resp = await fetch(API + '/reisekosten/');
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const all = await resp.json();
+    const matches = all.filter(e => (e.pdf_datei || '') === LAST_PDF_FILENAME);
+
+    if (!matches.length) {
+      showStatus(`ℹ Keine gespeicherten Positionen zu "${LAST_PDF_FILENAME}" gefunden.`, 'info');
+      return;
+    }
+
+    const deletable = matches.filter(e => e.status !== 'gebucht');
+    const blocked   = matches.length - deletable.length;
+
+    for (const e of deletable) {
+      await fetch(API + '/reisekosten/' + e.id, { method: 'DELETE' });
+    }
+
+    let msg = `🗑 ${deletable.length} Position(en) aus "${LAST_PDF_FILENAME}" gelöscht.`;
+    if (blocked) msg += ` ⚠ ${blocked} bereits gebuchte Position(en) wurden NICHT gelöscht (erst in SAP stornieren).`;
+    showStatus(msg, blocked ? 'info' : 'success');
+
+    // Drop-Zone zurücksetzen
+    PARSED = [];
+    LAST_PDF_FILENAME = '';
+    document.getElementById('pdf-meta').style.display = 'none';
+    document.getElementById('drop-zone').innerHTML = `<div class="dz-icon">📑</div>
+      <div class="dz-text"><b>PDF(s) hierher ziehen</b> oder klicken um Datei(en) zu wählen<br>
+      <span style="font-size:11px">Kreditkarten-Abrechnung der Gesellschaft – auch mehrere gleichzeitig möglich</span></div>
+      <input type="file" id="pdf-input" accept=".pdf" multiple onchange="onFileSelect(this)">`;
+
+    await loadAll();
+  } catch (ex) {
+    showStatus('❌ Fehler beim Löschen: ' + ex.message, 'error');
+  }
+}
+
+// Wird direkt nach PDF-Parse aufgerufen — kein Button-Klick nötig
+async function autoImportAll(meta, cfg, filename, opts = {}) {
+  if (!PARSED.length) {
+    if (!opts.silent) showStatus('ℹ Keine buchungsfähigen Transaktionen im PDF gefunden.', 'info');
+    return { saved: 0, skipped: 0 };
+  }
+
+  const mitarbeiter  = document.getElementById('f-mitarbeiter').value.trim() || (meta.inhaber || '');
+  const gegenkonto   = document.getElementById('f-gegenkonto').value.trim()   || (cfg.lieferanten_nr || '');
+  const konto        = document.getElementById('f-konto').value.trim()         || (cfg.konto || '685200');
+  const kostenstelle = document.getElementById('f-kostenstelle').value.trim()  || (cfg.kostenstelle || '');
+  const bukrs        = document.getElementById('f-bukrs').value;
+  const mwst_default = parseInt(document.getElementById('f-mwst').value) || 0;
+  const kreditkarte  = (meta.kartennummer || '').trim();
+
+  // Doc. Nr. automatisch generieren (Prefix aus Config)
+  const docNrPrefix = cfg.doc_nr_prefix || '';
+  let firstDocNr = null;
+  let firstSeq   = 0;
+  if (docNrPrefix) {
+    try {
+      const dnResp = await fetch(API + '/rk-config/next-doc-nr?prefix=' + encodeURIComponent(docNrPrefix));
+      if (dnResp.ok) {
+        const dnData = await dnResp.json();
+        firstDocNr = dnData.doc_nr;
+        firstSeq   = dnData.seq || 1;
+      }
+    } catch (_) {}
+  }
+
+  const yy = new Date().getFullYear().toString().slice(-2);
+
+  // MWST-Regeln laden (automatische Erkennung anhand Zahlungsempfänger, Konfiguration-Tab)
+  let mwstRegeln = [];
+  try {
+    const mrResp = await fetch(API + '/rk-mwst-regeln');
+    if (mrResp.ok) mwstRegeln = (await mrResp.json()).filter(r => r.aktiv && r.muster);
+  } catch (_) {}
+  function detectMwst(zahlungsempfaenger) {
+    const t = (zahlungsempfaenger || '').toLowerCase();
+    for (const r of mwstRegeln) {
+      if (t.includes(r.muster.toLowerCase())) return r.mwst;
+    }
+    return null; // keine Regel getroffen → Standard-MWST% verwenden
+  }
+
+  const items = PARSED.map((t, i) => {
+    // MWST: automatisch anhand Zahlungsempfänger erkennen, sonst Standard-MWST% aus dem Formular
+    const mwst = detectMwst(t.zahlungsempfaenger) ?? mwst_default;
+    const betrag = Math.abs(t.betrag_eur || 0);
+    // Laufende Doc. Nr. pro Position
+    const docNr = firstDocNr
+      ? `${docNrPrefix}${yy}${String(firstSeq + i).padStart(3, '0')}`
+      : '';
+    return {
+      mitarbeiter,
+      kreditkarte,
+      umsatzdatum:        t.umsatzdatum         || '',
+      buchungsdatum:      t.buchungsdatum        || '',
+      zahlungsempfaenger: t.zahlungsempfaenger   || '',
+      betrag_orig:        t.betrag_orig          || betrag,
+      waers_orig:         t.waers_orig           || 'EUR',
+      kurs:               t.kurs                 || 1.0,
+      betrag_eur:         betrag,
+      doc_date:           t.umsatzdatum          || '',
+      doc_nr:             docNr,
+      zuordnung:          mitarbeiter,
+      entgelt:            (t.zahlungsempfaenger  || '').substring(0, 50),
+      periode:            t.umsatzdatum ? parseInt(t.umsatzdatum.split('-')[1] || '0') : 0,
+      mwst,
+      waers:              'EUR',
+      konto,
+      gegenkonto,
+      kostenstelle,
+      sap_bukrs:          bukrs,
+      pdf_datei:          filename || LAST_PDF_FILENAME || '',
+      status:             'offen',
+      erstellt_von:       mitarbeiter,
+    };
+  });
+
+  try {
+    if (!opts.silent) showStatus(`⏳ ${items.length} Transaktion(en) werden automatisch übernommen…`, 'info');
+    const resp = await fetch(API + '/reisekosten/', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(items)
+    });
+    if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail || `HTTP ${resp.status}`);
+    const saved   = await resp.json();
+    const skipped = parseInt(resp.headers.get('X-Duplicates-Skipped') || '0', 10);
+    if (!opts.silent) {
+      const msg = skipped
+        ? `✅ ${saved.length} Position(en) gespeichert, ${skipped} Duplikat(e) übersprungen.`
+        : `✅ ${saved.length} Position(en) gespeichert – Buchungsvorschlag wird geöffnet.`;
+      showStatus(msg, 'success');
+      // Automatisch zum Buchungsvorschlag wechseln
+      const buchBtn = document.querySelector('.tab-btn:nth-child(2)');
+      if (buchBtn) buchBtn.click();
+    }
+    return { saved: saved.length, skipped };
+  } catch (ex) {
+    if (!opts.silent) showStatus('❌ Fehler beim Speichern: ' + ex.message, 'error');
+    return { saved: 0, skipped: 0, error: ex.message };
+  }
+}
+
+// Manueller Import (Fallback, falls Nutzer Auswahl ändern möchte)
+// ── Buchungsvorschlag ───────────────────────────────────────
+async function loadAll() {
+  try {
+    const resp = await fetch(API + '/reisekosten/');
+    ENTRIES = await resp.json();
+    await autoFillMissingFields();   // Config-Werte + Doc.Nr. nachrüsten
+    buildPeriodeOptions();
+    renderBuchung();
+    renderHistorie();
+    updateKPIs();
+  } catch (ex) {
+    showStatus('❌ Laden fehlgeschlagen: ' + ex.message, 'error');
+  }
+}
+
+// Periode (Jahr+Monat) einer Position ermitteln. "periode" in der DB ist nur der
+// Monat (1-12, ohne Jahr) - fürs Filtern brauchen wir aber "YYYY-MM", sonst würden
+// z.B. Oktober 2025 und Oktober 2026 im Dropdown zusammenfallen. Wir leiten das Jahr
+// daher aus doc_date / umsatzdatum (beide i.d.R. ISO "YYYY-MM-DD") ab; nur falls
+// gar kein Datum vorhanden ist, wird mit dem aktuellen Jahr genähert.
+function entryPeriodKey(e) {
+  const iso = (e.doc_date && /^\d{4}-\d{2}-\d{2}/.test(e.doc_date)) ? e.doc_date
+            : (e.umsatzdatum && /^\d{4}-\d{2}-\d{2}/.test(e.umsatzdatum)) ? e.umsatzdatum
+            : '';
+  if (iso) return iso.slice(0, 7); // "YYYY-MM"
+  if (e.periode) return `${new Date().getFullYear()}-${String(e.periode).padStart(2, '0')}`;
+  return '';
+}
+function periodeLabel(key) {
+  const [y, m] = key.split('-');
+  return `${m}/${y}`;
+}
+// Baut/aktualisiert das Perioden-Dropdown im Buchungsvorschlag anhand der
+// tatsächlich vorhandenen Daten (neueste zuerst), und erhält dabei die
+// aktuell gewählte Auswahl, falls sie weiterhin gültig ist.
+function buildPeriodeOptions() {
+  const sel = document.getElementById('buch-periode');
+  if (!sel) return;
+  const current = sel.value;
+  const keys = [...new Set(ENTRIES.map(entryPeriodKey).filter(Boolean))].sort().reverse();
+  sel.innerHTML = '<option value="">Alle Perioden</option>'
+    + keys.map(k => `<option value="${k}">${periodeLabel(k)}</option>`).join('');
+  if (keys.includes(current)) sel.value = current;
+}
+
+// Füllt leere GegenKonto / Kostenstelle / Doc.Nr. aus der Konfiguration nach
+async function autoFillMissingFields() {
+  const needsFill = ENTRIES.filter(e =>
+    e.status === 'offen' && (!e.gegenkonto || !e.kostenstelle || !e.doc_nr)
+  );
+  if (!needsFill.length) return;
+
+  // Config einmalig laden
+  let cfgList = [];
+  try {
+    const cr = await fetch(API + '/rk-config');
+    if (cr.ok) cfgList = await cr.json();
+  } catch (_) {}
+
+  function matchCfg(mitarbeiter) {
+    if (!mitarbeiter || !cfgList.length) return null;
+    const ml = mitarbeiter.toLowerCase();
+    return cfgList.find(c => c.aktiv && ml.includes(c.mitarbeiter.toLowerCase())) ||
+           cfgList.find(c => c.aktiv && c.mitarbeiter.toLowerCase().split(' ').some(w => ml.includes(w))) ||
+           null;
+  }
+
+  let changed = 0;
+  for (const e of needsFill) {
+    const cfg = matchCfg(e.mitarbeiter || e.zuordnung);
+    let updated = false;
+    if (cfg) {
+      if (!e.gegenkonto   && cfg.lieferanten_nr) { e.gegenkonto   = cfg.lieferanten_nr; updated = true; }
+      if (!e.kostenstelle && cfg.kostenstelle)   { e.kostenstelle = cfg.kostenstelle;   updated = true; }
+      if (!e.konto        && cfg.konto)          { e.konto        = cfg.konto;          updated = true; }
+    }
+    if (!e.doc_nr) {
+      // Server vergibt beim Speichern automatisch die nächste Nummer
+      // (Format: Präfix + Jahr + laufende Nummer, z.B. 0160826001).
+      updated = true;
+    }
+    if (updated) {
+      try {
+        const resp = await fetch(API + '/reisekosten/' + e.id, {
+          method: 'PUT',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify(e)
+        });
+        if (resp.ok) {
+          const saved = await resp.json();
+          e.doc_nr = saved.doc_nr;   // vom Server vergebene Nummer übernehmen
+        }
+        changed++;
+      } catch (_) {}
+    }
+  }
+  if (changed) showStatus(`✓ ${changed} Position(en) automatisch aus Konfiguration befüllt.`, 'success');
+}
+
+function updateKPIs() {
+  const offen    = ENTRIES.filter(e => e.status === 'offen');
+  const gebucht  = ENTRIES.filter(e => e.status === 'gebucht');
+  const sumOffen = offen.reduce((s, e) => s + (e.betrag_eur || 0), 0);
+  document.getElementById('kpi-offen').textContent   = offen.length;
+  document.getElementById('kpi-betrag').textContent  = fmtEur(sumOffen) + ' EUR';
+  document.getElementById('kpi-gebucht').textContent = gebucht.length;
+}
+
+// Exportiert den aktuell gefilterten Buchungsvorschlag als Excel-Datei
+function exportExcel() {
+  if (typeof XLSX === 'undefined') {
+    showStatus('❌ Excel-Bibliothek konnte nicht geladen werden (kein Internetzugriff?).', 'error');
+    return;
+  }
+
+  const filter  = document.getElementById('buch-filter')?.value.toLowerCase() || '';
+  const status  = document.getElementById('buch-status')?.value || '';
+  const periode = document.getElementById('buch-periode')?.value || '';
+  const rows = ENTRIES.filter(e => {
+    if (filter && !(e.mitarbeiter || '').toLowerCase().includes(filter)) return false;
+    if (status && e.status !== status) return false;
+    if (periode && entryPeriodKey(e) !== periode) return false;
+    return true;
+  });
+
+  if (!rows.length) {
+    showStatus('ℹ Keine Positionen zum Exportieren (Filter prüfen).', 'info');
+    return;
+  }
+
+  const data = rows.map(e => ({
+    'Doc. Date':    e.doc_date   || '',
+    'Doc. Nr.':     e.doc_nr     || '',
+    'Zuordnung':    e.zuordnung  || e.mitarbeiter || '',
+    'Entgelt':      e.entgelt    || e.zahlungsempfaenger || '',
+    'Per.':         e.periode    || '',
+    'MWST %':       e.mwst,
+    'WAERS':        e.waers      || 'EUR',
+    'Konto':        e.konto      || '',
+    'Betrag':       e.betrag_eur || 0,
+    'GegenKonto':   e.gegenkonto || '',
+    'Kostenstelle': e.kostenstelle || '',
+    'Status':       e.status     || '',
+    'Posting Nr.':  e.sap_belegnr || '',
+    'Kreditkarte':  e.kreditkarte || '',
+    'PDF-Datei':    e.pdf_datei  || '',
+  }));
+
+  const ws = XLSX.utils.json_to_sheet(data);
+  ws['!cols'] = [
+    {wch:11},{wch:13},{wch:20},{wch:28},{wch:6},{wch:8},{wch:8},
+    {wch:10},{wch:12},{wch:12},{wch:14},{wch:10},{wch:14},{wch:16},{wch:30}
+  ];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Buchungsvorschlag');
+
+  const stamp = new Date().toISOString().slice(0, 10);
+  XLSX.writeFile(wb, `Reisekosten_Buchungsvorschlag_${stamp}.xlsx`);
+  showStatus(`📊 ${rows.length} Position(en) exportiert.`, 'success');
+}
+
+function renderBuchung() {
+  const filter  = document.getElementById('buch-filter')?.value.toLowerCase() || '';
+  const status  = document.getElementById('buch-status')?.value || '';
+  const periode = document.getElementById('buch-periode')?.value || '';
+  const tbody  = document.getElementById('buch-tbody');
+  const empty  = document.getElementById('buch-empty');
+
+  let rows = ENTRIES.filter(e => {
+    if (filter && !(e.mitarbeiter || '').toLowerCase().includes(filter)) return false;
+    if (status && e.status !== status) return false;
+    if (periode && entryPeriodKey(e) !== periode) return false;
+    return true;
+  });
+
+  if (!rows.length) {
+    tbody.innerHTML = '';
+    empty.style.display = 'block';
+    return;
+  }
+  empty.style.display = 'none';
+
+  tbody.innerHTML = rows.map(e => `
+    <tr id="row-${e.id}">
+      <td><input type="checkbox" class="chk-buch" data-id="${e.id}"></td>
+      <td><input value="${e.doc_date||''}" onblur="patchField(${e.id},'doc_date',this.value)" style="width:90px"></td>
+      <td><input value="${e.doc_nr||''}" onblur="patchField(${e.id},'doc_nr',this.value)" style="width:90px"></td>
+      <td><input value="${escHtml(e.zuordnung||e.mitarbeiter||'')}" onblur="patchField(${e.id},'zuordnung',this.value)" style="width:90px"></td>
+      <td><input value="${escHtml(e.entgelt||e.zahlungsempfaenger||'')}" onblur="patchField(${e.id},'entgelt',this.value)" style="width:200px"></td>
+      <td><input type="number" value="${e.periode||''}" onblur="patchField(${e.id},'periode',+this.value)" style="width:40px"></td>
+      <td><select onchange="patchField(${e.id},'mwst',+this.value)" style="width:55px">
+        <option value="0" ${e.mwst===0?'selected':''}>0</option>
+        <option value="7" ${e.mwst===7?'selected':''}>7</option>
+        <option value="19" ${e.mwst===19?'selected':''}>19</option>
+      </select></td>
+      <td>${e.waers||'EUR'}</td>
+      <td><input value="${e.konto||'685200'}" onblur="patchField(${e.id},'konto',this.value)" style="width:80px"></td>
+      <td style="text-align:right;font-weight:700">${fmtEur(e.betrag_eur)}</td>
+      <td><input value="${e.gegenkonto||''}" onblur="patchField(${e.id},'gegenkonto',this.value)" style="width:80px"></td>
+      <td><input value="${e.kostenstelle||''}" onblur="patchField(${e.id},'kostenstelle',this.value)" style="width:90px"></td>
+      <td>${statusBadge(e.status)}</td>
+      <td style="font-family:monospace;font-size:12px">${e.sap_belegnr||'—'}</td>
+      <td style="white-space:nowrap">
+        ${e.status==='offen'
+          ? `<button class="btn success-btn xs" onclick="bookOne(${e.id})">🔖 Buchen</button>`
+          : `<span style="color:var(--ok);font-size:12px">✓ ${e.sap_gjahr||''}</span>`}
+        <button class="btn danger xs" style="margin-left:4px" onclick="deleteOne(${e.id})">🗑</button>
+      </td>
+    </tr>`).join('');
+}
+
+function toggleAllBuch(checked) {
+  document.querySelectorAll('.chk-buch').forEach(cb => cb.checked = checked);
+}
+
+async function patchField(id, field, value) {
+  const entry = ENTRIES.find(e => e.id === id);
+  if (!entry) return;
+  entry[field] = value;
+  try {
+    await fetch(API + '/reisekosten/' + id, {
+      method: 'PUT',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(entry)
+    });
+    // Doc.Date/Periode kann sich geändert haben → Perioden-Dropdown nachziehen
+    if (field === 'doc_date' || field === 'periode') buildPeriodeOptions();
+  } catch (ex) {
+    showStatus('❌ Speichern fehlgeschlagen: ' + ex.message, 'error');
+  }
+}
+
+async function bookOne(id) {
+  const btn = document.querySelector(`#row-${id} .success-btn`);
+  if (btn) { btn.disabled = true; btn.textContent = '⏳…'; }
+  try {
+    const resp = await fetch(API + `/reisekosten/${id}/book-sap`, { method: 'POST' });
+    const data = await resp.json();
+    if (!resp.ok) throw new Error(data.detail || `HTTP ${resp.status}`);
+    showStatus(`✅ Gebucht: Belegnr. ${data.sap_belegnr} / ${data.sap_gjahr}`, 'success');
+    await loadAll();
+  } catch (ex) {
+    if (btn) { btn.disabled = false; btn.textContent = '🔖 Buchen'; }
+    showStatus('❌ Buchungsfehler: ' + ex.message, 'error');
+  }
+}
+
+async function bookAll() {
+  const selected = Array.from(document.querySelectorAll('.chk-buch:checked')).map(cb => +cb.dataset.id);
+  const toBook   = selected.length
+    ? ENTRIES.filter(e => selected.includes(e.id) && e.status === 'offen')
+    : ENTRIES.filter(e => e.status === 'offen');
+  if (!toBook.length) { showStatus('Keine offenen Positionen zum Buchen.', 'info'); return; }
+  showStatus(`⏳ Buche ${toBook.length} Positionen…`, 'info');
+  let ok = 0, err = 0;
+  for (const e of toBook) {
+    try {
+      const resp = await fetch(API + `/reisekosten/${e.id}/book-sap`, { method: 'POST' });
+      if (resp.ok) ok++; else err++;
+    } catch { err++; }
+  }
+  await loadAll();
+  showStatus(`✅ ${ok} gebucht, ${err} Fehler.`, ok > 0 ? 'success' : 'error');
+}
+
+async function deleteOne(id) {
+  if (!confirm('Eintrag löschen?')) return;
+  await fetch(API + '/reisekosten/' + id, { method: 'DELETE' });
+  showStatus('🗑 Gelöscht.', 'info');
+  await loadAll();
+}
+
+async function deleteAll() {
+  if (!confirm('Alle Reisekosten-Einträge unwiderruflich löschen?')) return;
+  if (!confirm('Wirklich alle Einträge löschen?')) return;
+  try {
+    const resp = await fetch(API + '/reisekosten/all', { method: 'DELETE' });
+    const data = await resp.json();
+    showStatus(`🗑 ${data.deleted} Einträge gelöscht.`, 'info');
+    ENTRIES = [];
+    renderBuchung();
+    renderHistorie();
+    updateKPIs();
+  } catch (ex) {
+    showStatus('❌ Fehler: ' + ex.message, 'error');
+  }
+}
+
+// ── Übersicht ───────────────────────────────────────────────
+function renderHistorie() {
+  const tbody = document.getElementById('hist-tbody');
+  const empty = document.getElementById('hist-empty');
+  if (!ENTRIES.length) { tbody.innerHTML = ''; empty.style.display='block'; empty.textContent='Keine Einträge.'; return; }
+  empty.style.display = 'none';
+  tbody.innerHTML = ENTRIES.map(e => `
+    <tr>
+      <td style="color:var(--muted)">${e.id}</td>
+      <td><b>${escHtml(e.mitarbeiter||'')}</b></td>
+      <td>${e.umsatzdatum||''}</td>
+      <td style="max-width:250px">${escHtml(e.zahlungsempfaenger||'')}</td>
+      <td style="text-align:right;font-weight:700">${fmtEur(e.betrag_eur)} EUR</td>
+      <td style="font-size:11px;color:var(--muted)">${e.kreditkarte||''}</td>
+      <td>${statusBadge(e.status)}</td>
+      <td style="font-family:monospace">${e.sap_belegnr||'—'}</td>
+      <td style="font-size:11px;color:var(--muted)">${e.erstellt_am||''}</td>
+      <td><button class="btn danger xs" onclick="deleteOne(${e.id})">🗑</button></td>
+    </tr>`).join('');
+}
+
+// ── Helpers ─────────────────────────────────────────────────
+function fmtEur(v) {
+  if (v == null || isNaN(v)) return '—';
+  return v.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+function escHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+function statusBadge(s) {
+  if (s === 'gebucht') return '<span class="badge ok">gebucht</span>';
+  if (s === 'fehler')  return '<span class="badge err">Fehler</span>';
+  return '<span class="badge offen">offen</span>';
+}
+
+// ── Konfiguration ────────────────────────────────────────────
+let CFG = [];
+let CFG_EDIT_ID = null;
+
+async function loadConfig() {
+  try {
+    const resp = await fetch(API + '/rk-config');
+    CFG = await resp.json();
+    renderConfig();
+  } catch (ex) {
+    showStatus('❌ Konfiguration laden fehlgeschlagen: ' + ex.message, 'error');
+  }
+}
+
+function renderConfig() {
+  const tbody = document.getElementById('cfg-tbody');
+  const empty = document.getElementById('cfg-empty');
+  if (!CFG.length) { tbody.innerHTML = ''; empty.style.display = 'block'; return; }
+  empty.style.display = 'none';
+  const yy = new Date().getFullYear().toString().slice(-2);
+  tbody.innerHTML = CFG.map(c => {
+    const preview = c.doc_nr_prefix ? `${c.doc_nr_prefix}${yy}001…` : '–';
+    return `<tr>
+      <td><b>${escHtml(c.mitarbeiter)}</b></td>
+      <td style="font-family:monospace">${escHtml(c.lieferanten_nr)}</td>
+      <td>${escHtml(c.kostenstelle)}</td>
+      <td>${escHtml(c.konto || '685200')}</td>
+      <td style="font-family:monospace;font-size:12px">${escHtml(c.doc_nr_prefix || '–')}
+        <span style="color:var(--muted);font-size:11px">(${preview})</span></td>
+      <td>${c.aktiv ? '<span class="badge ok">Aktiv</span>' : '<span class="badge offen">Inaktiv</span>'}</td>
+      <td style="white-space:nowrap">
+        <button class="btn secondary xs" onclick="editCfg(${c.id})">✏ Bearbeiten</button>
+        <button class="btn danger xs" style="margin-left:4px" onclick="deleteCfg(${c.id})">🗑</button>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+function openCfgForm(id) {
+  CFG_EDIT_ID = id || null;
+  const panel = document.getElementById('cfg-form-panel');
+  const title = document.getElementById('cfg-form-title');
+  if (id) {
+    const c = CFG.find(x => x.id === id);
+    if (c) {
+      document.getElementById('cfg-mitarbeiter').value  = c.mitarbeiter;
+      document.getElementById('cfg-lieferanten').value  = c.lieferanten_nr;
+      document.getElementById('cfg-kostenstelle').value = c.kostenstelle;
+      document.getElementById('cfg-konto').value        = c.konto || '685200';
+      document.getElementById('cfg-doc-prefix').value   = c.doc_nr_prefix || '';
+    }
+    title.textContent = 'Zuordnung bearbeiten';
+  } else {
+    document.getElementById('cfg-mitarbeiter').value  = '';
+    document.getElementById('cfg-lieferanten').value  = '';
+    document.getElementById('cfg-kostenstelle').value = '';
+    document.getElementById('cfg-konto').value        = '685200';
+    document.getElementById('cfg-doc-prefix').value   = '';
+    title.textContent = 'Neue Zuordnung';
+  }
+  updateDocPreview();
+  panel.style.display = 'block';
+  panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function updateDocPreview() {
+  const pfx = document.getElementById('cfg-doc-prefix').value.trim();
+  const yy  = new Date().getFullYear().toString().slice(-2);
+  document.getElementById('cfg-doc-preview').textContent = pfx ? `${pfx}${yy}001, ${pfx}${yy}002, …` : '–';
+}
+document.addEventListener('DOMContentLoaded', () => {
+  const el = document.getElementById('cfg-doc-prefix');
+  if (el) el.addEventListener('input', updateDocPreview);
+});
+
+function editCfg(id) { openCfgForm(id); }
+
+function closeCfgForm() {
+  document.getElementById('cfg-form-panel').style.display = 'none';
+  CFG_EDIT_ID = null;
+}
+
+async function saveCfg() {
+  const payload = {
+    mitarbeiter:    document.getElementById('cfg-mitarbeiter').value.trim(),
+    lieferanten_nr: document.getElementById('cfg-lieferanten').value.trim(),
+    kostenstelle:   document.getElementById('cfg-kostenstelle').value.trim(),
+    konto:          document.getElementById('cfg-konto').value.trim() || '685200',
+    doc_nr_prefix:  document.getElementById('cfg-doc-prefix').value.trim(),
+    aktiv:          1,
+  };
+  if (!payload.mitarbeiter) { showStatus('⚠ Bitte Mitarbeiter eingeben.', 'error'); return; }
+  if (!payload.lieferanten_nr) { showStatus('⚠ Bitte Lieferanten-Nr eingeben.', 'error'); return; }
+
+  try {
+    let resp;
+    if (CFG_EDIT_ID) {
+      resp = await fetch(API + '/rk-config/' + CFG_EDIT_ID, {
+        method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload)
+      });
+    } else {
+      resp = await fetch(API + '/rk-config', {
+        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload)
+      });
+    }
+    if (!resp.ok) throw new Error((await resp.json().catch(()=>({}))).detail || `HTTP ${resp.status}`);
+    showStatus('✅ Zuordnung gespeichert.', 'success');
+    closeCfgForm();
+    await loadConfig();
+  } catch (ex) {
+    showStatus('❌ Fehler: ' + ex.message, 'error');
+  }
+}
+
+async function deleteCfg(id) {
+  if (!confirm('Zuordnung löschen?')) return;
+  await fetch(API + '/rk-config/' + id, { method: 'DELETE' });
+  showStatus('🗑 Zuordnung gelöscht.', 'info');
+  await loadConfig();
+}
+
+// ── MWST-Zuordnung (automatische Erkennung) ────────────────────
+let MWST_REGELN = [];
+let MWST_EDIT_ID = null;
+
+async function loadMwstRegeln() {
+  try {
+    const resp = await fetch(API + '/rk-mwst-regeln');
+    MWST_REGELN = await resp.json();
+    renderMwstRegeln();
+  } catch (ex) {
+    showStatus('❌ MWST-Regeln laden fehlgeschlagen: ' + ex.message, 'error');
+  }
+}
+
+function renderMwstRegeln() {
+  const tbody = document.getElementById('mwst-tbody');
+  const empty = document.getElementById('mwst-empty');
+  if (!MWST_REGELN.length) { tbody.innerHTML = ''; empty.style.display = 'block'; return; }
+  empty.style.display = 'none';
+  tbody.innerHTML = MWST_REGELN.map(r => `
+    <tr>
+      <td style="font-family:monospace">${escHtml(r.muster)}</td>
+      <td><b>${r.mwst}%</b></td>
+      <td>${escHtml(r.bezeichnung || '–')}</td>
+      <td style="white-space:nowrap">
+        <button class="btn secondary xs" onclick="editMwstRegel(${r.id})">✏ Bearbeiten</button>
+        <button class="btn danger xs" style="margin-left:4px" onclick="deleteMwstRegel(${r.id})">🗑</button>
+      </td>
+    </tr>`).join('');
+}
+
+function openMwstForm(id) {
+  MWST_EDIT_ID = id || null;
+  const panel = document.getElementById('mwst-form-panel');
+  const title = document.getElementById('mwst-form-title');
+  if (id) {
+    const r = MWST_REGELN.find(x => x.id === id);
+    if (r) {
+      document.getElementById('mwst-muster').value      = r.muster;
+      document.getElementById('mwst-satz').value        = String(r.mwst);
+      document.getElementById('mwst-bezeichnung').value = r.bezeichnung || '';
+    }
+    title.textContent = 'MWST-Regel bearbeiten';
+  } else {
+    document.getElementById('mwst-muster').value      = '';
+    document.getElementById('mwst-satz').value        = '0';
+    document.getElementById('mwst-bezeichnung').value = '';
+    title.textContent = 'Neue MWST-Regel';
+  }
+  panel.style.display = 'block';
+  panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function editMwstRegel(id) { openMwstForm(id); }
+
+function closeMwstForm() {
+  document.getElementById('mwst-form-panel').style.display = 'none';
+  MWST_EDIT_ID = null;
+}
+
+async function saveMwstRegel() {
+  const existing = MWST_EDIT_ID ? MWST_REGELN.find(x => x.id === MWST_EDIT_ID) : null;
+  const payload = {
+    muster:      document.getElementById('mwst-muster').value.trim(),
+    mwst:        parseInt(document.getElementById('mwst-satz').value) || 0,
+    bezeichnung: document.getElementById('mwst-bezeichnung').value.trim(),
+    aktiv:       1,
+    sort_order:  existing ? (existing.sort_order || 0) : MWST_REGELN.length,
+  };
+  if (!payload.muster) { showStatus('⚠ Bitte Suchbegriff eingeben.', 'error'); return; }
+
+  try {
+    let resp;
+    if (MWST_EDIT_ID) {
+      resp = await fetch(API + '/rk-mwst-regeln/' + MWST_EDIT_ID, {
+        method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload)
+      });
+    } else {
+      resp = await fetch(API + '/rk-mwst-regeln', {
+        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload)
+      });
+    }
+    if (!resp.ok) throw new Error((await resp.json().catch(()=>({}))).detail || `HTTP ${resp.status}`);
+    showStatus('✅ MWST-Regel gespeichert.', 'success');
+    closeMwstForm();
+    await loadMwstRegeln();
+  } catch (ex) {
+    showStatus('❌ Fehler: ' + ex.message, 'error');
+  }
+}
+
+async function deleteMwstRegel(id) {
+  if (!confirm('MWST-Regel löschen?')) return;
+  await fetch(API + '/rk-mwst-regeln/' + id, { method: 'DELETE' });
+  showStatus('🗑 MWST-Regel gelöscht.', 'info');
+  await loadMwstRegeln();
+}
+
+// ── Steuerkennzeichen (MWST % → SAP-Code) ──────────────────────
+const STKZ_DEFAULTS = { 0: 'V0', 7: 'V4', 19: 'V1' };
+
+async function loadSteuerkennzeichen() {
+  let list = [];
+  try {
+    const resp = await fetch(API + '/rk-steuerkennzeichen');
+    if (resp.ok) list = await resp.json();
+  } catch (_) {}
+  const byMwst = {};
+  list.forEach(x => byMwst[x.mwst] = x.sap_code);
+
+  const tbody = document.getElementById('stkz-tbody');
+  tbody.innerHTML = [0, 7, 19].map(mwst => {
+    const code = byMwst[mwst] || STKZ_DEFAULTS[mwst];
+    return `<tr>
+      <td>${mwst}%</td>
+      <td><input type="text" id="stkz-${mwst}" value="${code}" maxlength="8" style="width:90px;text-transform:uppercase"></td>
+      <td><button class="btn secondary xs" onclick="saveSteuerkennzeichen(${mwst})">💾 Speichern</button></td>
+    </tr>`;
+  }).join('');
+}
+
+async function saveSteuerkennzeichen(mwst) {
+  const input = document.getElementById('stkz-' + mwst);
+  const code = (input.value || '').trim().toUpperCase();
+  if (!code) { showStatus('⚠ Bitte ein Steuerkennzeichen angeben.', 'error'); return; }
+  try {
+    const resp = await fetch(API + '/rk-steuerkennzeichen/' + mwst, {
+      method: 'PUT', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ mwst, sap_code: code })
+    });
+    if (!resp.ok) throw new Error((await resp.json().catch(()=>({}))).detail || `HTTP ${resp.status}`);
+    input.value = code;
+    showStatus(`✅ Steuerkennzeichen für ${mwst}% gespeichert: ${code}`, 'success');
+  } catch (ex) {
+    showStatus('❌ Fehler: ' + ex.message, 'error');
+  }
+}
+
+// ── Init ────────────────────────────────────────────────────
+loadAll();
+</script>
+</body>
+</html>

@@ -302,7 +302,7 @@ tbody td.num { text-align:right; font-variant-numeric:tabular-nums; }
     <div class="form-grid" style="margin-bottom:18px;">
       <div class="form-group">
         <label class="form-label">Stichtag (Open at key date)</label>
-        <input class="form-input" type="date" id="sapKeyDate" value="2026-06-30">
+        <input class="form-input" type="date" id="sapKeyDate">
       </div>
 
       <div class="form-group">
@@ -419,6 +419,12 @@ tbody td.num { text-align:right; font-variant-numeric:tabular-nums; }
     style="width:90px;padding:5px 9px;border-radius:7px;border:1px solid var(--border);
            background:var(--bg3);color:var(--text);font-size:12px;">
   <div style="flex:1;"></div>
+  <label style="font-size:11px;color:var(--muted);font-weight:600;">Sprache:</label>
+  <select id="exportLang" style="padding:5px 9px;border-radius:7px;border:1px solid var(--border);
+          background:var(--bg3);color:var(--text);font-size:12px;">
+    <option value="de">Deutsch</option>
+    <option value="en">English</option>
+  </select>
   <button class="btn btn-primary btn-sm" id="btnSaveDb" onclick="saveToDb()" style="display:none;">💾 In DB speichern</button>
   <button class="btn btn-green btn-sm" onclick="exportExcel()">⬇ Excel exportieren</button>
   <button class="btn btn-ghost btn-sm" onclick="resetAll()">↺ Neu laden</button>
@@ -451,6 +457,19 @@ tbody td.num { text-align:right; font-variant-numeric:tabular-nums; }
     <div class="kpi-value" id="kpiD90p">—</div>
     <div class="kpi-sub">EUR</div>
   </div>
+  <!-- G-174 (2026-11-12, Nutzerwunsch "Prüfen, ob Beträge mit richtiger
+       Währung berechnet werden"): Live-Prüfung am frischen Import #21/#22
+       ergab, dass 62,6% der offenen Posten (alle Fremdwährungsbelege:
+       CNY/INR/KRW/CAD/USD/GBP) in SAP KEINEN Betrag in Währung 2 (DMBE2)
+       hinterlegt haben und daher seit G-172 korrekt NICHT in die
+       EUR-Summen einfließen (keine Vermischung) - das aber bisher nur
+       beim gezielten Blick in die Einzelposten sichtbar war. Diese Kachel
+       macht den Umfang auf einen Blick sichtbar, statt ihn zu verstecken. -->
+  <div class="kpi-card" style="--kc:#c2410c" title="Fremdwährungsposten ohne gepflegtes DMBE2 (Währung 2) in SAP - NICHT in den EUR-Summen links enthalten">
+    <div class="kpi-label">⚠ Ohne Whg.2</div>
+    <div class="kpi-value" id="kpiNoEur2">—</div>
+    <div class="kpi-sub" id="kpiNoEur2Sub">Posten, nicht in EUR-Summen</div>
+  </div>
 </div>
 
 <!-- ── Result Tabs ── -->
@@ -463,6 +482,9 @@ tbody td.num { text-align:right; font-variant-numeric:tabular-nums; }
   </button>
   <button class="tab-btn" onclick="switchTab('raw')" id="tabRaw">
     🗃 Einzelposten <span class="tab-cnt" id="cntRaw">0</span>
+  </button>
+  <button class="tab-btn" onclick="switchTab('noeur2')" id="tabNoeur2" style="color:#c2410c;">
+    ⚠ Ohne Whg.2 <span class="tab-cnt" id="cntNoEur2">0</span>
   </button>
 </div>
 
@@ -533,14 +555,42 @@ tbody td.num { text-align:right; font-variant-numeric:tabular-nums; }
           <th onclick="sortTable('raw',6)">Belegdatum</th>
           <th onclick="sortTable('raw',7)">Fällig Dat.</th>
           <th class="num" onclick="sortTable('raw',8)">Tage</th>
-          <th class="num" onclick="sortTable('raw',9)">&lt;30 Tage</th>
-          <th class="num" onclick="sortTable('raw',10)">≥30 Tage</th>
-          <th class="num" onclick="sortTable('raw',11)">&gt;60 Tage</th>
-          <th class="num" onclick="sortTable('raw',12)">&gt;90 Tage</th>
-          <th onclick="sortTable('raw',13)">Bemerkung</th>
+          <th onclick="sortTable('raw',9)" title="Beleg-Währung (unkonvertiert, z.B. USD für US-Gesellschaften)">Whg.</th>
+          <th class="num" onclick="sortTable('raw',10)" title="Betrag in Beleg-Währung (unkonvertiert) - zur Prüfung gegen SAP FBL1N \'Amount in doc. curr.\'">Betrag (Beleg-Whg.)</th>
+          <th class="num" onclick="sortTable('raw',11)" title="Betrag in Währung 2 / EUR (DMBE2) - Basis für die Aging-Buckets rechts">Betrag EUR (Whg.2)</th>
+          <th class="num" onclick="sortTable('raw',12)">&lt;30 Tage</th>
+          <th class="num" onclick="sortTable('raw',13)">≥30 Tage</th>
+          <th class="num" onclick="sortTable('raw',14)">&gt;60 Tage</th>
+          <th class="num" onclick="sortTable('raw',15)">&gt;90 Tage</th>
+          <th onclick="sortTable('raw',16)">Bemerkung</th>
         </tr></thead>
-        <tbody id="bodyRaw"><tr><td colspan="14"><div class="placeholder">Daten importieren</div></td></tr></tbody>
+        <tbody id="bodyRaw"><tr><td colspan="17"><div class="placeholder">Daten importieren</div></td></tr></tbody>
       </table>
+    </div>
+  </div>
+</div>
+
+<!-- ── Ohne Whg.2 (G-174) ── -->
+<div id="panelNoeur2" style="display:none;">
+  <div class="tbl-wrap">
+    <div class="tbl-toolbar">
+      <div class="tbl-title">Posten ohne Betrag in Währung 2 (DMBE2) — unkonvertiert, nicht in den EUR-Summen enthalten</div>
+    </div>
+    <div class="tbl-scroll">
+      <table id="tblNoEur2">
+        <thead><tr>
+          <th>Beleg-Währung</th>
+          <th class="num">Anzahl Posten</th>
+          <th class="num">Summe (Beleg-Währung, unkonvertiert)</th>
+          <th class="num">Anteil an offenen Posten</th>
+        </tr></thead>
+        <tbody id="bodyNoEur2"><tr><td colspan="4"><div class="placeholder">Daten importieren</div></td></tr></tbody>
+      </table>
+    </div>
+    <div style="padding:14px 18px;font-size:12.5px;color:var(--muted,#94a3b8);border-top:1px solid rgba(148,163,184,.15);">
+      Diese Posten sind in SAP in Fremdwährung gebucht, aber ohne gepflegten Betrag in Währung 2 (DMBE2/Hauswährung 2) —
+      sie werden daher bewusst NICHT in die EUR-Aging-Summen auf den anderen Reitern umgerechnet oder gemischt.
+      Einzelne Belege finden Sie, orange markiert, im Reiter „Einzelposten".
     </div>
   </div>
 </div>
@@ -582,11 +632,26 @@ function buildBukrsGrid() {
 function toggleBukrs(code) {
   if (_selBukrs.has(code)) _selBukrs.delete(code); else _selBukrs.add(code);
   buildBukrsGrid();
+  _syncBukrsToFilter();
 }
 function toggleAllBukrs() {
   if (_selBukrs.size === BUKRS_CODES.length) _selBukrs.clear();
   else BUKRS_CODES.forEach(function(b){ _selBukrs.add(b); });
   buildBukrsGrid();
+  _syncBukrsToFilter();
+}
+// Synchronisiert den BuKr-Dropdown-Filter mit den Chips und
+// wendet den Filter an, wenn Daten bereits geladen sind.
+function _syncBukrsToFilter() {
+  var fb = document.getElementById('filterBukrs');
+  if (!fb) return;
+  // Genau 1 Chip gewählt → Dropdown auf diesen BuKr setzen
+  if (_selBukrs.size === 1) {
+    fb.value = Array.from(_selBukrs)[0];
+  } else {
+    fb.value = '';  // 0 oder mehrere → "Alle Buchungskreise"
+  }
+  if (_rawData.length > 0) applyFilters();
 }
 
 // Init chips
@@ -594,6 +659,42 @@ if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', buildBukrsGrid);
 } else {
   buildBukrsGrid();
+}
+
+// G-169 (2026-11-10, Nutzerwunsch): beim Start des Moduls automatisch den
+// letzten gespeicherten SAP-Import aus der Importhistorie laden (statt des
+// leeren Platzhalters "Daten aus SAP importieren oder Excel-Datei
+// hochladen"), und das Stichtag-Feld im FBL1N-Formular GRUNDSAETZLICH auf
+// das heutige Datum setzen (statt eines fest einprogrammierten/alten
+// Werts). Das Stichtag des automatisch geladenen Imports selbst bleibt
+// unveraendert (zeigt weiterhin das Datum, mit dem er urspruenglich aus
+// SAP gezogen wurde) - nur das Formularfeld fuer einen NEUEN Import
+// bekommt immer das heutige Datum vorausgefuellt.
+function _todayIsoDate() {
+  var d = new Date();
+  var mm = String(d.getMonth() + 1).padStart(2, '0');
+  var dd = String(d.getDate()).padStart(2, '0');
+  return d.getFullYear() + '-' + mm + '-' + dd;
+}
+
+function _autoInitApAging() {
+  var keyDateEl = document.getElementById('sapKeyDate');
+  if (keyDateEl) keyDateEl.value = _todayIsoDate();
+
+  fetch(ORC + '/ap-aging/imports')
+    .then(function(r){ return r.ok ? r.json() : []; })
+    .then(function(runs) {
+      if (runs && runs.length) {
+        loadHistoryRun(runs[0].id);  // [0] = neuester Import (ORDER BY created_at DESC)
+      }
+    })
+    .catch(function() { /* kein Blocker fuer den Seitenaufbau, falls Backend nicht erreichbar */ });
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', _autoInitApAging);
+} else {
+  _autoInitApAging();
 }
 
 // ── Source Switch ─────────────────────────────────────────────────────────────
@@ -689,14 +790,39 @@ function processSapData(data) {
   _rawData = items.map(function(r) {
     return {
       bukrs:   r.bukrs||'', gl: r.hkont||r.gl||'',
+      gl_text: r.gl_text||'',
+      gl_text_en: r.gl_text_en||'',
       account: r.lifnr||r.account||'',
       sup:     r.supplier_name||r.sup||'',
       docnum:  r.belnr||r.docnum||'',
       dtype:   r.blart||r.dtype||'',
       docdate: r.bldat||r.docdate||'',
-      duedate: r.zfbdt||r.duedate||'',
+      // G-171 (2026-11-11, Nutzermeldung "Faelligkeit falsch berechnet"):
+      // r.duedate ist jetzt die vom Backend korrekt berechnete Netto-
+      // faelligkeit (ZFBDT + Zahlungsziel-Nettotage, siehe
+      // batch_fbl1n_ap_aging in worker/handlers.py). r.zfbdt bleibt als
+      // Fallback fuer alte, vor diesem Fix gespeicherte Importhistorie-
+      // Eintraege (die nur das Basisdatum ohne Zahlungsziel-Zuschlag
+      // enthalten) - dort ist das Datum nach wie vor zu niedrig, bis ein
+      // frischer SAP-Import erfolgt.
+      duedate: r.duedate||r.zfbdt||r.docdate||'',
       days:    numOrZero(r.days),
       bemerkung: (function(s,rem){var sl=String(s||'').toLowerCase(),rl=String(rem||'').toLowerCase();if(sl.indexOf('schaeffler')>=0||rl.indexOf('schaeffler')>=0)return 'Schaeffler-Group';if(sl.indexOf('catensys')>=0||rl.indexOf('catensys')>=0)return 'Catensys-Intern';return null;})(r.supplier||'',r.remark||''),
+      // G-173 (2026-11-11, Nutzerwunsch "Berechnung je Beleg-Waehrung und
+      // Waehrung2 pruefbar machen"): waers/wrbtr = Betrag in Beleg-
+      // Waehrung (unkonvertiert, nur zur Anzeige/Pruefung - analog SAP
+      // FBL1N-Spalte "Amount in doc. curr."); amt2 = Betrag in Waehrung 2
+      // (EUR, analog "amt2"/"Currency 2" aus dem bestehenden Excel-
+      // Upload-Pfad oben, siehe COL.AMT2/COL.CURR2). amt2 ist bereits die
+      // Summe der vier Aging-Buckets (d30+d60+d90+d90p) und wird hier nur
+      // zusaetzlich separat mitgefuehrt, um sie auch fuer "nicht faellige"
+      // Posten (days<=0, in keinem Bucket enthalten) anzeigen zu koennen.
+      waers:   r.waers||'',
+      wrbtr:   numOrZero(r.wrbtr),
+      amt2:    (r.eur_amt !== undefined && r.eur_amt !== null) ? numOrZero(r.eur_amt) : (numOrZero(r.d30)+numOrZero(r.d60)+numOrZero(r.d90)+numOrZero(r.d90p)),
+      // noEur2: Fremdwaehrungsbeleg ohne gepflegtes DMBE2 (Waehrung 2) -
+      // Betrag ist NICHT in amt2/den Aging-Buckets enthalten (siehe G-172).
+      noEur2:  !!(r.waers && r.waers !== 'EUR' && !(r.dmbe2)),
       d30:     numOrZero(r.d30), d60: numOrZero(r.d60),
       d90:     numOrZero(r.d90), d90p: numOrZero(r.d90p),
     };
@@ -891,6 +1017,13 @@ function processExcelRows(rows, filename) {
       duedate:  COL.DUEDATE >= 0 ? fmtDateVal(row[COL.DUEDATE]) : '',
       days:     COL.DAYS    >= 0 ? numOrZero(row[COL.DAYS]) : 0,
       amt2:     COL.AMT2    >= 0 ? numOrZero(row[COL.AMT2]) : 0,
+      // G-173: Excel-Upload-Pfad kennt nur Betrag in Waehrung 2 (EUR) -
+      // keine separate Beleg-Waehrung/-Betrag-Spalte im Quellformat
+      // vorhanden (Zeilen mit Waehrung2 != EUR werden oben bereits
+      // komplett ausgefiltert, siehe curr2-Filter), daher waers/wrbtr leer.
+      waers:    '',
+      wrbtr:    0,
+      noEur2:   false,
       bemerkung: bemerkung,
       d30: d30v, d60: d60v, d90: d90v, d90p: d90pv,
     });
@@ -914,16 +1047,21 @@ function finishProcessing(source, totalCount) {
   var glMap = {}, supMap = {};
   _openData.forEach(function(r) {
     if (r.gl) {
-      if (!glMap[r.gl]) glMap[r.gl] = {gl:r.gl,cur:'EUR',d30:0,d60:0,d90:0,d90p:0};
-      glMap[r.gl].d30+=r.d30; glMap[r.gl].d60+=r.d60; glMap[r.gl].d90+=r.d90; glMap[r.gl].d90p+=r.d90p;
+      var gk = (r.bukrs||'')+'|'+r.gl;
+      if (!glMap[gk]) glMap[gk] = {gl:r.gl,bukrs:r.bukrs||'',gl_text:r.gl_text||'',gl_text_en:r.gl_text_en||'',cur:'EUR',d30:0,d60:0,d90:0,d90p:0};
+      if (!glMap[gk].gl_text && r.gl_text) glMap[gk].gl_text = r.gl_text;
+      if (!glMap[gk].gl_text_en && r.gl_text_en) glMap[gk].gl_text_en = r.gl_text_en;
+      glMap[gk].d30+=r.d30; glMap[gk].d60+=r.d60; glMap[gk].d90+=r.d90; glMap[gk].d90p+=r.d90p;
     }
     if (r.sup) {
-      if (!supMap[r.sup]) supMap[r.sup] = {sup:r.sup,cur:'EUR',d30:0,d60:0,d90:0,d90p:0};
-      supMap[r.sup].d30+=r.d30; supMap[r.sup].d60+=r.d60; supMap[r.sup].d90+=r.d90; supMap[r.sup].d90p+=r.d90p;
+      var sk = (r.bukrs||'')+'|'+r.sup;
+      if (!supMap[sk]) supMap[sk] = {sup:r.sup,bukrs:r.bukrs||'',account:r.account||'',cur:'EUR',d30:0,d60:0,d90:0,d90p:0};
+      if (!supMap[sk].account && r.account) supMap[sk].account = r.account;
+      supMap[sk].d30+=r.d30; supMap[sk].d60+=r.d60; supMap[sk].d90+=r.d90; supMap[sk].d90p+=r.d90p;
     }
   });
-  _glData  = Object.values(glMap).sort(function(a,b){ return a.gl.localeCompare(b.gl); });
-  _supData = Object.values(supMap).sort(function(a,b){ return a.sup.localeCompare(b.sup); });
+  _glData  = Object.values(glMap).sort(function(a,b){ return a.gl.localeCompare(b.gl) || a.bukrs.localeCompare(b.bukrs); });
+  _supData = Object.values(supMap).sort(function(a,b){ return a.sup.localeCompare(b.sup) || a.bukrs.localeCompare(b.bukrs); });
   _glFilt  = _glData.slice();
   _supFilt = _supData.slice();
   _rawFilt = _rawData.slice();  // raw zeigt ALLE Zeilen (inkl. Catensys/Schaeffler)
@@ -951,7 +1089,7 @@ function finishProcessing(source, totalCount) {
 
   var _openData2 = _rawData.filter(function(r){ return !r.bemerkung; });
   updateKPIs(_openData2);
-  renderGl(_glData); renderSup(_supData); renderRaw(_rawData);
+  renderGl(_glData); renderSup(_supData); renderRaw(_rawData); renderNoEur2(_openData2);
   document.getElementById('cntGl').textContent  = _glData.length;
   document.getElementById('cntSup').textContent = _supData.length;
   document.getElementById('cntRaw').textContent = _rawData.length;
@@ -962,22 +1100,30 @@ function finishProcessing(source, totalCount) {
 
 // ── Filters ───────────────────────────────────────────────────────────────────
 function applyFilters() {
-  var bukrs = document.getElementById('filterBukrs').value;
-  var gl    = document.getElementById('filterGl').value;
+  var gl = document.getElementById('filterGl').value;
+
+  // BuKr-Filter: Chips haben Vorrang über Dropdown.
+  // Wenn Chips eine Teilmenge zeigen (nicht leer, nicht alle) → Chips filtern.
+  // Sonst → Dropdown-Einzelwert (für GL-Tab-Filter oder Excel-Upload).
+  var chipActive = _rawData.length > 0 && _selBukrs.size > 0 && _selBukrs.size < BUKRS_CODES.length;
+  var dropBukrs  = chipActive ? '' : document.getElementById('filterBukrs').value;
 
   _rawFilt = _rawData.filter(function(r){
-    return (!bukrs||r.bukrs===bukrs) && (!gl||r.gl===gl);
+    if (chipActive  && !_selBukrs.has(r.bukrs))  return false;
+    if (dropBukrs   && r.bukrs !== dropBukrs)     return false;
+    if (gl          && r.gl    !== gl)             return false;
+    return true;
   });
 
   var glMap={},supMap={};
   _rawFilt.forEach(function(r){
-    if(r.gl){ if(!glMap[r.gl]) glMap[r.gl]={gl:r.gl,cur:'EUR',d30:0,d60:0,d90:0,d90p:0}; glMap[r.gl].d30+=r.d30;glMap[r.gl].d60+=r.d60;glMap[r.gl].d90+=r.d90;glMap[r.gl].d90p+=r.d90p; }
-    if(r.sup){ if(!supMap[r.sup]) supMap[r.sup]={sup:r.sup,cur:'EUR',d30:0,d60:0,d90:0,d90p:0}; supMap[r.sup].d30+=r.d30;supMap[r.sup].d60+=r.d60;supMap[r.sup].d90+=r.d90;supMap[r.sup].d90p+=r.d90p; }
+    if(r.gl){ var gk=(r.bukrs||'')+'|'+r.gl; if(!glMap[gk]) glMap[gk]={gl:r.gl,bukrs:r.bukrs||'',gl_text:r.gl_text||'',gl_text_en:r.gl_text_en||'',cur:'EUR',d30:0,d60:0,d90:0,d90p:0}; if(!glMap[gk].gl_text && r.gl_text) glMap[gk].gl_text=r.gl_text; if(!glMap[gk].gl_text_en && r.gl_text_en) glMap[gk].gl_text_en=r.gl_text_en; glMap[gk].d30+=r.d30;glMap[gk].d60+=r.d60;glMap[gk].d90+=r.d90;glMap[gk].d90p+=r.d90p; }
+    if(r.sup){ var sk=(r.bukrs||'')+'|'+r.sup; if(!supMap[sk]) supMap[sk]={sup:r.sup,bukrs:r.bukrs||'',account:r.account||'',cur:'EUR',d30:0,d60:0,d90:0,d90p:0}; if(!supMap[sk].account && r.account) supMap[sk].account=r.account; supMap[sk].d30+=r.d30;supMap[sk].d60+=r.d60;supMap[sk].d90+=r.d90;supMap[sk].d90p+=r.d90p; }
   });
-  _glFilt  = Object.values(glMap).sort(function(a,b){return a.gl.localeCompare(b.gl);});
-  _supFilt = Object.values(supMap).sort(function(a,b){return a.sup.localeCompare(b.sup);});
+  _glFilt  = Object.values(glMap).sort(function(a,b){return a.gl.localeCompare(b.gl) || a.bukrs.localeCompare(b.bukrs);});
+  _supFilt = Object.values(supMap).sort(function(a,b){return a.sup.localeCompare(b.sup) || a.bukrs.localeCompare(b.bukrs);});
   updateKPIs(_rawFilt);
-  renderGl(_glFilt); renderSup(_supFilt); renderRaw(_rawFilt);
+  renderGl(_glFilt); renderSup(_supFilt); renderRaw(_rawFilt); renderNoEur2(_rawFilt);
   document.getElementById('cntGl').textContent  = _glFilt.length;
   document.getElementById('cntSup').textContent = _supFilt.length;
   document.getElementById('cntRaw').textContent = _rawFilt.length;
@@ -985,13 +1131,52 @@ function applyFilters() {
 
 // ── KPIs ──────────────────────────────────────────────────────────────────────
 function updateKPIs(data) {
-  var t30=0,t60=0,t90=0,t90p=0;
-  data.forEach(function(r){t30+=r.d30;t60+=r.d60;t90+=r.d90;t90p+=r.d90p;});
+  var t30=0,t60=0,t90=0,t90p=0,noEur2=0;
+  data.forEach(function(r){t30+=r.d30;t60+=r.d60;t90+=r.d90;t90p+=r.d90p;if(r.noEur2)noEur2++;});
   document.getElementById('kpiRows').textContent = data.length.toLocaleString('de-DE');
   document.getElementById('kpiD30').textContent  = fmtKpi(t30);
   document.getElementById('kpiD60').textContent  = fmtKpi(t60);
   document.getElementById('kpiD90').textContent  = fmtKpi(t90);
   document.getElementById('kpiD90p').textContent = fmtKpi(t90p);
+  // G-174: Anzahl + Anteil der Posten ohne Waehrung 2 (DMBE2) - siehe Kachel oben.
+  document.getElementById('kpiNoEur2').textContent = noEur2.toLocaleString('de-DE');
+  var pct = data.length ? (noEur2/data.length*100) : 0;
+  document.getElementById('kpiNoEur2Sub').textContent = noEur2
+    ? pct.toLocaleString('de-DE', {maximumFractionDigits:1}) + '% — nicht in EUR-Summen'
+    : 'alle Posten konvertiert';
+}
+
+// ── Render "Ohne Whg.2" (G-174) ─────────────────────────────────────────────
+function renderNoEur2(rows) {
+  var totalOpen = rows.length;
+  var map = {};
+  rows.forEach(function(r) {
+    if (!r.noEur2) return;
+    var w = r.waers || '(leer)';
+    if (!map[w]) map[w] = {waers: w, count: 0, sumWrbtr: 0};
+    map[w].count++; map[w].sumWrbtr += (r.wrbtr || 0);
+  });
+  var list = Object.values(map).sort(function(a, b) { return b.count - a.count; });
+  var totCount = list.reduce(function(s, x) { return s + x.count; }, 0);
+  document.getElementById('cntNoEur2').textContent = totCount;
+  var body = document.getElementById('bodyNoEur2');
+  if (!list.length) {
+    body.innerHTML = '<tr><td colspan="4"><div class="placeholder"><div class="placeholder-icon">✓</div>Alle Posten haben einen Betrag in Währung 2</div></td></tr>';
+    return;
+  }
+  var html = list.map(function(x) {
+    var pct = totalOpen ? (x.count / totalOpen * 100) : 0;
+    return '<tr><td>' + esc(x.waers) + '</td>' +
+      '<td class="num">' + x.count.toLocaleString('de-DE') + '</td>' +
+      '<td class="num">' + fa(x.sumWrbtr) + ' ' + esc(x.waers) + '</td>' +
+      '<td class="num">' + pct.toLocaleString('de-DE', {maximumFractionDigits: 1}) + '%</td></tr>';
+  }).join('');
+  var totPct = totalOpen ? (totCount / totalOpen * 100) : 0;
+  html += '<tr class="total-row"><td><strong>Gesamt</strong></td>' +
+    '<td class="num"><strong>' + totCount.toLocaleString('de-DE') + '</strong></td>' +
+    '<td class="num">—</td>' +
+    '<td class="num"><strong>' + totPct.toLocaleString('de-DE', {maximumFractionDigits: 1}) + '%</strong></td></tr>';
+  body.innerHTML = html;
 }
 
 // ── Render GL ─────────────────────────────────────────────────────────────────
@@ -1048,7 +1233,7 @@ function renderSup(data) {
 // ── Render Raw ────────────────────────────────────────────────────────────────
 function renderRaw(data) {
   var body = document.getElementById('bodyRaw');
-  if (!data.length) { body.innerHTML='<tr><td colspan="14"><div class="placeholder"><div class="placeholder-icon">🔍</div>Keine Daten</div></td></tr>'; return; }
+  if (!data.length) { body.innerHTML='<tr><td colspan="17"><div class="placeholder"><div class="placeholder-icon">🔍</div>Keine Daten</div></td></tr>'; return; }
   body.innerHTML = data.map(function(r){
     var remarkHtml;
     if (!r.bemerkung) {
@@ -1060,7 +1245,17 @@ function renderRaw(data) {
     } else {
       remarkHtml = '<span class="remark-tag">'+esc(r.bemerkung)+'</span>';
     }
-    return '<tr'+( r.bemerkung ? ' style="background:rgba(0,0,0,.03)"' : '')+'>'+
+    // G-173: Whg./Betrag(Beleg-Whg.) nur anzeigen, wenn vorhanden (SAP-
+    // RFC-Import); beim Excel-Upload-Pfad bleibt das Feld leer (—).
+    var waersHtml = r.waers ? esc(r.waers) : '<span class="zero">—</span>';
+    var wrbtrHtml = r.waers ? fa(r.wrbtr) : '<span class="zero">—</span>';
+    // G-172/G-173: Fremdwaehrungsbeleg ohne gepflegtes DMBE2 (Waehrung 2) -
+    // Betrag NICHT in amt2/den Aging-Buckets enthalten -> deutlich markieren,
+    // statt eine stillschweigende 0,00 anzuzeigen.
+    var amt2Html = r.noEur2
+      ? '<span title="Kein Betrag in Währung 2 (EUR) aus SAP vorhanden - Beleg ist NICHT in den EUR-Summen/Aging-Buckets enthalten" style="color:#c2410c;font-weight:600;">⚠ k. Whg.2</span>'
+      : fa(r.amt2);
+    return '<tr'+( r.bemerkung ? ' style="background:rgba(0,0,0,.03)"' : (r.noEur2 ? ' style="background:#fff7ed"' : ''))+'>'+
       '<td>'+r.bukrs+'</td>'+
       '<td><span class="gl-badge">'+r.gl+'</span></td>'+
       '<td>'+r.account+'</td>'+
@@ -1070,6 +1265,9 @@ function renderRaw(data) {
       '<td>'+r.docdate+'</td>'+
       '<td>'+r.duedate+'</td>'+
       '<td class="num">'+r.days+'</td>'+
+      '<td>'+waersHtml+'</td>'+
+      '<td class="num">'+wrbtrHtml+'</td>'+
+      '<td class="num">'+amt2Html+'</td>'+
       '<td class="num '+ac(r.d30)+'">'+fa(r.d30)+'</td>'+
       '<td class="num '+ac(r.d60)+'">'+fa(r.d60)+'</td>'+
       '<td class="num '+ac(r.d90)+'">'+fa(r.d90)+'</td>'+
@@ -1105,7 +1303,7 @@ function sortTable(tbl, col) {
     d2.sort(function(a,b){return cmp(col<6?a[keys2[col]]:a.d30+a.d60+a.d90+a.d90p, col<6?b[keys2[col]]:b.d30+b.d60+b.d90+b.d90p,st.asc);});
     renderSup(d2);
   } else {
-    var d3=_rawFilt.slice(), rk=['bukrs','gl','account','sup','docnum','dtype','docdate','duedate','days','d30','d60','d90','d90p','remark'];
+    var d3=_rawFilt.slice(), rk=['bukrs','gl','account','sup','docnum','dtype','docdate','duedate','days','waers','wrbtr','amt2','d30','d60','d90','d90p','remark'];
     d3.sort(function(a,b){return cmp(a[rk[col]],b[rk[col]],st.asc);});
     renderRaw(d3);
   }
@@ -1115,7 +1313,7 @@ function cmp(a,b,asc){var r=(typeof a==='number'&&typeof b==='number')?a-b:Strin
 // ── Tab Switch ────────────────────────────────────────────────────────────────
 function switchTab(tab) {
   _activeTab=tab;
-  ['gl','sup','raw'].forEach(function(t){
+  ['gl','sup','raw','noeur2'].forEach(function(t){
     var id=t.charAt(0).toUpperCase()+t.slice(1);
     document.getElementById('tab'+id).classList.toggle('active',t===tab);
     document.getElementById('panel'+id).style.display=t===tab?'block':'none';
@@ -1127,6 +1325,7 @@ function exportExcel() {
   if (!_glFilt.length && !_supFilt.length) { alert('Keine Daten zum Exportieren.'); return; }
   var stichtag = _stichtag || '30.06.2026';
   var bukrsVal = document.getElementById('filterBukrs').value || '(Mehrere Elemente)';
+  var lang = (document.getElementById('exportLang') || {}).value || 'de';
 
   setStatus('⏳ Excel wird erstellt …', 'info');
 
@@ -1135,10 +1334,11 @@ function exportExcel() {
     bukrs:    bukrsVal,
     glData:   _glFilt,
     supData:  _supFilt,
-    rawData:  _rawFilt
+    rawData:  _rawFilt,
+    lang:     lang
   };
 
-  fetch(_ORCH + '/ap-aging/export-excel', {
+  fetch(ORC + '/ap-aging/export-excel', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload)
@@ -1151,7 +1351,7 @@ function exportExcel() {
     var url  = URL.createObjectURL(blob);
     var link = document.createElement('a');
     link.href = url;
-    link.download = 'Aging_AP_' + stichtag.replace(/\./g,'-') + '_YCONN.xlsx';
+    link.download = 'Aging_AP_' + stichtag.replace(/\./g,'-') + '_YCONN' + (lang === 'en' ? '_EN' : '') + '.xlsx';
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -1188,7 +1388,7 @@ function saveToDb() {
   btn.disabled = true; btn.textContent = 'Speichern...';
 
   var user = 'admin';
-  try { user = (window.AUTH && AUTH.getUser) ? AUTH.getUser() : (localStorage.getItem('yconn_user')||'admin'); } catch(e){}
+  try { user = (window.AUTH && AUTH.user && AUTH.user.display_name) ? AUTH.user.display_name : 'admin'; } catch(e){}
   var sapSystem = '';
   try { var badge = document.getElementById('sapSystemBadge'); if(badge) sapSystem = badge.textContent.trim(); } catch(e){}
 

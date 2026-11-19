@@ -1,0 +1,798 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<script>
+if(location.protocol==='file:'){
+  var _fn=(location.pathname.split('/').pop()||location.pathname.split('\\').pop());
+  location.replace('http://localhost:8000/cockpit/'+_fn+location.search+location.hash);
+}
+</script>
+<title>YCONN | Gewährleistung</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--navy:#17365D;--blue:#2F75B5;--teal:#6d28d9;--teal-l:#8b5cf6;
+      --bg:#F4F7FB;--white:#fff;--line:#D9E2F0;--muted:#6B7A99;
+      --ok:#1E7E34;--err:#C0392B;--warn:#856404;}
+html,body{height:100%;font-family:"Segoe UI",Arial,sans-serif;font-size:14px;background:var(--bg);}
+.sidebar{width:250px;background:linear-gradient(180deg,#17365D 0%,#204C78 100%);color:white;
+  padding:22px 16px;position:fixed;top:36px;left:0;bottom:0;overflow-y:auto;z-index:100;}
+.brand{font-weight:800;font-size:27px;letter-spacing:1px;padding:4px 10px 22px;
+  border-bottom:1px solid rgba(255,255,255,.16);color:#fff;}
+.brand span{color:#7FD7D7;}
+.nav{margin-top:22px;}
+.nav a{display:flex;align-items:center;gap:11px;padding:12px 13px;margin:5px 0;
+  color:#E8F0F8;text-decoration:none;border-radius:9px;font-size:14px;font-weight:500;transition:.15s;}
+.nav a:hover:not(.active){background:rgba(255,255,255,.10);color:#fff;}
+.nav a.active{background:#fff;color:var(--navy);font-weight:700;}
+.nav-grp{display:block;font-size:10px;text-transform:uppercase;color:rgba(255,255,255,.45);
+  padding:10px 13px 3px;letter-spacing:.5px;}
+.content{margin-left:250px;padding:24px 28px;min-height:100vh;}
+.page-header{margin-bottom:20px;}
+.page-header h1{font-size:22px;color:var(--navy);font-weight:800;}
+.page-header p{color:var(--muted);font-size:13px;margin-top:3px;}
+#status-bar{padding:10px 16px;border-radius:8px;font-size:13px;margin-bottom:18px;
+  display:none;font-weight:500;}
+#status-bar.success{background:#E6F4EA;color:var(--ok);}
+#status-bar.error{background:#FDECEA;color:var(--err);}
+#status-bar.info{background:#EAF3FF;color:var(--teal);}
+.tab-bar{display:flex;gap:4px;margin-bottom:20px;border-bottom:2px solid var(--line);padding-bottom:0;}
+.tab-btn{padding:9px 20px;border:none;background:none;font-size:13px;font-weight:600;
+  color:var(--muted);cursor:pointer;border-bottom:3px solid transparent;margin-bottom:-2px;transition:.15s;}
+.tab-btn.active{color:var(--teal);border-bottom-color:var(--teal-l);}
+.tab-pane{display:none;}
+.tab-pane.active{display:block;}
+.panel{background:var(--white);border:1px solid var(--line);border-radius:12px;margin-bottom:20px;}
+.panel-head{padding:14px 20px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;}
+.panel-head h2{font-size:14px;color:var(--navy);font-weight:700;}
+.panel-body{padding:20px;}
+.drop-zone{border:2px dashed var(--line);border-radius:10px;padding:36px;text-align:center;
+  cursor:pointer;transition:.2s;background:#FAF5FF;}
+.drop-zone:hover,.drop-zone.drag{border-color:var(--teal-l);background:#F3E8FF;}
+.drop-zone .dz-icon{font-size:36px;margin-bottom:8px;}
+.drop-zone .dz-text{font-size:13px;color:var(--muted);}
+.drop-zone input{display:none;}
+.btn{padding:8px 18px;border-radius:7px;border:1px solid var(--line);font-size:13px;
+  font-weight:600;cursor:pointer;font-family:inherit;transition:.15s;}
+.btn.primary{background:var(--teal);color:#fff;border-color:var(--teal);}
+.btn.primary:hover{background:var(--teal-l);}
+.btn.secondary{background:#fff;color:var(--navy);}
+.btn.secondary:hover{background:#F0F5FA;}
+.btn.xs{padding:4px 10px;font-size:12px;}
+.btn:disabled{opacity:.55;cursor:not-allowed;}
+.tbl-wrap{overflow-x:auto;}
+table{width:100%;border-collapse:collapse;font-size:12px;}
+th{padding:8px 10px;text-align:left;background:#F5F0FF;color:var(--navy);font-size:11px;
+  font-weight:700;text-transform:uppercase;letter-spacing:.04em;border-bottom:2px solid var(--line);
+  white-space:nowrap;}
+td{padding:7px 10px;border-bottom:1px solid #F0F4F8;color:#333;vertical-align:middle;}
+tr:hover td{background:#FAF5FF;}
+.badge{display:inline-block;padding:2px 9px;border-radius:99px;font-size:11px;font-weight:600;white-space:nowrap;}
+.badge.ok{background:#E6F4EA;color:var(--ok);}
+.badge.warn{background:#FFF3CD;color:var(--warn);}
+.badge.err{background:#FDECEA;color:var(--err);}
+.badge.muted{background:#EEF1F6;color:var(--muted);}
+.kpi-row{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:20px;}
+.kpi{background:var(--white);border:1px solid var(--line);border-radius:10px;padding:14px 20px;flex:1;min-width:160px;}
+.kpi-label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin-bottom:4px;}
+.kpi-value{font-size:22px;font-weight:800;color:var(--navy);}
+.kpi-sub{font-size:11px;color:var(--muted);margin-top:2px;}
+.spin{display:inline-block;width:16px;height:16px;border:2px solid rgba(109,40,217,.2);
+  border-top-color:var(--teal);border-radius:50%;animation:spin .7s linear infinite;vertical-align:middle;}
+@keyframes spin{to{transform:rotate(360deg)}}
+.field-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px 24px;}
+.field{font-size:12px;}
+.field label{display:block;font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;margin-bottom:4px;}
+.field input, .field select{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:7px;font-size:13px;font-family:inherit;}
+.notice{padding:12px 16px;border-radius:8px;font-size:12px;line-height:1.5;margin-bottom:16px;}
+.notice.warn{background:#FFF8E6;border:1px solid #F5D98B;color:#7A5900;}
+.notice.info{background:#EFF6FF;border:1px solid #BFDBFE;color:#1E3A8A;}
+</style>
+</head>
+<body>
+
+<aside class="sidebar">
+  <div class="brand">Y<span>CONN</span></div>
+  <div class="nav">
+    <a href="startseite.html">← Startseite</a>
+    <div class="nav-grp">Gewährleistung</div>
+    <a id="navlink-uebersicht" href="gewaehrleistung.html" class="active">⛓️ Übersicht</a>
+    <a id="navlink-rd" href="gewaehrleistung-rd.html">🔬 R+D-Feedback</a>
+    <a id="navlink-sales" href="gewaehrleistung-sales.html">🤝 Sales-Argument</a>
+    <a id="navlink-kunde" href="gewaehrleistung-kunde.html">💶 Kunde-Argument</a>
+    <a id="navlink-ifrs" href="gewaehrleistung-ifrs.html">📐 IFRS-Rückstellung</a>
+  </div>
+</aside>
+
+<div class="content">
+  <div class="page-header">
+    <h1>⛓️ Gewährleistung</h1>
+    <p>Hyundai/KIA-Rückläufe Motor-Kettensystem (Timing Chain) · R+D-Feedback · Sales-Verhandlungsargument · IFRS-Rückstellung</p>
+  </div>
+
+  <div id="status-bar"></div>
+
+  <div class="tab-bar">
+    <button class="tab-btn active" id="tabbtn-import" onclick="switchTab('import',this)">📂 Import</button>
+    <button class="tab-btn" id="tabbtn-uebersicht" onclick="switchTab('uebersicht',this)">🗂 Übersicht</button>
+    <button class="tab-btn" id="tabbtn-kundenkonfig" onclick="switchTab('kundenkonfig',this)">👤 Kunden-Konfiguration</button>
+    <button class="tab-btn" id="tabbtn-einstellungen" onclick="switchTab('einstellungen',this)">⚙️ Einstellungen</button>
+  </div>
+
+  <!-- ═══ TAB: IMPORT ═══ -->
+  <div id="tab-import" class="tab-pane active">
+    <div class="panel">
+      <div class="panel-head"><h2>📄 Gewährleistungs-Rohdaten (Excel, Blatt "DB")</h2></div>
+      <div class="panel-body">
+        <div class="drop-zone" id="drop-zone" onclick="document.getElementById('xlsx-input').click()"
+             ondragover="event.preventDefault();this.classList.add('drag')"
+             ondragleave="this.classList.remove('drag')"
+             ondrop="onDrop(event)">
+          <div class="dz-icon">📊</div>
+          <div class="dz-text"><b>Excel-Datei hierher ziehen</b> oder klicken um Datei zu wählen<br>
+            <span style="font-size:11px">Gewährleistungs-Rückmeldung eines Kunden (z. B. "DB-Warranty.xlsx") – Spaltenerkennung anhand der Kopfzeile</span></div>
+          <input type="file" id="xlsx-input" accept=".xlsx,.xlsm" onchange="onFileSelect(this)">
+        </div>
+        <div id="import-progress" style="margin-top:14px;display:none;font-size:12px;color:var(--muted)"></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head"><h2>🏢 Buchungskreis dieser Datei</h2></div>
+      <div class="panel-body">
+        <p style="font-size:12px;color:var(--muted);margin-bottom:12px;max-width:760px">
+          Gilt für alle Kunden/Länder/Buchungskreise – nicht nur für eine Gesellschaft in Korea. Jeder Import wird
+          einem Buchungskreis (rechtliche Einheit) zugeordnet; ohne Angabe wird – nur aus Kompatibilitätsgründen –
+          der bisherige Platzhalter-Buchungskreis der Hyundai/KIA-Korea-Datenquelle verwendet.
+        </p>
+        <div class="field-grid">
+          <div class="field"><label>Buchungskreis-Code</label><input type="text" id="import-bk" placeholder="z. B. DE01"></div>
+          <div class="field"><label>Land (ISO-Code)</label><input type="text" id="import-land" placeholder="z. B. DE"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel" id="import-result-panel" style="display:none">
+      <div class="panel-head"><h2>✅ Ergebnis dieses Imports</h2></div>
+      <div class="panel-body" id="import-result-body"></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head"><h2>🚚 Verkaufte Stückzahl (Exposure-Daten für die IFRS-Rückstellung)</h2></div>
+      <div class="panel-body">
+        <p style="font-size:12px;color:var(--muted);margin-bottom:12px;max-width:760px">
+          SAP-SD-Rechnungsexport (Blatt "Sales": Buchungskreis/Company Code, Sold-To Party, Material,
+          Billing Date, Billed Quantity, …). Sobald für einen Buchungskreis Stückzahl importiert wurde,
+          stellt die IFRS-Rückstellung für genau diesen Buchungskreis automatisch von der Weibull-Näherung
+          auf eine echte, exposure-basierte Survival-/Life-Table-Analyse um (siehe IFRS-Rückstellung-Seite).
+          Der Buchungskreis wird je Zeile direkt aus der Spalte "Company Code" übernommen; das Feld unten
+          dient nur als Rückfallwert, falls eine Datei diese Spalte (noch) nicht enthält.
+          Enthält die Datei zusätzlich eine Preis-/Wertspalte (z. B. "Net Value", "Price", "Amount"),
+          wird diese seit G-68 ebenfalls ausgelesen und bildet die Umsatzbasis für die Seite
+          "Kunde-Argument" (Vergleich der technischen Faktor-Abzüge mit den tatsächlichen Gewährleistungskosten).
+        </p>
+        <div class="drop-zone" id="drop-zone-sales" onclick="document.getElementById('xlsx-input-sales').click()"
+             ondragover="event.preventDefault();this.classList.add('drag')"
+             ondragleave="this.classList.remove('drag')"
+             ondrop="onDropSales(event)">
+          <div class="dz-icon">🚚</div>
+          <div class="dz-text"><b>Stückzahl-Excel hierher ziehen</b> oder klicken um Datei zu wählen<br>
+            <span style="font-size:11px">SAP-SD-Rechnungsexport (z. B. "DB_Sales_&lt;Kunde&gt;_template.xlsx") – Spaltenerkennung anhand der Kopfzeile</span></div>
+          <input type="file" id="xlsx-input-sales" accept=".xlsx,.xlsm" onchange="onFileSelectSales(this)">
+        </div>
+        <div class="field-grid" style="margin-top:14px">
+          <div class="field"><label>Buchungskreis-Rückfallwert (nur falls Datei keine Company-Code-Spalte hat)</label>
+            <input type="text" id="import-bk-sales" placeholder="z. B. 0438"></div>
+        </div>
+        <div id="import-progress-sales" style="margin-top:14px;display:none;font-size:12px;color:var(--muted)"></div>
+      </div>
+      <div class="panel-body" id="import-result-body-sales" style="display:none;padding-top:0"></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <h2>📦 Stückzahl – Übersicht je Buchungskreis</h2>
+        <button class="btn secondary xs" onclick="loadSalesUnitsOverview()">↻ Aktualisieren</button>
+      </div>
+      <div class="panel-body tbl-wrap"><table>
+        <thead><tr><th>Buchungskreis</th><th>Zeilen</th><th>Verkaufte Einheiten (Summe)</th>
+          <th>Zeitraum von</th><th>Zeitraum bis</th><th>Materialien (distinct)</th>
+          <th>Umsatzwert (Summe)</th><th>Zeilen mit Preis</th></tr></thead>
+        <tbody id="sales-units-overview-body"><tr><td colspan="8" style="text-align:center;color:var(--muted)">Lädt…</td></tr></tbody>
+      </table></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <h2>🗂 Import-Historie</h2>
+        <button class="btn secondary xs" onclick="loadImports()">↻ Aktualisieren</button>
+      </div>
+      <div class="panel-body tbl-wrap">
+        <table>
+          <thead><tr><th>Art</th><th>Datei</th><th>Importiert am</th><th>Zeilen gesamt</th><th>Importiert</th><th>Administrativ</th><th>Verworfen</th><th>Status</th><th>Aktion</th></tr></thead>
+          <tbody id="imports-body"><tr><td colspan="9" style="text-align:center;color:var(--muted)">Lädt…</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </div><!-- /tab-import -->
+
+  <!-- ═══ TAB: ÜBERSICHT ═══ -->
+  <div id="tab-uebersicht" class="tab-pane">
+    <div class="notice info">ℹ️ Gilt für alle Kunden/Länder/Buchungskreise. EUR-Beträge sind konsolidiert (je Buchungskreis mit dessen eigenem FX-Kurs umgerechnet) – Landeswährungsbeträge sind nur je einzelnem Buchungskreis aussagekräftig (siehe Tabelle "Nach Buchungskreis").</div>
+    <div class="kpi-row">
+      <div class="kpi"><div class="kpi-label">Schadenfälle</div><div class="kpi-value" id="kpi-claims">—</div><div class="kpi-sub" id="kpi-claims-sub"></div></div>
+      <div class="kpi"><div class="kpi-label">Kosten gesamt (EUR)</div><div class="kpi-value" id="kpi-cost-eur">—</div></div>
+      <div class="kpi"><div class="kpi-label">Zeitraum</div><div class="kpi-value" id="kpi-period" style="font-size:15px">—</div></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head"><h2>🏢 Nach Buchungskreis</h2></div>
+      <div class="panel-body tbl-wrap"><table>
+        <thead><tr><th>Buchungskreis</th><th>Kunde</th><th>Land</th><th>Fälle</th><th>Anteil Fälle</th>
+          <th>Kosten (Landeswährung)</th><th>Kosten (EUR)</th><th>Anteil Kosten</th></tr></thead>
+        <tbody id="bk-body"></tbody>
+      </table></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head"><h2>🌍 Nach Land</h2></div>
+      <div class="panel-body tbl-wrap"><table>
+        <thead><tr><th>Land</th><th>Fälle</th><th>Kosten (EUR)</th></tr></thead>
+        <tbody id="land-body"></tbody>
+      </table></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head"><h2>🏭 Nach Hersteller-Ära (Schaeffler/CATENSYS)</h2></div>
+      <div class="panel-body tbl-wrap"><table>
+        <thead><tr><th>Ära</th><th>Fälle</th><th>Anteil Fälle</th><th>Kosten (EUR)</th><th>Anteil Kosten</th></tr></thead>
+        <tbody id="era-body"></tbody>
+      </table></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head"><h2>🔧 Nach Bauteilkategorie</h2></div>
+      <div class="panel-body tbl-wrap"><table>
+        <thead><tr><th>Bauteilkategorie</th><th>Fälle</th><th>Kosten (EUR)</th></tr></thead>
+        <tbody id="part-body"></tbody>
+      </table></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head"><h2>🚗 Nach Kunde/Hersteller</h2></div>
+      <div class="panel-body tbl-wrap"><table>
+        <thead><tr><th>Kunde</th><th>Fälle</th><th>Kosten (EUR)</th></tr></thead>
+        <tbody id="corp-body"></tbody>
+      </table></div>
+    </div>
+  </div><!-- /tab-uebersicht -->
+
+  <!-- ═══ TAB: KUNDEN-KONFIGURATION ═══ -->
+  <div id="tab-kundenkonfig" class="tab-pane">
+    <div class="notice info">ℹ️ Jeder Kunde/jede Gesellschaft (Buchungskreis) kann eine eigene Gewährleistungsvereinbarung hinterlegen – z. B. Hyundai: 7 Jahre oder 150.000 gefahrene Kilometer, je nachdem was früher eintritt. Ohne eigene Angabe gilt die globale Standard-Gewährleistungsdauer (siehe Tab "Einstellungen"). Das Kilometerlimit wird als Schadenfall-Filter umgesetzt: Fälle mit gemeldetem Kilometerstand über dem Limit gelten als nicht mehr von der Gewährleistung gedeckt und werden von der IFRS-Rückstellungsrechnung dieses Buchungskreises ausgeschlossen (Anzahl wird je Buchungskreis ausgewiesen). Das ist eine Näherung – ohne Kilometerstand-Verlauf je Fahrzeug kann nicht exakt bestimmt werden, wann eine Verkaufskohorte insgesamt das Limit erreicht, nur ob ein einzelner gemeldeter Schadenfall selbst darüber liegt.
+      <br><br>
+      Zusätzlich ist hier die Berechnungsmethode der IFRS-Rückstellung je Buchungskreis wählbar: „Automatisch" (Standard) verwendet die Survival-Analyse, sobald für diesen Buchungskreis Stückzahl-/Exposure-Daten importiert wurden, sonst die Weibull-Näherung. Alternativ kann hier fest auf „Weibull-Näherung", „Survival-Analyse" oder „Chain-Ladder" umgestellt werden – Chain-Ladder war bisher nur unabhängige Vergleichsrechnung, ist jetzt auch als maßgebliche (primäre) Methode wählbar. Unabhängig von der Auswahl werden immer beide Rechnungen durchgeführt: die hier gewählte Methode liefert die maßgebliche Rückstellung, die jeweils andere erscheint weiterhin als Vergleichswert ("Chain-Ladder-Vergleich" bzw. umgekehrt). Eine erzwungene Survival-Analyse fällt automatisch auf die Weibull-Näherung zurück, solange für diesen Buchungskreis noch keine Stückzahl importiert wurde (Tab "Import").
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <h2>📋 Gewährleistungsvereinbarung je Buchungskreis</h2>
+        <button class="btn secondary xs" onclick="loadKundenKonfiguration()">↻ Aktualisieren</button>
+      </div>
+      <div class="panel-body tbl-wrap"><table>
+        <thead><tr><th>Buchungskreis</th><th>Kunde</th><th>Land</th>
+          <th>Gewährleistungsdauer (Monate)</th><th>Kilometerlimit (km)</th>
+          <th>Vereinbarung / Notiz</th><th>Berechnungsmethode</th><th></th></tr></thead>
+        <tbody id="kundenkonfig-body"><tr><td colspan="8" style="text-align:center;color:var(--muted)">Lädt…</td></tr></tbody>
+      </table></div>
+    </div>
+  </div><!-- /tab-kundenkonfig -->
+
+  <!-- ═══ TAB: EINSTELLUNGEN ═══ -->
+  <div id="tab-einstellungen" class="tab-pane">
+    <div class="notice warn">⚠ Gilt für alle Kunden/Länder/Buchungskreise – jeder Buchungskreis bucht seine Rückstellung in seiner eigenen funktionalen Währung. Automatisch angelegte Buchungskreise haben einen Platzhalter-FX-Kurs (1,0/EUR) und müssen hier vor Verwendung der Zahlen geprüft/gesetzt werden.</div>
+
+    <div class="panel">
+      <div class="panel-head"><h2>⏱ Globale Berechnungs-Einstellung</h2></div>
+      <div class="panel-body">
+        <div class="field-grid">
+          <div class="field"><label>Gewährleistungsdauer (Monate, gilt für alle Buchungskreise)</label><input type="text" id="set-period"></div>
+        </div>
+        <div style="margin-top:16px">
+          <button class="btn primary" onclick="saveSettings()">💾 Speichern</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <h2>🏢 Buchungskreise (Land, funktionale Währung, FX-Kurs → EUR)</h2>
+        <button class="btn secondary xs" onclick="loadBuchungskreise()">↻ Aktualisieren</button>
+      </div>
+      <div class="panel-body tbl-wrap"><table>
+        <thead><tr><th>Buchungskreis</th><th>Kunde-Label</th><th>Land</th><th>Währung</th>
+          <th>FX-Kurs → EUR</th><th>Kurs-Stichtag</th><th>Hinweis</th><th></th></tr></thead>
+        <tbody id="bk-settings-body"><tr><td colspan="8" style="text-align:center;color:var(--muted)">Lädt…</td></tr></tbody>
+      </table></div>
+      <div class="panel-body" style="padding-top:0">
+        <h3 style="font-size:12px;color:var(--navy);margin-bottom:8px">➕ Neuen Buchungskreis anlegen</h3>
+        <div class="field-grid">
+          <div class="field"><label>Buchungskreis-Code</label><input type="text" id="new-bk-code"></div>
+          <div class="field"><label>Kunde-Label</label><input type="text" id="new-bk-kunde"></div>
+          <div class="field"><label>Land</label><input type="text" id="new-bk-land"></div>
+          <div class="field"><label>Währung</label><input type="text" id="new-bk-currency"></div>
+          <div class="field"><label>FX-Kurs → EUR</label><input type="text" id="new-bk-fx"></div>
+        </div>
+        <div style="margin-top:12px">
+          <button class="btn primary xs" onclick="createBuchungskreis()">➕ Anlegen</button>
+        </div>
+      </div>
+    </div>
+  </div><!-- /tab-einstellungen -->
+
+</div>
+
+<script src="i18n.js"></script>
+<script src="cockpit-bar.js"></script>
+
+<script>
+var _ORCH = window.location.origin.replace(':8765',':8000');
+var AUTH = window.AUTH || {};
+
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function(c) {
+    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+  });
+}
+function fmtDate(iso) {
+  if (!iso) return '–';
+  var m = String(iso).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? (m[3] + '.' + m[2] + '.' + m[1]) : iso;
+}
+function fmtNum(n) {
+  if (n == null) return '–';
+  return Number(n).toLocaleString('de-DE', { maximumFractionDigits: 2 });
+}
+function showStatus(msg, type) {
+  var el = document.getElementById('status-bar');
+  el.textContent = msg;
+  el.className = type || 'info';
+  el.style.display = 'block';
+  if (type === 'success') setTimeout(function(){ el.style.display = 'none'; }, 4000);
+}
+
+function switchTab(name, btn) {
+  document.querySelectorAll('.tab-pane').forEach(function(p){ p.classList.remove('active'); });
+  document.querySelectorAll('.tab-btn').forEach(function(b){ b.classList.remove('active'); });
+  document.getElementById('tab-' + name).classList.add('active');
+  btn.classList.add('active');
+  if (name === 'uebersicht') loadOverview();
+  if (name === 'einstellungen') { loadSettings(); loadBuchungskreise(); }
+  if (name === 'import') loadSalesUnitsOverview();
+  if (name === 'kundenkonfig') loadKundenKonfiguration();
+}
+
+// ─── Drag & Drop / Upload ────────────────────────────────
+var _wgImportInFlight = false;
+function _wgSetImportLock(locked) {
+  _wgImportInFlight = locked;
+  var dz = document.getElementById('drop-zone');
+  var inp = document.getElementById('xlsx-input');
+  if (dz) { dz.style.opacity = locked ? '.55' : ''; dz.style.pointerEvents = locked ? 'none' : ''; }
+  if (inp) inp.disabled = locked;
+}
+function onDrop(e) {
+  e.preventDefault();
+  document.getElementById('drop-zone').classList.remove('drag');
+  var files = Array.from(e.dataTransfer.files || []).filter(function(f){ return /\.xlsx?m?$/i.test(f.name); });
+  if (files.length) uploadExcel(files[0]);
+}
+function onFileSelect(input) {
+  var files = Array.from(input.files || []);
+  if (files.length) uploadExcel(files[0]);
+  input.value = '';
+}
+
+async function uploadExcel(file) {
+  if (_wgImportInFlight) { showStatus(T('Es läuft noch ein Import - bitte warten.'), 'error'); return; }
+  _wgSetImportLock(true);
+  var progEl = document.getElementById('import-progress');
+  progEl.style.display = 'block';
+  progEl.innerHTML = '<span class="spin"></span> ' + esc(file.name) + ' ' + T('wird verarbeitet …');
+
+  var fd = new FormData();
+  fd.append('file', file, file.name);
+  var bk = (document.getElementById('import-bk').value || '').trim();
+  var land = (document.getElementById('import-land').value || '').trim();
+  if (bk) fd.append('buchungskreis', bk);
+  if (land) fd.append('land', land);
+  try {
+    var r = await fetch(_ORCH + '/warranty/import-excel', { method: 'POST', body: fd });
+    var data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.detail || ('HTTP ' + r.status));
+    renderImportResult(data);
+    showStatus(data.rows_imported + T(' Zeile(n) importiert (') + data.rows_admin + T(' administrativ ausgeschlossen, ')
+      + data.rows_skipped + T(' verworfen).'), 'success');
+    loadImports();
+  } catch (e) {
+    showStatus(T('Import fehlgeschlagen: ') + e.message, 'error');
+  } finally {
+    progEl.style.display = 'none';
+    _wgSetImportLock(false);
+  }
+}
+
+function renderImportResult(d) {
+  var panel = document.getElementById('import-result-panel');
+  var body = document.getElementById('import-result-body');
+  panel.style.display = '';
+  body.innerHTML =
+    '<div class="field-grid">' +
+    '<div class="field"><label>' + T('Zeilen gesamt') + '</label><div class="val">' + fmtNum(d.rows_total) + '</div></div>' +
+    '<div class="field"><label>' + T('Importiert') + '</label><div class="val">' + fmtNum(d.rows_imported) + '</div></div>' +
+    '<div class="field"><label>' + T('Administrativ (ausgeschlossen)') + '</label><div class="val">' + fmtNum(d.rows_admin) + '</div></div>' +
+    '<div class="field"><label>' + T('Verworfen (ohne R/O-Nr.)') + '</label><div class="val">' + fmtNum(d.rows_skipped) + '</div></div>' +
+    '<div class="field"><label>' + T('Tabellenblatt') + '</label><div class="val">' + esc(d.sheet) + '</div></div>' +
+    '<div class="field"><label>' + T('Buchungskreis') + '</label><div class="val">' + esc(d.buchungskreis || T('(aus Datei-Spalten)')) +
+      (d.used_default_buchungskreis ? ' <span class="badge warn">' + T('Platzhalter – bitte prüfen') + '</span>' : '') + '</div></div>' +
+    '</div>';
+}
+
+var _IMPORT_KIND_LABEL = { claims: '📄 Schadendaten', sales_units: '🚚 Stückzahl' };
+
+async function loadImports() {
+  var body = document.getElementById('imports-body');
+  try {
+    var r = await fetch(_ORCH + '/warranty/imports?limit=50');
+    var rows = await r.json().catch(() => []);
+    if (!r.ok) throw new Error((rows && rows.detail) || ('HTTP ' + r.status));
+    if (!Array.isArray(rows) || !rows.length) {
+      body.innerHTML = '<tr><td colspan="9" style="text-align:center;color:var(--muted)">' + T('Noch keine Datei importiert') + '</td></tr>';
+      return;
+    }
+    body.innerHTML = rows.map(function(r) {
+      return '<tr><td>' + esc(T(_IMPORT_KIND_LABEL[r.kind]) || r.kind || '–') + '</td>'
+        + '<td>' + esc(r.file_name) + '</td><td>' + fmtDate(r.imported_at) + '</td>'
+        + '<td>' + fmtNum(r.rows_total) + '</td><td>' + fmtNum(r.rows_imported) + '</td>'
+        + '<td>' + fmtNum(r.rows_admin) + '</td><td>' + fmtNum(r.rows_skipped) + '</td>'
+        + '<td><span class="badge ok">' + esc(r.status) + '</span></td>'
+        + '<td><button class="btn secondary xs" data-action="delete-import" data-kind="' + esc(r.kind || 'claims') + '" data-filename="' + esc(r.file_name) + '">🗑 ' + T('Löschen') + '</button></td></tr>';
+    }).join('');
+  } catch (e) {
+    body.innerHTML = '<tr><td colspan="9" style="text-align:center;color:var(--err)">⚠ ' + esc(e.message) + '</td></tr>';
+  }
+}
+
+// G-69-Fix (2026-10-21): der Loeschen-Button funktionierte nie, weil
+// JSON.stringify(...) (doppelte Anfuehrungszeichen) direkt in ein ebenfalls
+// doppelt-gequotetes onclick="..."-Attribut eingebettet wurde - der Browser
+// hat das Attribut dadurch bereits nach "deleteImport(" abgeschnitten, der
+// Rest landete als kaputtes Pseudo-Attribut auf dem <button>. Fix: Werte
+// ueber data-Attribute (HTML-escaped via esc()) + Event-Delegation statt
+// inline onclick.
+document.getElementById('imports-body').addEventListener('click', function(e) {
+  var btn = e.target.closest('button[data-action="delete-import"]');
+  if (!btn) return;
+  deleteImport(btn.dataset.kind, btn.dataset.filename);
+});
+
+// G-69: Import vollstaendig loeschen (Rohdaten + Historie-Eintrag) - z.B.
+// falls dieselbe Datei unter neuem Namen erneut importiert wurde und die
+// alte Version sonst doppelt in alle Summen einfliesst.
+async function deleteImport(kind, fileName) {
+  if (!confirm(T('Import "') + fileName + T('" (') + (T(_IMPORT_KIND_LABEL[kind]) || kind) + T(') wirklich vollständig löschen?\n\nAlle zugehörigen Rohdaten-Zeilen werden entfernt. Dies kann nicht rückgängig gemacht werden.'))) return;
+  try {
+    var r = await fetch(_ORCH + '/warranty/imports/' + encodeURIComponent(kind) + '/' + encodeURIComponent(fileName), { method: 'DELETE' });
+    var data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.detail || ('HTTP ' + r.status));
+    showStatus(T('Import "') + fileName + T('" gelöscht (') + fmtNum(data.rows_deleted) + T(' Zeile(n) entfernt).'), 'success');
+    loadImports();
+    loadSalesUnitsOverview();
+  } catch (e) {
+    showStatus(T('Löschen fehlgeschlagen: ') + e.message, 'error');
+  }
+}
+
+// ─── Verkaufte Stückzahl (Exposure-Daten) ────────────────
+var _wgSalesImportInFlight = false;
+function _wgSetSalesImportLock(locked) {
+  _wgSalesImportInFlight = locked;
+  var dz = document.getElementById('drop-zone-sales');
+  var inp = document.getElementById('xlsx-input-sales');
+  if (dz) { dz.style.opacity = locked ? '.55' : ''; dz.style.pointerEvents = locked ? 'none' : ''; }
+  if (inp) inp.disabled = locked;
+}
+function onDropSales(e) {
+  e.preventDefault();
+  document.getElementById('drop-zone-sales').classList.remove('drag');
+  var files = Array.from(e.dataTransfer.files || []).filter(function(f){ return /\.xlsx?m?$/i.test(f.name); });
+  if (files.length) uploadExcelSales(files[0]);
+}
+function onFileSelectSales(input) {
+  var files = Array.from(input.files || []);
+  if (files.length) uploadExcelSales(files[0]);
+  input.value = '';
+}
+
+async function uploadExcelSales(file) {
+  if (_wgSalesImportInFlight) { showStatus(T('Es läuft noch ein Stückzahl-Import - bitte warten.'), 'error'); return; }
+  _wgSetSalesImportLock(true);
+  var progEl = document.getElementById('import-progress-sales');
+  progEl.style.display = 'block';
+  progEl.innerHTML = '<span class="spin"></span> ' + esc(file.name) + ' ' + T('wird verarbeitet …');
+
+  var fd = new FormData();
+  fd.append('file', file, file.name);
+  var bk = (document.getElementById('import-bk-sales').value || '').trim();
+  if (bk) fd.append('buchungskreis', bk);
+  try {
+    var r = await fetch(_ORCH + '/warranty/sales-units/import-excel', { method: 'POST', body: fd });
+    var data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.detail || ('HTTP ' + r.status));
+    renderImportResultSales(data);
+    showStatus(data.rows_imported + T(' Zeile(n) Stückzahl importiert (') + data.rows_skipped + T(' verworfen) für ')
+      + T('Buchungskreis(e): ') + ((data.buchungskreise || []).join(', ') || '–') + '.', 'success');
+    loadImports();
+    loadSalesUnitsOverview();
+  } catch (e) {
+    showStatus(T('Stückzahl-Import fehlgeschlagen: ') + e.message, 'error');
+  } finally {
+    progEl.style.display = 'none';
+    _wgSetSalesImportLock(false);
+  }
+}
+
+function renderImportResultSales(d) {
+  var body = document.getElementById('import-result-body-sales');
+  body.style.display = '';
+  var priceVal = (d.price_columns_found && d.price_columns_found.length)
+    ? fmtNum(d.rows_with_price) + T(' von ') + fmtNum(d.rows_imported) + T(' Zeile(n) (Spalte: ') + esc(d.price_columns_found.join(', ')) + ')'
+    : '<span style="color:var(--warn,#b8860b)">' + T('keine Preis-/Wertspalte erkannt') + '</span>';
+  body.innerHTML =
+    '<div class="field-grid">' +
+    '<div class="field"><label>' + T('Zeilen gesamt') + '</label><div class="val">' + fmtNum(d.rows_total) + '</div></div>' +
+    '<div class="field"><label>' + T('Importiert') + '</label><div class="val">' + fmtNum(d.rows_imported) + '</div></div>' +
+    '<div class="field"><label>' + T('Verworfen (ohne Billing Date/Quantity)') + '</label><div class="val">' + fmtNum(d.rows_skipped) + '</div></div>' +
+    '<div class="field"><label>' + T('Tabellenblatt') + '</label><div class="val">' + esc(d.sheet) + '</div></div>' +
+    '<div class="field"><label>' + T('Buchungskreis(e)') + '</label><div class="val">' + esc((d.buchungskreise || []).join(', ') || '–') + '</div></div>' +
+    '<div class="field"><label>' + T('Preis/Wert erkannt') + '</label><div class="val">' + priceVal + '</div></div>' +
+    '</div>';
+}
+
+async function loadSalesUnitsOverview() {
+  var body = document.getElementById('sales-units-overview-body');
+  if (!body) return;
+  try {
+    var r = await fetch(_ORCH + '/warranty/sales-units/overview');
+    var rows = await r.json().catch(() => []);
+    if (!r.ok) throw new Error((rows && rows.detail) || ('HTTP ' + r.status));
+    if (!Array.isArray(rows) || !rows.length) {
+      body.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--muted)">' + T('Noch keine Stückzahl importiert') + '</td></tr>';
+      return;
+    }
+    body.innerHTML = rows.map(function(r) {
+      var valueCell = (r.total_net_value != null)
+        ? fmtNum(r.total_net_value) + ' ' + esc(r.currency || '')
+        : '<span style="color:var(--muted)">' + T('– (keine Preisspalte erkannt)') + '</span>';
+      return '<tr><td><b>' + esc(r.buchungskreis) + '</b></td><td>' + fmtNum(r.rows) + '</td>'
+        + '<td>' + fmtNum(r.total_billed_quantity) + '</td><td>' + fmtDate(r.period_from) + '</td>'
+        + '<td>' + fmtDate(r.period_to) + '</td><td>' + fmtNum(r.distinct_materials) + '</td>'
+        + '<td>' + valueCell + '</td><td>' + fmtNum(r.rows_with_price) + '</td></tr>';
+    }).join('');
+  } catch (e) {
+    body.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--err)">⚠ ' + esc(e.message) + '</td></tr>';
+  }
+}
+
+async function loadOverview() {
+  try {
+    var r = await fetch(_ORCH + '/warranty/overview');
+    var d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.detail || ('HTTP ' + r.status));
+    document.getElementById('kpi-claims').textContent = fmtNum(d.claims_total);
+    document.getElementById('kpi-claims-sub').textContent = d.admin_rows_excluded + T(' administrative Zeile(n) ausgeschlossen');
+    document.getElementById('kpi-cost-eur').textContent = fmtNum(d.total_cost_eur) + ' EUR';
+    document.getElementById('kpi-period').textContent = fmtDate(d.period_from) + ' – ' + fmtDate(d.period_to);
+
+    // G-63: Gruppen koennen mehrere Buchungskreise/Waehrungen umfassen -
+    // nur noch EUR (je Zeile mit dem FX-Kurs IHRES Buchungskreises
+    // umgerechnet) wird hier ausgewiesen; Landeswaehrung nur je einzelnem
+    // Buchungskreis (siehe bk-body).
+    function fillGroup(elId, rows) {
+      document.getElementById(elId).innerHTML = (rows || []).map(function(row) {
+        return '<tr><td>' + esc(row.key || '—') + '</td><td>' + fmtNum(row.claims) + '</td>'
+          + '<td>' + fmtNum(row.cost_eur) + ' EUR</td></tr>';
+      }).join('') || '<tr><td colspan="3" style="text-align:center;color:var(--muted)">' + T('Keine Daten') + '</td></tr>';
+    }
+
+    document.getElementById('bk-body').innerHTML = (d.by_buchungskreis || []).map(function(row) {
+      return '<tr><td><b>' + esc(row.buchungskreis || '—') + '</b></td><td>' + esc(row.kunde_label || '—') + '</td>'
+        + '<td>' + esc(row.land || '—') + '</td><td>' + fmtNum(row.claims) + '</td>'
+        + '<td>' + (row.share_of_claims_pct != null ? row.share_of_claims_pct + ' %' : '–') + '</td>'
+        + '<td>' + fmtNum(row.cost_native) + ' ' + esc(row.native_currency || '') + '</td>'
+        + '<td>' + fmtNum(row.cost_eur) + ' EUR</td>'
+        + '<td>' + (row.share_of_cost_eur_pct != null ? row.share_of_cost_eur_pct + ' %' : '–') + '</td></tr>';
+    }).join('') || '<tr><td colspan="8" style="text-align:center;color:var(--muted)">' + T('Keine Daten') + '</td></tr>';
+    fillGroup('land-body', d.by_land);
+
+    // G-60: Hersteller-Aera-Tabelle zeigt zusaetzlich den Prozent-Anteil
+    // zwischen Schaeffler und CATENSYS (Fallzahl UND Kosten).
+    document.getElementById('era-body').innerHTML = (d.by_manufacturer_era || []).map(function(row) {
+      return '<tr><td><b>' + esc(row.key || '—') + '</b></td><td>' + fmtNum(row.claims) + '</td>'
+        + '<td>' + (row.share_of_claims_pct != null ? row.share_of_claims_pct + ' %' : '–') + '</td>'
+        + '<td>' + fmtNum(row.cost_eur) + ' EUR</td>'
+        + '<td>' + (row.share_of_cost_eur_pct != null ? row.share_of_cost_eur_pct + ' %' : '–') + '</td></tr>';
+    }).join('') || '<tr><td colspan="5" style="text-align:center;color:var(--muted)">' + T('Keine Daten') + '</td></tr>';
+    fillGroup('part-body', d.by_part_category);
+    fillGroup('corp-body', d.by_corporation);
+  } catch (e) {
+    showStatus(T('Übersicht konnte nicht geladen werden: ') + e.message, 'error');
+  }
+}
+
+async function loadSettings() {
+  try {
+    var r = await fetch(_ORCH + '/warranty/settings');
+    var s = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(s.detail || ('HTTP ' + r.status));
+    document.getElementById('set-period').value = s.warranty_period_months || '';
+  } catch (e) {
+    showStatus(T('Einstellungen konnten nicht geladen werden: ') + e.message, 'error');
+  }
+}
+
+async function saveSettings() {
+  var body = { warranty_period_months: document.getElementById('set-period').value.trim() };
+  try {
+    var r = await fetch(_ORCH + '/warranty/settings', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+    });
+    var d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.detail || ('HTTP ' + r.status));
+    showStatus(T('Einstellungen gespeichert.'), 'success');
+  } catch (e) {
+    showStatus(T('Speichern fehlgeschlagen: ') + e.message, 'error');
+  }
+}
+
+// ─── G-63: Buchungskreis-Stammdaten (Land/Waehrung/FX-Kurs je Einheit) ───
+async function loadBuchungskreise() {
+  var body = document.getElementById('bk-settings-body');
+  try {
+    var r = await fetch(_ORCH + '/warranty/buchungskreise');
+    var rows = await r.json().catch(() => []);
+    if (!r.ok) throw new Error((rows && rows.detail) || ('HTTP ' + r.status));
+    if (!Array.isArray(rows) || !rows.length) {
+      body.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--muted)">' + T('Keine Buchungskreise angelegt') + '</td></tr>';
+      return;
+    }
+    body.innerHTML = rows.map(function(e, i) {
+      var id = 'bk-' + i;
+      return '<tr>'
+        + '<td><b>' + esc(e.buchungskreis) + '</b></td>'
+        + '<td><input type="text" id="' + id + '-kunde" value="' + esc(e.kunde_label || '') + '"></td>'
+        + '<td><input type="text" id="' + id + '-land" value="' + esc(e.land || '') + '" style="width:60px"></td>'
+        + '<td><input type="text" id="' + id + '-currency" value="' + esc(e.native_currency || '') + '" style="width:60px"></td>'
+        + '<td><input type="text" id="' + id + '-fx" value="' + esc(e.fx_rate_to_eur || '') + '" style="width:90px"></td>'
+        + '<td><input type="text" id="' + id + '-asof" value="' + esc(e.fx_rate_asof || '') + '" placeholder="YYYY-MM-DD" style="width:100px"></td>'
+        + '<td><input type="text" id="' + id + '-note" value="' + esc(e.fx_rate_note || '') + '"></td>'
+        + '<td><button class="btn primary xs" onclick="saveBuchungskreisRow(\'' + esc(e.buchungskreis) + '\',\'' + id + '\')">💾</button></td>'
+        + '</tr>';
+    }).join('');
+  } catch (e) {
+    body.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--err)">⚠ ' + esc(e.message) + '</td></tr>';
+  }
+}
+
+async function saveBuchungskreisRow(code, id) {
+  var body = {
+    kunde_label: document.getElementById(id + '-kunde').value.trim(),
+    land: document.getElementById(id + '-land').value.trim(),
+    native_currency: document.getElementById(id + '-currency').value.trim(),
+    fx_rate_to_eur: document.getElementById(id + '-fx').value.trim(),
+    fx_rate_asof: document.getElementById(id + '-asof').value.trim(),
+    fx_rate_note: document.getElementById(id + '-note').value.trim(),
+  };
+  try {
+    var r = await fetch(_ORCH + '/warranty/buchungskreise/' + encodeURIComponent(code), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+    });
+    var d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.detail || ('HTTP ' + r.status));
+    showStatus(T('Buchungskreis') + ' ' + code + ' ' + T('gespeichert.'), 'success');
+  } catch (e) {
+    showStatus(T('Speichern fehlgeschlagen: ') + e.message, 'error');
+  }
+}
+
+async function createBuchungskreis() {
+  var code = document.getElementById('new-bk-code').value.trim();
+  if (!code) { showStatus(T('Bitte einen Buchungskreis-Code angeben.'), 'error'); return; }
+  var body = {
+    kunde_label: document.getElementById('new-bk-kunde').value.trim(),
+    land: document.getElementById('new-bk-land').value.trim(),
+    native_currency: document.getElementById('new-bk-currency').value.trim(),
+    fx_rate_to_eur: document.getElementById('new-bk-fx').value.trim(),
+  };
+  try {
+    var r = await fetch(_ORCH + '/warranty/buchungskreise/' + encodeURIComponent(code), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+    });
+    var d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.detail || ('HTTP ' + r.status));
+    showStatus(T('Buchungskreis') + ' ' + code + ' ' + T('angelegt.'), 'success');
+    ['new-bk-code','new-bk-kunde','new-bk-land','new-bk-currency','new-bk-fx'].forEach(function(i){ document.getElementById(i).value = ''; });
+    loadBuchungskreise();
+  } catch (e) {
+    showStatus(T('Anlegen fehlgeschlagen: ') + e.message, 'error');
+  }
+}
+
+// ─── Kunden-Konfiguration (G-65: Gewährleistungsvereinbarung je Buchungskreis) ───
+async function loadKundenKonfiguration() {
+  var body = document.getElementById('kundenkonfig-body');
+  if (!body) return;
+  try {
+    var r = await fetch(_ORCH + '/warranty/buchungskreise');
+    var rows = await r.json().catch(() => []);
+    if (!r.ok) throw new Error((rows && rows.detail) || ('HTTP ' + r.status));
+    if (!Array.isArray(rows) || !rows.length) {
+      body.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--muted)">' + T('Keine Buchungskreise angelegt – zuerst im Tab "Import" Daten hochladen oder im Tab "Einstellungen" anlegen') + '</td></tr>';
+      return;
+    }
+    var methodOptions = [
+      ['', T('Automatisch (Standard)')],
+      ['weibull', T('Weibull-Näherung (immer)')],
+      ['survival', T('Survival-Analyse (immer)')],
+      ['chain_ladder', T('Chain-Ladder (immer)')],
+    ];
+    body.innerHTML = rows.map(function(e, i) {
+      var id = 'wt-' + i;
+      var curMethod = (e.reserve_method || '').toLowerCase();
+      var selectHtml = '<select id="' + id + '-method" style="width:170px">' + methodOptions.map(function(o) {
+        return '<option value="' + o[0] + '"' + (o[0] === curMethod ? ' selected' : '') + '>' + esc(o[1]) + '</option>';
+      }).join('') + '</select>';
+      return '<tr>'
+        + '<td><b>' + esc(e.buchungskreis) + '</b></td>'
+        + '<td>' + esc(e.kunde_label || '–') + '</td>'
+        + '<td>' + esc(e.land || '–') + '</td>'
+        + '<td><input type="text" id="' + id + '-months" value="' + esc(e.warranty_months || '') + '" placeholder="' + T('global') + '" style="width:80px"></td>'
+        + '<td><input type="text" id="' + id + '-km" value="' + esc(e.warranty_km || '') + '" placeholder="' + T('kein Limit') + '" style="width:100px"></td>'
+        + '<td><input type="text" id="' + id + '-note" value="' + esc(e.warranty_terms_note || '') + '" placeholder="' + T('z. B. 7 Jahre oder 150.000 km, je nachdem was früher eintritt') + '"></td>'
+        + '<td>' + selectHtml + '</td>'
+        + '<td><button class="btn primary xs" onclick="saveWarrantyTerms(\'' + esc(e.buchungskreis) + '\',\'' + id + '\')">💾</button></td>'
+        + '</tr>';
+    }).join('');
+  } catch (e) {
+    body.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--err)">⚠ ' + esc(e.message) + '</td></tr>';
+  }
+}
+
+async function saveWarrantyTerms(code, id) {
+  var body = {
+    warranty_months: document.getElementById(id + '-months').value.trim(),
+    warranty_km: document.getElementById(id + '-km').value.trim(),
+    warranty_terms_note: document.getElementById(id + '-note').value.trim(),
+    reserve_method: document.getElementById(id + '-method').value,
+  };
+  try {
+    var r = await fetch(_ORCH + '/warranty/buchungskreise/' + encodeURIComponent(code) + '/warranty-terms', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+    });
+    var d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.detail || ('HTTP ' + r.status));
+    showStatus(T('Gewährleistungsvereinbarung für ') + code + ' ' + T('gespeichert.'), 'success');
+  } catch (e) {
+    showStatus(T('Speichern fehlgeschlagen: ') + e.message, 'error');
+  }
+}
+
+(function init() {
+  loadImports();
+  loadSalesUnitsOverview();
+})();
+</script>
+
+</body>
+</html>

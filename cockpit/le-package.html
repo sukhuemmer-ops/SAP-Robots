@@ -1,0 +1,3334 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>LE-Package – YCONN Cockpit</title>
+  <style>
+    :root {
+      --bg:#0d1117; --bg2:#161b22; --bg3:#21262d; --bg4:#30363d;
+      --brd:rgba(48,54,61,.9); --brd2:rgba(48,54,61,.5);
+      --text:#e6edf3; --muted:#8b949e; --muted2:#6e7681;
+      --ok:#10b981; --warn:#f59e0b; --err:#ef4444; --blue:#58a6ff;
+      --le:#a855f7; --le-dk:#7c3aed; --le-bg:rgba(168,85,247,.08); --le-brd:rgba(168,85,247,.3);
+      --sb-w:220px;
+    }
+    *{box-sizing:border-box;margin:0;padding:0;}
+    body{background:var(--bg);color:var(--text);font-family:'Segoe UI',system-ui,sans-serif;
+         font-size:13px;min-height:100vh;display:flex;flex-direction:column;}
+
+    /* ── App Shell ── */
+    .app-topbar{height:52px;display:flex;align-items:center;gap:0;
+      background:var(--bg2);border-bottom:1px solid var(--brd);position:sticky;top:0;z-index:200;flex-shrink:0;}
+    .app-body{display:flex;flex:1;min-height:0;overflow:hidden;}
+    .app-sidebar{width:var(--sb-w);flex-shrink:0;background:var(--bg2);border-right:1px solid var(--brd);
+      overflow-y:auto;display:flex;flex-direction:column;}
+    .app-content{flex:1;overflow-y:auto;padding:20px 24px;}
+
+    /* ── Topbar elements ── */
+    .tb-hamburger{width:52px;height:52px;display:flex;align-items:center;justify-content:center;
+      cursor:pointer;color:var(--muted);font-size:18px;border-right:1px solid var(--brd);flex-shrink:0;}
+    .tb-hamburger:hover{color:var(--text);}
+    .tb-breadcrumb{display:flex;align-items:center;gap:6px;padding:0 16px;flex:1;min-width:0;font-size:13px;}
+    .tb-breadcrumb .bc-home{color:var(--muted);cursor:pointer;text-decoration:none;white-space:nowrap;}
+    .tb-breadcrumb .bc-home:hover{color:var(--le);}
+    .tb-breadcrumb .bc-sep{color:var(--muted2);margin:0 2px;}
+    .tb-breadcrumb .bc-entity{display:flex;align-items:center;gap:6px;cursor:pointer;
+      color:var(--text);font-weight:600;position:relative;}
+    .tb-breadcrumb .bc-entity:hover .bc-entity-name{color:var(--le);}
+    .bc-entity-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:280px;}
+    .bc-chevron{color:var(--muted);font-size:10px;flex-shrink:0;}
+    /* Entity dropdown */
+    .entity-dropdown{position:absolute;top:calc(100% + 8px);left:0;background:var(--bg3);
+      border:1px solid var(--le-brd);border-radius:10px;min-width:280px;z-index:500;
+      box-shadow:0 8px 32px rgba(0,0,0,.6);overflow:hidden;display:none;}
+    .entity-dropdown.open{display:block;}
+    .edd-search{padding:8px 12px;border-bottom:1px solid var(--brd);}
+    .edd-search input{width:100%;background:var(--bg4);border:1px solid var(--brd);color:var(--text);
+      border-radius:6px;padding:5px 9px;font-size:12px;font-family:inherit;outline:none;}
+    .edd-list{max-height:260px;overflow-y:auto;}
+    .edd-item{display:flex;align-items:center;gap:9px;padding:8px 12px;cursor:pointer;
+      border-bottom:1px solid var(--brd2);}
+    .edd-item:hover{background:var(--bg4);}
+    .edd-item.active{background:var(--le-bg);}
+    .edd-flag{font-size:16px;flex-shrink:0;}
+    .edd-name{font-size:12px;font-weight:600;line-height:1.3;}
+    .edd-code{font-size:11px;color:var(--muted);}
+    .edd-pct{margin-left:auto;font-size:11px;font-weight:700;color:var(--ok);}
+
+    /* Topbar right items */
+    .tb-right{display:flex;align-items:center;gap:2px;padding:0 10px;flex-shrink:0;}
+    .tb-pill{display:flex;align-items:center;gap:5px;padding:4px 10px;border-radius:7px;
+      font-size:12px;color:var(--muted);cursor:default;border:1px solid transparent;}
+    .tb-pill.clickable{cursor:pointer;border-color:var(--brd);}
+    .tb-pill.clickable:hover{border-color:var(--le);color:var(--le);}
+    .tb-pill .pill-icon{font-size:13px;}
+    .tb-divider{width:1px;height:28px;background:var(--brd);margin:0 4px;}
+    .tb-notif{position:relative;width:36px;height:36px;display:flex;align-items:center;
+      justify-content:center;cursor:pointer;border-radius:8px;color:var(--muted);}
+    .tb-notif:hover{background:var(--bg3);}
+    .tb-notif-badge{position:absolute;top:4px;right:4px;width:16px;height:16px;border-radius:50%;
+      background:var(--err);color:#fff;font-size:9px;font-weight:700;
+      display:flex;align-items:center;justify-content:center;}
+    .tb-version{background:var(--le-bg);border:1px solid var(--le-brd);border-radius:6px;
+      padding:3px 8px;font-size:11px;color:var(--le);font-weight:700;cursor:default;}
+    .tb-user{display:flex;align-items:center;gap:7px;padding:4px 10px;cursor:default;}
+    .tb-avatar{width:30px;height:30px;border-radius:50%;background:var(--le-dk);
+      display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:#fff;flex-shrink:0;}
+    .tb-user-info{line-height:1.25;}
+    .tb-user-name{font-size:12px;font-weight:600;}
+    .tb-user-role{font-size:10px;color:var(--muted);}
+
+    /* ── Sidebar ── */
+    .sb-group{padding:14px 12px 4px;font-size:10px;text-transform:uppercase;letter-spacing:.8px;
+      color:var(--muted2);font-weight:700;}
+    .sb-item{display:flex;align-items:center;gap:8px;padding:7px 14px;cursor:pointer;
+      color:var(--muted);text-decoration:none;font-size:12px;border-left:3px solid transparent;
+      transition:all .12s;white-space:nowrap;overflow:hidden;}
+    .sb-item:hover{background:var(--bg3);color:var(--text);border-left-color:var(--brd);}
+    .sb-item.active{background:rgba(168,85,247,.1);border-left-color:var(--le);color:var(--le);font-weight:600;}
+    .sb-item .sb-icon{width:16px;text-align:center;flex-shrink:0;font-size:13px;}
+    .sb-item .sb-badge{margin-left:auto;background:var(--le-bg);color:var(--le);
+      border:1px solid var(--le-brd);border-radius:10px;padding:1px 6px;font-size:10px;font-weight:700;}
+    .sb-item .sb-badge.warn{background:rgba(245,158,11,.1);color:var(--warn);border-color:rgba(245,158,11,.3);}
+    .sb-item .sb-badge.err{background:rgba(239,68,68,.1);color:var(--err);border-color:rgba(239,68,68,.3);}
+    .sb-item .sb-badge.ok{background:rgba(16,185,129,.1);color:var(--ok);border-color:rgba(16,185,129,.3);}
+    .sb-collapse{display:flex;align-items:center;gap:8px;padding:7px 14px;cursor:pointer;
+      color:var(--muted);font-size:12px;user-select:none;}
+    .sb-collapse:hover{color:var(--text);}
+    .sb-collapse .sb-chevron{margin-left:auto;font-size:10px;transition:transform .2s;}
+    .sb-collapse.open .sb-chevron{transform:rotate(90deg);}
+    .sb-sub{display:none;}
+    .sb-sub.open{display:block;}
+    .sb-sub .sb-item{padding-left:30px;font-size:11.5px;}
+    .sb-bottom{margin-top:auto;border-top:1px solid var(--brd);padding:8px 0;}
+
+    /* ── Status cards (top bar of KPIs) ── */
+    .status-cards{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px;}
+    .sc{background:var(--bg2);border:1px solid var(--brd);border-radius:10px;
+      padding:10px 14px;display:flex;align-items:center;gap:10px;flex:1;min-width:120px;}
+    .sc-icon{font-size:20px;flex-shrink:0;}
+    .sc-body{}
+    .sc-label{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:3px;}
+    .sc-value{font-size:14px;font-weight:700;line-height:1;}
+    .sc-value.ok{color:var(--ok);}
+    .sc-value.warn{color:var(--warn);}
+    .sc-value.err{color:var(--err);}
+    .sc-value.le{color:var(--le);}
+    .sc-sub{font-size:10px;color:var(--muted);margin-top:2px;}
+    .sc-badge{display:inline-flex;align-items:center;padding:2px 8px;border-radius:99px;font-size:11px;font-weight:700;}
+    .sc-badge.inprogress{background:rgba(245,158,11,.15);color:var(--warn);border:1px solid rgba(245,158,11,.3);}
+    .sc-badge.ok2{background:rgba(16,185,129,.15);color:var(--ok);border:1px solid rgba(16,185,129,.3);}
+    .sc-badge.err{background:rgba(239,68,68,.15);color:var(--err);border:1px solid rgba(239,68,68,.3);}
+    .sc-badge.blue{background:rgba(88,166,255,.15);color:var(--blue);border:1px solid rgba(88,166,255,.3);}
+    .sc-badge.le{background:var(--le-bg);color:var(--le);border:1px solid var(--le-brd);}
+
+    /* ── Summary tiles ── */
+    .summary-tiles{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin-bottom:16px;}
+    @media(max-width:1200px){.summary-tiles{grid-template-columns:repeat(3,1fr);}}
+    .tile{background:var(--bg2);border:1px solid var(--brd);border-radius:10px;padding:14px;
+      display:flex;align-items:center;gap:12px;cursor:pointer;transition:border-color .15s;}
+    .tile:hover{border-color:var(--le);}
+    .tile.active{border-color:var(--le);background:var(--le-bg);}
+    .tile-icon-wrap{width:44px;height:44px;border-radius:10px;display:flex;align-items:center;
+      justify-content:center;font-size:20px;flex-shrink:0;}
+    .tile-icon-wrap.ok{background:rgba(16,185,129,.12);}
+    .tile-icon-wrap.warn{background:rgba(245,158,11,.12);}
+    .tile-icon-wrap.err{background:rgba(239,68,68,.12);}
+    .tile-icon-wrap.blue{background:rgba(88,166,255,.12);}
+    .tile-icon-wrap.muted{background:var(--bg3);}
+    .tile-icon-wrap.le{background:var(--le-bg);}
+    .tile-info .tile-num{font-size:22px;font-weight:700;line-height:1;}
+    .tile-info .tile-lbl{font-size:11px;color:var(--muted);margin-top:2px;}
+    /* Donut for first tile */
+    .tile-donut{position:relative;width:44px;height:44px;flex-shrink:0;}
+    .tile-donut svg{transform:rotate(-90deg);}
+    .tile-donut-pct{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+      font-size:10px;font-weight:700;color:var(--le);}
+
+    /* ── Table toolbar ── */
+    .tbl-toolbar{display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap;}
+    .tbl-search{flex:1;min-width:160px;max-width:280px;position:relative;}
+    .tbl-search input{width:100%;background:var(--bg3);border:1px solid var(--brd);color:var(--text);
+      border-radius:7px;padding:6px 9px 6px 30px;font-size:12px;font-family:inherit;outline:none;}
+    .tbl-search input:focus{border-color:var(--le);}
+    .tbl-search-icon{position:absolute;left:9px;top:50%;transform:translateY(-50%);color:var(--muted);font-size:12px;}
+    .sel{background:var(--bg3);border:1px solid var(--brd);color:var(--text);
+      border-radius:7px;padding:5px 9px;font-size:12px;font-family:inherit;outline:none;}
+    .sel:focus{border-color:var(--le);}
+    .tbl-spacer{flex:1;}
+
+    /* ── Sheet table ── */
+    .sheet-table-wrap{background:var(--bg2);border:1px solid var(--brd);border-radius:10px;overflow:hidden;margin-bottom:16px;}
+    .sheet-table{width:100%;border-collapse:collapse;font-size:12px;}
+    .sheet-table thead th{background:var(--bg3);padding:9px 12px;text-align:left;
+      font-weight:600;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.4px;
+      border-bottom:1px solid var(--brd);white-space:nowrap;}
+    .sheet-table tbody tr{border-bottom:1px solid var(--brd2);cursor:pointer;transition:background .1s;}
+    .sheet-table tbody tr:last-child{border-bottom:none;}
+    .sheet-table tbody tr:hover{background:var(--bg3);}
+    .sheet-table tbody tr.selected{background:rgba(168,85,247,.07);}
+    .sheet-table td{padding:8px 12px;vertical-align:middle;}
+    .td-nr{color:var(--muted);font-weight:600;width:38px;}
+    .td-name{font-weight:600;}
+    .td-name a{color:var(--blue);text-decoration:none;cursor:pointer;}
+    .td-name a:hover{text-decoration:underline;}
+    .td-descr{color:var(--muted);font-size:11px;}
+    .td-verantw{white-space:nowrap;}
+    .td-actions{text-align:right;width:70px;}
+    .td-chevron{color:var(--muted);font-size:12px;}
+    .td-dots{color:var(--muted);font-size:14px;padding:0 4px;}
+
+    /* ── Status badges ── */
+    .badge{display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:99px;
+      font-size:11px;font-weight:700;white-space:nowrap;}
+    .badge-dot{width:6px;height:6px;border-radius:50%;flex-shrink:0;}
+    .badge.not_started{background:rgba(139,148,158,.1);color:var(--muted);border:1px solid rgba(139,148,158,.2);}
+    .badge.in_progress{background:rgba(245,158,11,.12);color:var(--warn);border:1px solid rgba(245,158,11,.3);}
+    .badge.validiert   {background:rgba(88,166,255,.12);color:var(--blue);border:1px solid rgba(88,166,255,.3);}
+    .badge.erledigt    {background:rgba(16,185,129,.12);color:var(--ok);border:1px solid rgba(16,185,129,.3);}
+    .badge.rueckfrage  {background:rgba(88,166,255,.12);color:var(--blue);border:1px solid rgba(88,166,255,.3);}
+    .badge.fehler      {background:rgba(239,68,68,.12);color:var(--err);border:1px solid rgba(239,68,68,.3);}
+    .badge.na          {background:var(--bg3);color:var(--muted2);border:1px solid var(--brd);}
+    .badge.pruef-ok    {background:rgba(16,185,129,.12);color:var(--ok);border:1px solid rgba(16,185,129,.3);}
+    .badge.pruef-sub   {background:rgba(88,166,255,.12);color:var(--blue);border:1px solid rgba(88,166,255,.3);}
+    .badge.pruef-q     {background:rgba(245,158,11,.12);color:var(--warn);border:1px solid rgba(245,158,11,.3);}
+
+    /* Validation inline display */
+    .val-ok{color:var(--ok);font-size:11px;display:flex;align-items:center;gap:4px;}
+    .val-warn{color:var(--warn);font-size:11px;display:flex;align-items:center;gap:4px;cursor:pointer;}
+    .val-err{color:var(--err);font-size:11px;display:flex;align-items:center;gap:4px;cursor:pointer;}
+    .val-dash{color:var(--muted2);font-size:13px;}
+
+    /* ── Bottom panels ── */
+    .bottom-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;margin-top:0;}
+    @media(max-width:1000px){.bottom-grid{grid-template-columns:1fr 1fr;}}
+    .panel{background:var(--bg2);border:1px solid var(--brd);border-radius:10px;padding:14px;}
+    .panel-hd{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;}
+    .panel-title{font-size:13px;font-weight:700;}
+    .panel-title .cnt{color:var(--le);margin-left:4px;font-size:12px;}
+    .panel-link{font-size:11px;color:var(--le);cursor:pointer;text-decoration:none;}
+    .panel-link:hover{text-decoration:underline;}
+
+    /* Rückfragen list */
+    .rq-item{display:flex;align-items:flex-start;gap:9px;padding:6px 0;border-bottom:1px solid var(--brd2);}
+    .rq-item:last-child{border-bottom:none;}
+    .rq-dot{width:8px;height:8px;border-radius:50%;background:var(--warn);flex-shrink:0;margin-top:4px;}
+    .rq-dot.urgent{background:var(--err);}
+    .rq-body{flex:1;min-width:0;}
+    .rq-text{font-size:12px;color:var(--text);line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+    .rq-sheet{font-size:10px;color:var(--muted);margin-top:1px;}
+    .rq-date{font-size:11px;color:var(--muted2);flex-shrink:0;white-space:nowrap;}
+
+    /* Fälligkeiten list */
+    .fae-item{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--brd2);}
+    .fae-item:last-child{border-bottom:none;}
+    .fae-text{flex:1;font-size:12px;color:var(--text);}
+    .fae-date{font-size:11px;color:var(--blue);font-weight:600;white-space:nowrap;}
+
+    /* Schnellzugriff grid */
+    .qa-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+    .qa-btn{display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:8px;
+      border:1px solid var(--brd);background:var(--bg3);cursor:pointer;color:var(--text);
+      font-size:12px;font-family:inherit;transition:all .15s;text-align:left;}
+    .qa-btn:hover{border-color:var(--le);background:var(--le-bg);}
+    .qa-btn.primary{border-color:var(--le);background:var(--le-bg);}
+    .qa-btn.primary:hover{background:rgba(168,85,247,.2);}
+    .qa-btn.green{border-color:rgba(16,185,129,.4);background:rgba(16,185,129,.08);}
+    .qa-btn.green:hover{background:rgba(16,185,129,.15);}
+    .qa-btn .qa-icon{font-size:18px;flex-shrink:0;}
+    .qa-btn .qa-label{font-size:11px;font-weight:600;line-height:1.2;}
+    .qa-btn .qa-sub{font-size:10px;color:var(--muted);margin-top:1px;}
+
+    /* ── Buttons ── */
+    .btn{padding:6px 13px;border-radius:7px;border:1px solid var(--brd);background:var(--bg3);
+      color:var(--text);cursor:pointer;font-size:12px;font-family:inherit;transition:all .15s;
+      display:inline-flex;align-items:center;gap:5px;}
+    .btn:hover{border-color:var(--le);color:var(--le);}
+    .btn.primary{background:var(--le-dk);border-color:var(--le);color:#fff;}
+    .btn.primary:hover{background:#7c3aed;}
+    .btn.sm{padding:3px 9px;font-size:11px;}
+    .btn.xs{padding:2px 6px;font-size:10px;}
+    .btn.ok{background:rgba(16,185,129,.15);border-color:rgba(16,185,129,.4);color:var(--ok);}
+
+    /* ── Toast ── */
+    .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);
+      background:var(--bg3);border:1px solid var(--ok);color:var(--ok);
+      padding:8px 18px;border-radius:8px;font-size:13px;z-index:9999;display:none;
+      box-shadow:0 4px 20px rgba(0,0,0,.5);}
+    .toast.err{border-color:var(--err);color:var(--err);}
+    .toast.warn{border-color:var(--warn);color:var(--warn);}
+
+    /* ── Welcome screen ── */
+    .welcome{display:flex;flex-direction:column;align-items:center;justify-content:center;
+      min-height:400px;text-align:center;gap:12px;}
+    .welcome-icon{font-size:56px;margin-bottom:8px;}
+    .welcome h2{font-size:20px;font-weight:700;}
+    .welcome p{color:var(--muted);max-width:400px;line-height:1.6;}
+    .co-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px;margin-top:16px;width:100%;}
+    .co-card{background:var(--bg2);border:1px solid var(--le-brd);border-radius:10px;padding:12px;
+      cursor:pointer;transition:all .16s;}
+    .co-card:hover{border-color:var(--le);transform:translateY(-2px);box-shadow:0 4px 16px rgba(168,85,247,.2);}
+    .co-card-hd{display:flex;align-items:center;gap:8px;margin-bottom:8px;}
+    .co-flag{font-size:18px;}
+    .co-name{font-size:12px;font-weight:700;}
+    .co-code{font-size:10px;color:var(--muted);}
+    .co-bar-bg{background:var(--bg3);border-radius:99px;height:4px;overflow:hidden;}
+    .co-bar-fill{height:100%;border-radius:99px;background:var(--le);transition:width .4s;}
+    .co-bar-fill.done{background:var(--ok);}
+    .co-stats{display:flex;justify-content:space-between;margin-top:4px;font-size:10px;color:var(--muted);}
+
+    /* ── Section heading ── */
+    h2.sec-h{font-size:16px;font-weight:700;margin-bottom:14px;}
+    h3.panel-h{font-size:13px;font-weight:700;margin-bottom:10px;}
+
+    /* ── LucaNet-Import view ── */
+    .ln-status-row{display:flex;align-items:center;gap:10px;padding:10px 14px;
+      background:var(--bg3);border:1px solid var(--brd);border-radius:8px;margin-bottom:8px;}
+    .ln-status-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0;}
+    .ln-status-dot.ok{background:var(--ok);}
+    .ln-status-dot.err{background:var(--err);}
+    .ln-status-dot.pending{background:var(--warn);}
+    .ln-log-item{display:flex;align-items:flex-start;gap:10px;padding:7px 0;
+      border-bottom:1px solid var(--brd2);font-size:12px;}
+    .ln-log-item:last-child{border-bottom:none;}
+
+    /* ── Progress bar ── */
+    .prog-bar-bg{background:var(--bg3);border-radius:99px;height:5px;overflow:hidden;}
+    .prog-bar-fill{height:100%;border-radius:99px;background:var(--le);transition:width .5s;}
+    .prog-bar-fill.done{background:var(--ok);}
+
+    /* ── Tabs ── */
+    .tab-bar{display:flex;border-bottom:1px solid var(--brd);margin-bottom:16px;gap:0;overflow-x:auto;}
+    .tab{padding:9px 18px;cursor:pointer;font-size:12px;font-weight:600;color:var(--muted);
+      border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap;flex-shrink:0;}
+    .tab:hover{color:var(--text);}
+    .tab.active{color:var(--le);border-bottom-color:var(--le);}
+
+    /* ── Financial table ── */
+    .fin-wrap{background:var(--bg2);border:1px solid var(--brd);border-radius:10px;overflow:hidden;margin-bottom:14px;}
+    .fin-table{width:100%;border-collapse:collapse;font-size:12px;}
+    .fin-table thead th{background:var(--bg3);padding:9px 12px;font-weight:600;color:var(--muted);
+      font-size:11px;border-bottom:1px solid var(--brd);text-align:right;}
+    .fin-table thead th:first-child,.fin-table thead th:nth-child(2){text-align:left;}
+    .fin-table tbody td{padding:7px 12px;border-bottom:1px solid var(--brd2);text-align:right;vertical-align:middle;}
+    .fin-table tbody td:first-child{text-align:left;color:var(--muted2);font-size:11px;width:46px;}
+    .fin-table tbody td:nth-child(2){text-align:left;font-weight:500;}
+    .fin-table tbody tr:hover td{background:var(--bg3);}
+    .fin-table tr.subtotal td{font-weight:700;background:rgba(48,54,61,.4);}
+    .fin-table tr.total td{font-weight:700;background:rgba(168,85,247,.06);border-top:2px solid var(--le-brd);}
+    .fin-table tr.section-hd td{background:var(--bg3);color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.4px;padding:5px 12px;}
+    .delta-pos{color:var(--ok);}
+    .delta-neg{color:var(--err);}
+
+    /* ── Two-col layout with right panel ── */
+    .detail-layout{display:grid;grid-template-columns:1fr 320px;gap:14px;align-items:start;}
+    @media(max-width:1100px){.detail-layout{grid-template-columns:1fr;}}
+    .right-panel{background:var(--bg2);border:1px solid var(--brd);border-radius:10px;padding:14px;}
+    .rp-section{margin-bottom:16px;}
+    .rp-section:last-child{margin-bottom:0;}
+    .rp-title{font-size:12px;font-weight:700;margin-bottom:8px;color:var(--text);}
+    .rp-row{display:flex;justify-content:space-between;align-items:center;padding:5px 0;
+      border-bottom:1px solid var(--brd2);font-size:11px;}
+    .rp-row:last-child{border-bottom:none;}
+    .rp-key{color:var(--muted);}
+    .rp-val{font-weight:600;}
+
+    /* ── KPI grid ── */
+    .kpi-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:16px;}
+    @media(max-width:800px){.kpi-grid{grid-template-columns:1fr;}}
+    .kpi-box{background:var(--bg2);border:1px solid var(--brd);border-radius:10px;padding:16px;}
+    .kpi-box-icon{font-size:22px;margin-bottom:8px;}
+    .kpi-box-title{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px;}
+    .kpi-box-value{font-size:18px;font-weight:700;line-height:1.1;}
+    .kpi-box-sub{font-size:11px;color:var(--muted);margin-top:4px;}
+
+    /* ── Equity matrix ── */
+    .eq-wrap{overflow-x:auto;background:var(--bg2);border:1px solid var(--brd);border-radius:10px;}
+    .eq-table{width:100%;border-collapse:collapse;font-size:11px;min-width:700px;}
+    .eq-table th{background:var(--bg3);padding:8px 10px;font-weight:600;color:var(--muted);
+      border:1px solid var(--brd);text-align:right;}
+    .eq-table th:first-child{text-align:left;}
+    .eq-table td{padding:7px 10px;text-align:right;border:1px solid var(--brd2);}
+    .eq-table td:first-child{text-align:left;font-weight:600;color:var(--text);background:rgba(0,0,0,.1);}
+    .eq-table tr.eq-total td{font-weight:700;background:rgba(168,85,247,.06);}
+
+    /* ── Document table ── */
+    .doc-wrap{background:var(--bg2);border:1px solid var(--brd);border-radius:10px;overflow:hidden;}
+    .doc-table{width:100%;border-collapse:collapse;font-size:12px;}
+    .doc-table th{background:var(--bg3);padding:9px 12px;text-align:left;font-size:11px;
+      font-weight:600;color:var(--muted);border-bottom:1px solid var(--brd);}
+    .doc-table td{padding:8px 12px;border-bottom:1px solid var(--brd2);vertical-align:middle;}
+    .doc-table tr:last-child td{border-bottom:none;}
+    .doc-table tr:hover td{background:var(--bg3);}
+    .doc-icon{font-size:16px;}
+
+    /* ── Workflow ── */
+    .wf-row{display:flex;align-items:flex-start;gap:0;margin-bottom:24px;overflow-x:auto;padding-bottom:4px;}
+    .wf-step{display:flex;flex-direction:column;align-items:center;min-width:120px;flex:1;}
+    .wf-circle{width:44px;height:44px;border-radius:50%;border:3px solid var(--brd);
+      display:flex;align-items:center;justify-content:center;font-size:18px;
+      background:var(--bg3);position:relative;z-index:1;}
+    .wf-circle.done{border-color:var(--ok);background:rgba(16,185,129,.12);}
+    .wf-circle.active{border-color:var(--le);background:var(--le-bg);}
+    .wf-label{font-size:11px;font-weight:600;margin-top:7px;text-align:center;}
+    .wf-sub{font-size:10px;color:var(--muted);margin-top:2px;text-align:center;}
+    .wf-conn{flex:1;height:3px;background:var(--brd);align-self:center;margin-top:-22px;}
+    .wf-conn.done{background:var(--ok);}
+
+    /* ── Filter bar ── */
+    .filter-bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;align-items:center;}
+
+    /* ── Stammdaten ── */
+    .sm-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:16px;}
+    @media(max-width:800px){.sm-grid{grid-template-columns:1fr;}}
+    .sm-table{width:100%;border-collapse:collapse;font-size:12px;}
+    .sm-table tr{border-bottom:1px solid var(--brd2);}
+    .sm-table tr:last-child{border-bottom:none;}
+    .sm-table td{padding:8px 12px;}
+    .sm-table td:first-child{color:var(--muted);width:160px;}
+    .sm-table td:last-child{font-weight:600;}
+
+    /* ── LucaNet scope checkboxes ── */
+    .scope-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px;margin-bottom:14px;}
+    .scope-item{display:flex;align-items:center;gap:8px;padding:8px 12px;
+      background:var(--bg3);border:1px solid var(--brd);border-radius:7px;font-size:12px;cursor:pointer;}
+    .scope-item:hover{border-color:var(--le);}
+    .scope-item input{accent-color:var(--le);width:14px;height:14px;flex-shrink:0;}
+  </style>
+</head>
+<body>
+
+<!-- ═══════════════════════════════════════════════════════════ TOP BAR -->
+<div class="app-topbar">
+  <div class="tb-hamburger" onclick="toggleSidebar()">☰</div>
+
+  <div class="tb-breadcrumb">
+    <a class="bc-home" href="startseite.html">LE-Package</a>
+    <span class="bc-sep">›</span>
+    <div class="bc-entity" onclick="toggleEntityDropdown(event)" id="bcEntity">
+      <span class="bc-entity-name" id="bcEntityName">Gesellschaft wählen…</span>
+      <span class="bc-chevron">▼</span>
+      <div class="entity-dropdown" id="entityDropdown">
+        <div class="edd-search">
+          <input type="text" placeholder="Suchen…" id="eddSearch" oninput="filterEntityDd(this.value)" onclick="event.stopPropagation()">
+        </div>
+        <div class="edd-list" id="eddList"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="tb-right">
+    <div class="tb-pill clickable" id="fyPill" onclick="cycleFY()">
+      <span class="pill-icon">📅</span>
+      <span id="fyLabel">FY 2025</span>
+      <span style="color:var(--muted2);font-size:10px" id="fyRange">(01.01.2025 – 31.12.2025)</span>
+    </div>
+    <div class="tb-divider"></div>
+    <div class="tb-pill" id="currencyPill"><span class="pill-icon">🌐</span><span id="currencyLabel">—</span></div>
+    <div class="tb-divider"></div>
+    <div class="tb-notif" onclick="showView('queries')">
+      🔔
+      <div class="tb-notif-badge" id="notifBadge" style="display:none">0</div>
+    </div>
+    <div class="tb-divider"></div>
+    <div class="tb-version" id="versionBadge">v—</div>
+    <div class="tb-divider"></div>
+    <div class="tb-user">
+      <div class="tb-avatar" id="tbAvatar">?</div>
+      <div class="tb-user-info">
+        <div class="tb-user-name" id="tbUserName">–</div>
+        <div class="tb-user-role" id="tbUserRole">–</div>
+      </div>
+    </div>
+    <div id="headerAuth" style="display:none"></div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════ BODY -->
+<div class="app-body">
+
+  <!-- Sidebar -->
+  <nav class="app-sidebar" id="appSidebar">
+    <div class="sb-group">Übersicht</div>
+    <a class="sb-item" onclick="showView('dashboard')" id="sb-dashboard">
+      <span class="sb-icon">🏠</span>Übersicht
+    </a>
+    <a class="sb-item" onclick="showView('stammdaten')" id="sb-stammdaten">
+      <span class="sb-icon">🏢</span>Stammdaten
+    </a>
+    <a class="sb-item" onclick="showView('lucanet')" id="sb-lucanet">
+      <span class="sb-icon">🔗</span>LucaNet-Import
+    </a>
+
+    <div class="sb-group">Abschluss</div>
+    <a class="sb-item" onclick="showSheet('balance_sheet')" id="sb-balance_sheet">
+      <span class="sb-icon">📊</span>Bilanz
+    </a>
+    <a class="sb-item" onclick="showSheet('pnl')" id="sb-pnl">
+      <span class="sb-icon">📉</span>GuV
+    </a>
+    <a class="sb-item" onclick="showSheet('cashflow')" id="sb-cashflow">
+      <span class="sb-icon">💧</span>Cashflow
+    </a>
+    <a class="sb-item" onclick="showSheet('Equity')" id="sb-Equity">
+      <span class="sb-icon">⚖</span>Eigenkapital
+    </a>
+
+    <div class="sb-group">Spiegel</div>
+    <a class="sb-item" onclick="showSheet('fixed_assets')" id="sb-fixed_assets">
+      <span class="sb-icon">🏗</span>Anlagenspiegel
+    </a>
+    <a class="sb-item" onclick="showSheet('9')" id="sb-9">
+      <span class="sb-icon">🛡</span>Rückstellungsspiegel
+    </a>
+
+    <div class="sb-collapse" onclick="toggleSbSection('notes')" id="sb-notes-hd">
+      <span style="font-size:12px">📋</span>
+      <span style="font-size:12px;color:var(--muted)">Notes (IFRS &amp; Angaben)</span>
+      <span class="sb-badge" id="sb-notes-badge">22</span>
+      <span class="sb-chevron">›</span>
+    </div>
+    <div class="sb-sub" id="sb-notes-sub">
+      <a class="sb-item" onclick="showSheet('1')"  id="sb-1">  <span class="sb-icon">·</span>Note 1 – Anlagevermögen</a>
+      <a class="sb-item" onclick="showSheet('1A')" id="sb-1A"> <span class="sb-icon">·</span>Note 1A – Abschreibung</a>
+      <a class="sb-item" onclick="showSheet('2')"  id="sb-2">  <span class="sb-icon">·</span>Note 2 – Vorräte</a>
+      <a class="sb-item" onclick="showSheet('3')"  id="sb-3">  <span class="sb-icon">·</span>Note 3 – Ford. L+L</a>
+      <a class="sb-item" onclick="showSheet('3A')" id="sb-3A"> <span class="sb-icon">·</span>Note 3A – Ford. Verbund</a>
+      <a class="sb-item" onclick="showSheet('4')"  id="sb-4">  <span class="sb-icon">·</span>Note 4 – Sonst. Vermögen</a>
+      <a class="sb-item" onclick="showSheet('5')"  id="sb-5">  <span class="sb-icon">·</span>Note 5 – Aktiva-Belastung</a>
+      <a class="sb-item" onclick="showSheet('6')"  id="sb-6">  <span class="sb-icon">·</span>Note 6 – Akt. RAP</a>
+      <a class="sb-item" onclick="showSheet('7')"  id="sb-7">  <span class="sb-icon">·</span>Note 7 – Ertragsteuern</a>
+      <a class="sb-item" onclick="showSheet('8')"  id="sb-8">  <span class="sb-icon">·</span>Note 8 – Bankguthaben</a>
+      <a class="sb-item" onclick="showSheet('10')" id="sb-10"> <span class="sb-icon">·</span>Note 10 – Verb. L+L</a>
+      <a class="sb-item" onclick="showSheet('10A')" id="sb-10A"><span class="sb-icon">·</span>Note 10A – Verb. Verbund</a>
+      <a class="sb-item" onclick="showSheet('11')" id="sb-11"> <span class="sb-icon">·</span>Note 11 – Bankverb.</a>
+      <a class="sb-item" onclick="showSheet('11A')" id="sb-11A"><span class="sb-icon">·</span>Note 11A – Avale</a>
+      <a class="sb-item" onclick="showSheet('12')" id="sb-12"> <span class="sb-icon">·</span>Note 12 – Sonst. Verb.</a>
+      <a class="sb-item" onclick="showSheet('12A')" id="sb-12A"><span class="sb-icon">·</span>Note 12A – Fälligkeit</a>
+      <a class="sb-item" onclick="showSheet('13')" id="sb-13"> <span class="sb-icon">·</span>Note 13 – Pass. RAP</a>
+      <a class="sb-item" onclick="showSheet('14')" id="sb-14"> <span class="sb-icon">·</span>Note 14 – Umsätze</a>
+      <a class="sb-item" onclick="showSheet('20')" id="sb-20"> <span class="sb-icon">·</span>Note 20 – Leasing</a>
+      <a class="sb-item" onclick="showSheet('21')" id="sb-21"> <span class="sb-icon">·</span>Note 21 – Haftung</a>
+      <a class="sb-item" onclick="showSheet('22')" id="sb-22"> <span class="sb-icon">·</span>Note 22 – Eventualschulden</a>
+      <a class="sb-item" onclick="showSheet('24')" id="sb-24"> <span class="sb-icon">·</span>Note 24 – Mitarbeiter</a>
+    </div>
+
+    <div class="sb-group">Kontennachweis</div>
+    <a class="sb-item" onclick="showSheet('konto_bilanz')" id="sb-konto_bilanz">
+      <span class="sb-icon">📋</span>Bilanz – alle Konten
+    </a>
+    <a class="sb-item" onclick="showSheet('konto_guv')" id="sb-konto_guv">
+      <span class="sb-icon">📋</span>GuV – alle Konten
+    </a>
+
+    <div class="sb-group">Verwaltung</div>
+    <a class="sb-item" onclick="showView('dokumente')" id="sb-dokumente">
+      <span class="sb-icon">📁</span>Dokumente
+    </a>
+    <a class="sb-item" onclick="showView('pruefung')" id="sb-pruefung">
+      <span class="sb-icon">🔍</span>Prüfung &amp; Freigabe
+    </a>
+
+    <div class="sb-bottom">
+      <a class="sb-item" onclick="showView('queries')" id="sb-queries">
+        <span class="sb-icon">💬</span>Rückfragen
+        <span class="sb-badge warn" id="sbQueryCount" style="display:none">0</span>
+      </a>
+      <a class="sb-item" onclick="showView('export')" id="sb-export">
+        <span class="sb-icon">⬇</span>Export
+      </a>
+      <a class="sb-item" href="startseite.html">
+        <span class="sb-icon">←</span>Startseite
+      </a>
+    </div>
+  </nav>
+
+  <!-- Main Content -->
+  <main class="app-content" id="mainContent"></main>
+
+</div>
+
+<div class="toast" id="toast"></div>
+
+<!-- ═══════════════════════════════════════════════════════════ SCRIPTS -->
+<script src="auth.js"></script>
+<script src="cockpit-bar.js"></script>
+<script>
+AUTH.renderHeader('headerAuth');
+const _user     = AUTH.user || {};
+const _isAdmin  = _user.role === 'Admin';
+const _leAccess = (_user.le_companies||'').split(',').map(s=>s.trim()).filter(Boolean);
+const ORC       = window.location.origin;
+
+// ─── Master Data ────────────────────────────────────────────────────────────
+const FLAGS = {DE:'🇩🇪',FR:'🇫🇷',CN:'🇨🇳',SK:'🇸🇰',KR:'🇰🇷',IN:'🇮🇳',US:'🇺🇸',JP:'🇯🇵'};
+const COMPANIES = [
+  {code:'VV6',  name:'LEO II.-VV6 GmbH',                   country:'DE', currency:'EUR', fy_start:'01.01', fy_end:'31.12'},
+  {code:'0435', name:'CATENSYS Germany GmbH',               country:'DE', currency:'EUR', fy_start:'01.01', fy_end:'31.12'},
+  {code:'0334', name:'CATENSYS France SAS',                  country:'FR', currency:'EUR', fy_start:'01.01', fy_end:'31.12'},
+  {code:'0436', name:'CATENSYS Chain Drive (Nanjing) Co. Ltd.', country:'CN', currency:'CNY', fy_start:'01.01', fy_end:'31.12'},
+  {code:'0437', name:'CATENSYS Slovakia s.r.o.',             country:'SK', currency:'EUR', fy_start:'01.01', fy_end:'31.12'},
+  {code:'0438', name:'CATENSYS Korea Ltd.',                  country:'KR', currency:'KRW', fy_start:'01.01', fy_end:'31.12'},
+  {code:'0439', name:'CATENSYS India Pvt. Ltd.',             country:'IN', currency:'INR', fy_start:'01.01', fy_end:'31.12'},
+  {code:'0440', name:'CATENSYS USA LLC',                     country:'US', currency:'USD', fy_start:'01.01', fy_end:'31.12'},
+  {code:'0441', name:'CATENSYS Japan K.K.',                  country:'JP', currency:'JPY', fy_start:'01.01', fy_end:'31.12'},
+];
+
+// 36 LE-Package tables (numbered 01-36)
+const LE_TABLES = [
+  // ABSCHLUSS
+  {nr:'01',code:'balance_sheet',label:'Bilanz',                      en:'Balance Sheet',                    section:'abschluss',verantw:'system',std:'IAS 1'},
+  {nr:'02',code:'pnl',          label:'Gewinn- und Verlustrechnung', en:'Profit and Loss Statement',        section:'abschluss',verantw:'system',std:'IAS 1'},
+  {nr:'03',code:'cashflow',     label:'Cashflow',                    en:'Cash Flow Statement (DRS21)',      section:'abschluss',verantw:'local', std:'IAS 7 / DRS 21'},
+  {nr:'04',code:'Equity',       label:'Eigenkapital',                en:'Statement of Changes in Equity',   section:'abschluss',verantw:'local', std:'IAS 1'},
+  // SPIEGEL
+  {nr:'05',code:'fixed_assets', label:'Anlagenspiegel',              en:'Fixed Assets Schedule',            section:'spiegel',  verantw:'local', std:'IAS 16 / IFRS 16'},
+  {nr:'06',code:'9',            label:'Rückstellungen',              en:'Provisions Schedule',              section:'spiegel',  verantw:'local', std:'IAS 37'},
+  // NOTES 1-22 (package-internal numbering)
+  {nr:'07',code:'1',            label:'Angaben Anlagevermögen',      en:'Collateralization of assets',      section:'notes',    verantw:'local', std:'IFRS 7'},
+  {nr:'08',code:'1A',           label:'Dauer der Abschreibung',      en:'Depreciation period',              section:'notes',    verantw:'local', std:'IAS 16'},
+  {nr:'09',code:'2',            label:'Vorräte',                     en:'Collateralization of inventory',   section:'notes',    verantw:'local', std:'IAS 2'},
+  {nr:'10',code:'3',            label:'Forderungen aus L+L',         en:'Trade accounts receivable',        section:'notes',    verantw:'local', std:'IAS 32 / IFRS 9'},
+  {nr:'11',code:'3A',           label:'Forderungen Verbund',         en:'Receivables – affiliated cos.',    section:'notes',    verantw:'local', std:'IAS 27'},
+  {nr:'12',code:'4',            label:'Sonstige Vermögenswerte',     en:'Other assets and financial assets',section:'notes',    verantw:'local', std:'IFRS 9'},
+  {nr:'13',code:'5',            label:'Weitere Aktiva-Belastung',    en:'Collateralization other assets',   section:'notes',    verantw:'local', std:'IFRS 7'},
+  {nr:'14',code:'6',            label:'Aktive Rechnungsabgrenzung',  en:'Prepaid expenses',                 section:'notes',    verantw:'local', std:'IAS 1'},
+  {nr:'15',code:'7',            label:'Ertragsteuern',               en:'Income tax receivables/liabilities',section:'notes',   verantw:'local', std:'IAS 12'},
+  {nr:'16',code:'8',            label:'Bankguthaben',                en:'Bank deposits',                    section:'notes',    verantw:'local', std:'IAS 7'},
+  {nr:'17',code:'10',           label:'Verbindlichkeiten aus L+L',   en:'Trade accounts payable',           section:'notes',    verantw:'local', std:'IFRS 9'},
+  {nr:'18',code:'10A',          label:'Verbindlichkeiten Verbund',   en:'Liabilities to affiliated cos.',   section:'notes',    verantw:'local', std:'IFRS 9'},
+  {nr:'19',code:'11',           label:'Bankverbindlichkeiten',       en:'Bank liabilities',                 section:'notes',    verantw:'local', std:'IAS 7'},
+  {nr:'20',code:'11A',          label:'Avale',                       en:'Guarantees',                       section:'notes',    verantw:'local', std:'—'},
+  {nr:'21',code:'12',           label:'Sonstige Verbindlichkeiten',  en:'Miscellaneous liabilities',        section:'notes',    verantw:'local', std:'IFRS 9'},
+  {nr:'22',code:'12A',          label:'Vertragliche Fälligkeit VB',  en:'Contractual maturity fin. liab.',  section:'notes',    verantw:'local', std:'IFRS 7'},
+  {nr:'23',code:'13',           label:'Passive Rechnungsabgrenzung', en:'Deferred income and accruals',     section:'notes',    verantw:'local', std:'IAS 1'},
+  {nr:'24',code:'14',           label:'Umsätze nach Regionen',       en:'Net sales by regions',             section:'notes',    verantw:'local', std:'IFRS 8'},
+  {nr:'25',code:'16',           label:'Personalaufwand',             en:'Labour expenses',                  section:'notes',    verantw:'local', std:'IAS 19'},
+  {nr:'26',code:'19',           label:'Latente Steuern',             en:'Deferred taxes',                   section:'notes',    verantw:'local', std:'IAS 12'},
+  {nr:'27',code:'20',           label:'Leasing',                     en:'Leases (IFRS 16)',                  section:'notes',    verantw:'local', std:'IFRS 16'},
+  {nr:'28',code:'22',           label:'Eventualverbindlichkeiten',   en:'Contingent Liabilities',           section:'notes',    verantw:'local', std:'IAS 37'},
+  // ADDITIONAL NOTES
+  {nr:'29',code:'X1',           label:'Derivative Finanzinstrumente',en:'Financial instruments – add. discl.',section:'notes',  verantw:'local', std:'IFRS 7'},
+  {nr:'30',code:'X2',           label:'Bewertungseinheiten',         en:'Explanation of micro-hedges',      section:'notes',    verantw:'local', std:'IFRS 9'},
+  // KONTENNACHWEIS
+  {nr:'31',code:'konto_bilanz', label:'Bilanz – alle Konten',        en:'Balance Sheet Account Detail',     section:'konten',   verantw:'system',std:'—'},
+  {nr:'32',code:'konto_guv',    label:'GuV – alle Konten',           en:'P&L Account Detail',               section:'konten',   verantw:'system',std:'—'},
+  // ADDITIONAL
+  {nr:'33',code:'hbi',          label:'HB I (IFRS-Basis)',           en:'IFRS Financial Statements',        section:'other',    verantw:'system',std:'—'},
+  {nr:'34',code:'Code',         label:'Gesellschaftsinformationen',  en:'Company Information',              section:'other',    verantw:'local', std:'—'},
+  {nr:'35',code:'Checks',       label:'Validierungen & Checks',      en:'Validation and checks',            section:'other',    verantw:'system',std:'—'},
+  {nr:'36',code:'24',           label:'Mitarbeiterzahlen',           en:'Employee numbers',                  section:'notes',    verantw:'local', std:'§285 HGB'},
+];
+
+// ─── State ──────────────────────────────────────────────────────────────────
+let _selCo   = null;   // selected company code
+let _year    = '2025';
+let _view    = 'dashboard';
+let _status  = {};     // key: sheet_code → {status,pruefstatus,validation_errors,validation_warnings,comment,updated_by,updated_at}
+let _queries = [];     // open queries
+let _imports = [];     // lucanet import log
+let _filterStatus = '';
+let _filterSearch = '';
+let _lnConnected  = null;  // null=unchecked, true, false
+let _lnCfg        = null;  // gespeicherte LucaNet-API-Verbindungskonfiguration
+let _lnSqlCfg     = null;  // gespeicherte SQL-Server-Konfiguration
+let _lnSqlMeta    = null;  // {workspaces, data_levels, periods} aus SQL-DB
+let _lnTab        = 'sql';    // aktiver Tab im LucaNet-View
+let _lnData       = {};    // report_type → [{oid,position,value,value_prev,currency,period_end}]
+
+// ─── Init ────────────────────────────────────────────────────────────────────
+(async function init() {
+  renderTopbarUser();
+  buildEntityDropdown();
+  updateFyDisplay();
+
+  // LucaNet-Konfiguration vorladen (API + SQL)
+  try {
+    const r = await fetch(`${ORC}/le-package/lucanet-connection`);
+    _lnCfg = await r.json();
+    if (_lnCfg.configured) _lnConnected = null;
+  } catch(e) { _lnCfg = null; }
+  try {
+    const r2 = await fetch(`${ORC}/le-package/lucanet-sql-config`);
+    _lnSqlCfg = await r2.json();
+    // Wenn SQL konfiguriert: auch Meta laden
+    if (_lnSqlCfg && _lnSqlCfg.server) {
+      fetch(`${ORC}/le-package/lucanet-sql-workspaces`)
+        .then(r=>r.ok?r.json():null).then(d=>{ if(d) _lnSqlMeta=d; });
+    }
+  } catch(e) { _lnSqlCfg = null; }
+
+  // Try to pick company from URL or default
+  const params = new URLSearchParams(location.search);
+  const urlCo  = params.get('co');
+  if (urlCo) await selectCompany(urlCo, false);
+
+  showView(_selCo ? 'dashboard' : 'welcome');
+})();
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+function esc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function fmtDate(iso){ if(!iso) return '—'; const d=new Date(iso); return isNaN(d)?iso:d.toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric'})+' '+d.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}); }
+function fmtDateShort(iso){ if(!iso) return '—'; const d=new Date(iso.replace(' ','T')); return isNaN(d)?iso:d.toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric'}); }
+function toast(msg,type='ok',dur=3000){ const t=document.getElementById('toast'); t.textContent=msg; t.className='toast'+(type==='err'?' err':type==='warn'?' warn':''); t.style.display='block'; clearTimeout(t._t); t._t=setTimeout(()=>t.style.display='none',dur); }
+function visCo(){ return _leAccess.length && !_isAdmin ? COMPANIES.filter(c=>_leAccess.includes(c.code)) : COMPANIES; }
+function getCo(code){ return COMPANIES.find(c=>c.code===code)||null; }
+function getSt(code){ return _status[code]||{status:'not_started',pruefstatus:'not_submitted',validation_errors:0,validation_warnings:0}; }
+function coStats(code){
+  const total=LE_TABLES.length;
+  const done=LE_TABLES.filter(t=>['validiert','erledigt'].includes(getSt(t.code).status)).length;
+  const inprog=LE_TABLES.filter(t=>getSt(t.code).status==='in_progress').length;
+  const rq=LE_TABLES.filter(t=>getSt(t.code).status==='rueckfrage').length;
+  const err=LE_TABLES.filter(t=>getSt(t.code).status==='fehler').length;
+  const na=LE_TABLES.filter(t=>getSt(t.code).status==='na').length;
+  return {total,done,inprog,rq,err,na,pct:Math.round(done/Math.max(total-na,1)*100)};
+}
+
+// Status display helpers
+function stLabel(s){ return {not_started:'Nicht begonnen',in_progress:'In Bearbeitung',validiert:'Validiert',erledigt:'Erledigt',rueckfrage:'Rückfrage',fehler:'Fehler',na:'Nicht relevant'}[s]||'—'; }
+function pruefLabel(s){ return {not_submitted:'Nicht eingereicht',submitted:'Eingereicht',approved:'Freigegeben',question:'Rückfrage offen'}[s]||'—'; }
+function stBadge(s){ return `<span class="badge ${esc(s)}">${esc(stLabel(s))}</span>`; }
+function pruefBadge(s){
+  const cls={not_submitted:'',submitted:'pruef-sub',approved:'pruef-ok',question:'pruef-q'}[s]||'';
+  return `<span class="badge ${cls}" style="${s==='not_submitted'?'color:var(--muted);border-color:var(--brd);background:transparent':''}">${esc(pruefLabel(s))}</span>`;
+}
+function valBadge(errors,warnings){
+  if(!errors&&!warnings) return '<span class="val-ok">✓ Bestanden</span>';
+  if(errors) return `<span class="val-err">⊘ ${errors} Fehler</span>`;
+  return `<span class="val-warn">⚠ ${warnings} Warnungen</span>`;
+}
+
+// ─── Topbar ───────────────────────────────────────────────────────────────────
+function renderTopbarUser(){
+  const name = _user.display_name||_user.username||_user.sap_username||'—';
+  const initials = name.split(' ').map(w=>w[0]||'').join('').toUpperCase().slice(0,2)||'?';
+  document.getElementById('tbAvatar').textContent = initials;
+  document.getElementById('tbUserName').textContent = name;
+  document.getElementById('tbUserRole').textContent = _user.role||'Benutzer';
+}
+function updateFyDisplay(){
+  document.getElementById('fyLabel').textContent = 'FY '+_year;
+  document.getElementById('fyRange').textContent = `(01.01.${_year} – 31.12.${_year})`;
+}
+function cycleFY(){
+  const years=['2023','2024','2025','2026']; const i=years.indexOf(_year);
+  _year=years[(i+1)%years.length]; updateFyDisplay();
+  if(_selCo) { loadCompanyData(_selCo).then(()=>renderCurrentView()); }
+}
+function toggleSidebar(){
+  const sb=document.getElementById('appSidebar');
+  sb.style.display=sb.style.display==='none'?'':'none';
+}
+// Entity dropdown
+function toggleEntityDropdown(e){
+  e.stopPropagation();
+  const dd=document.getElementById('entityDropdown');
+  dd.classList.toggle('open');
+  if(dd.classList.contains('open')) document.getElementById('eddSearch').focus();
+}
+document.addEventListener('click',()=>document.getElementById('entityDropdown').classList.remove('open'));
+function buildEntityDropdown(){
+  const list=document.getElementById('eddList');
+  const cos=visCo();
+  list.innerHTML=cos.map(c=>{
+    const {pct}=coStats(c.code);
+    return `<div class="edd-item${c.code===_selCo?' active':''}" onclick="selectCompany('${c.code}',true);document.getElementById('entityDropdown').classList.remove('open')">
+      <span class="edd-flag">${FLAGS[c.country]||'🏢'}</span>
+      <div><div class="edd-name">${esc(c.name)}</div><div class="edd-code">${c.code} · ${c.currency}</div></div>
+      <span class="edd-pct">${pct}%</span>
+    </div>`;
+  }).join('');
+}
+function filterEntityDd(q){
+  const items=document.querySelectorAll('.edd-item');
+  items.forEach(el=>{
+    const txt=el.textContent.toLowerCase();
+    el.style.display=txt.includes(q.toLowerCase())?'':'none';
+  });
+}
+async function selectCompany(code, nav=true){
+  _selCo=code;
+  const co=getCo(code); if(!co) return;
+  document.getElementById('bcEntityName').textContent=co.name;
+  document.getElementById('currencyLabel').textContent=co.currency;
+  document.getElementById('versionBadge').textContent='v1';
+  // Update URL
+  const url=new URL(location.href); url.searchParams.set('co',code); history.replaceState(null,'',url.toString());
+  // Rebuild dropdown to mark active
+  buildEntityDropdown();
+  // Load data
+  await loadCompanyData(code);
+  if(nav) { _view='dashboard'; renderCurrentView(); }
+}
+
+// ─── Data Loading ─────────────────────────────────────────────────────────────
+async function loadCompanyData(code){
+  await Promise.all([loadStatus(code), loadQueries(code), loadImports(code), loadLnData(code)]);
+  buildEntityDropdown(); // refresh pct
+  updateNotifBadge();
+}
+async function loadStatus(code){
+  try{
+    const r=await fetch(`${ORC}/le-package/status?company_code=${encodeURIComponent(code)}&fiscal_year=${_year}`);
+    const rows=await r.json();
+    _status={};
+    rows.forEach(row=>{_status[row.sheet_code]={
+      status:row.status||'not_started', pruefstatus:row.pruefstatus||'not_submitted',
+      validation_errors:row.validation_errors||0, validation_warnings:row.validation_warnings||0,
+      comment:row.comment||'', updated_by:row.updated_by||'', updated_at:row.updated_at||''};});
+  }catch(e){ console.warn('loadStatus:',e); }
+}
+async function loadQueries(code){
+  try{
+    const r=await fetch(`${ORC}/le-package/queries?company_code=${encodeURIComponent(code)}&fiscal_year=${_year}&status=open`);
+    _queries=await r.json();
+  }catch(e){ _queries=[]; }
+}
+async function loadImports(code){
+  try{
+    const r=await fetch(`${ORC}/le-package/lucanet-imports?company_code=${encodeURIComponent(code)}&fiscal_year=${_year}`);
+    _imports=await r.json();
+  }catch(e){ _imports=[]; }
+}
+async function loadLnData(code){
+  try{
+    const r=await fetch(`${ORC}/le-package/lucanet-data?company_code=${encodeURIComponent(code)}&fiscal_year=${_year}`);
+    if(!r.ok){ _lnData={}; return; }
+    const rows=await r.json();
+    _lnData={};
+    rows.forEach(row=>{ (_lnData[row.report_type]||=[] ).push(row); });
+  }catch(e){ _lnData={}; console.warn('loadLnData:',e); }
+}
+function updateNotifBadge(){
+  const cnt=_queries.length;
+  const el=document.getElementById('notifBadge');
+  const el2=document.getElementById('sbQueryCount');
+  el.style.display=cnt?'flex':'none'; el.textContent=cnt;
+  el2.style.display=cnt?'inline-flex':'none'; el2.textContent=cnt;
+}
+async function saveStatus(code,sheetCode,status,pruefstatus,val_e,val_w){
+  const payload={company_code:code,fiscal_year:_year,sheet_code:sheetCode,
+    status:status||'not_started',pruefstatus:pruefstatus||'not_submitted',
+    validation_errors:val_e||0,validation_warnings:val_w||0,
+    updated_by:_user.sap_username||_user.username||''};
+  await fetch(`${ORC}/le-package/status`,{method:'POST',
+    headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  _status[sheetCode]={status:payload.status,pruefstatus:payload.pruefstatus,
+    validation_errors:payload.validation_errors,validation_warnings:payload.validation_warnings};
+}
+
+// ─── LucaNet API ─────────────────────────────────────────────────────────────
+async function lucaNetImport(){
+  if(!_selCo){ toast('Bitte zuerst eine Gesellschaft wählen','warn'); return; }
+  const btn=document.getElementById('btnLnImport'); if(btn){btn.disabled=true;btn.textContent='⟳ Verbinde...';}
+  try{
+    const r=await fetch(`${ORC}/le-package/lucanet-import?company_code=${encodeURIComponent(_selCo)}&fiscal_year=${_year}&imported_by=${encodeURIComponent(_user.sap_username||_user.username||'')}`,
+      {method:'POST'});
+    const res=await r.json();
+    if(res.ok){
+      const detail=res.rows_imported>0?` (${res.rows_imported} Positionen via ${res.data_probe||'Edgar'})`:` (Edgar-Login OK, aber keine Positionsdaten — Probe: ${res.raw_preview||'?'})`;
+      toast(`✓ LucaNet-Import OK${detail}`);
+      _lnConnected=true;
+      await loadImports(_selCo);
+    } else {
+      toast('LucaNet-Fehler: '+res.message,'err');
+      _lnConnected=false;
+    }
+    renderCurrentView();
+  }catch(e){ toast('Verbindungsfehler: '+e.message,'err'); _lnConnected=false; }
+  finally{ if(btn){btn.disabled=false;btn.textContent='🔄 LucaNet-Import starten';} }
+}
+async function clearLnData(){
+  if(!_selCo){ toast('Bitte zuerst eine Gesellschaft wählen','warn'); return; }
+  if(!confirm(`Alle LucaNet-Positionsdaten für ${_selCo} GJ ${_year} löschen?`)) return;
+  try{
+    const r=await fetch(`${ORC}/le-package/lucanet-data?company_code=${encodeURIComponent(_selCo)}&fiscal_year=${_year}`,{method:'DELETE'});
+    const res=await r.json();
+    toast(`${res.deleted} Datensätze gelöscht`,'warn');
+    await loadLnData(_selCo);
+    renderCurrentView();
+  }catch(e){ toast('Fehler: '+e.message,'err'); }
+}
+async function lnExcelSeed(){
+  if(!_selCo){ toast('Bitte zuerst eine Gesellschaft wählen','warn'); return; }
+  if(!confirm(`P&L-Daten aus Excel für ${_selCo} GJ ${_year} in DB eintragen?\n(Quelle: CATENSYS Germany GmbH, Konzern UKV, EUR, 31.12.${_year})`)) return;
+  try{
+    const r=await fetch(`${ORC}/le-package/lucanet-excel-seed?company_code=${encodeURIComponent(_selCo)}&fiscal_year=${_year}&imported_by=${encodeURIComponent(_user.sap_username||_user.username||'system')}`,
+      {method:'POST'});
+    const res=await r.json();
+    if(res.ok){
+      toast(`✓ ${res.inserted} P&L-Positionen eingetragen`);
+      await loadLnData(_selCo);
+      await loadImports(_selCo);
+      renderCurrentView();
+    } else {
+      toast('Fehler: '+(res.message||'Unbekannt'),'err');
+    }
+  }catch(e){ toast('Fehler: '+e.message,'err'); }
+}
+async function lnDiagnose(){
+  if(!_selCo){ toast('Bitte zuerst eine Gesellschaft wählen','warn'); return; }
+  const box=document.getElementById('lnDiagnoseBox');
+  if(box) box.textContent='⟳ Lade DB-Inhalt…';
+  try{
+    const r=await fetch(`${ORC}/le-package/lucanet-diagnose?company_code=${encodeURIComponent(_selCo)}&fiscal_year=${_year}`);
+    const res=await r.json();
+    if(!box) return;
+    let html=`<div style="font-size:11px;font-family:monospace;white-space:pre-wrap;max-height:400px;overflow:auto;background:var(--bg3);border-radius:7px;padding:12px">`;
+    html+=`<b>Gesellschaft:</b> ${res.company_code}  <b>GJ:</b> ${res.fiscal_year}  <b>LucaNet-OID:</b> ${res.ln_org_oid}\n`;
+    html+=`<b>Gesamt DB-Zeilen:</b> ${res.total_rows}\n\n`;
+    if(res.db_summary&&res.db_summary.length){
+      res.db_summary.forEach(s=>{
+        html+=`▸ <b>${s.report_type}</b>: ${s.count} Zeilen  (Import: ${s.imported_at||'?'} von ${s.imported_by||'?'})\n`;
+        s.sample.forEach(r2=>{ html+=`   OID=${r2.oid||'?'}  pos=${r2.position}  val=${r2.value}\n`; });
+        html+='\n';
+      });
+    } else {
+      html+=`⚠ Keine Daten in der DB für ${res.company_code}/${res.fiscal_year}\n\n`;
+    }
+    if(res.import_logs&&res.import_logs.length){
+      html+=`<b>Letzte Import-Logs:</b>\n`;
+      res.import_logs.forEach(l=>{
+        html+=`  [${l.status}] ${l.imported_at||'?'} – ${l.message||'(kein Text)'}\n`;
+      });
+    }
+    html+='</div>';
+    box.innerHTML=html;
+  }catch(e){ if(box) box.textContent='Fehler: '+e.message; }
+}
+async function lnEdgarRawProbe(){
+  if(!_selCo){ toast('Bitte zuerst eine Gesellschaft wählen','warn'); return; }
+  const btn=document.getElementById('btnEdgarProbe');
+  const box=document.getElementById('lnProbeBox')||document.getElementById('lnProbeResult');
+  if(btn) btn.disabled=true;
+  if(box){ box.style.display='block'; box.textContent='⟳ Führe 8 Probe-Requests aus…'; }
+  try{
+    const r=await fetch(`${ORC}/le-package/lucanet-edgar-raw-probe?company_code=${encodeURIComponent(_selCo)}&fiscal_year=${_year}`);
+    const res=await r.json();
+    if(!res.ok){
+      if(box) box.innerHTML=`<div style="color:var(--err);font-size:12px">✗ ${esc(res.message||'Fehler')}</div>`;
+      return;
+    }
+    const results=res.results||[];
+    let html=`<div style="padding:12px 16px;border:1px solid var(--brd);border-radius:8px;font-size:12px;background:var(--bg2)">
+      <div style="font-weight:600;margin-bottom:8px">Edgar Probe · Session: <code style="color:var(--ok)">${esc(res.session_id||'')}</code></div>`;
+    results.forEach((p,i)=>{
+      const hasData=p.body_len>200;
+      html+=`<div style="margin-top:5px;padding:5px 10px;background:${hasData?'#0d2d1a':'#111'};border:1px solid ${hasData?'var(--ok)':'var(--brd)'};border-radius:5px">
+        <div style="display:flex;gap:8px;align-items:center">
+          <span style="color:${hasData?'var(--ok)':'var(--muted)'}">HTTP ${p.status||'?'}</span>
+          <code style="color:var(--le);font-size:10px">${esc(String(p.probe||'').slice(0,70))}</code>
+          <span style="color:var(--muted2);font-size:10px">${p.body_len||0} B${hasData?' ← DATEN!':''}</span>
+        </div>
+        ${p.sarah_error?`<div style="font-size:10px;color:var(--err);margin-top:2px">⚠ ${esc(p.sarah_error)}</div>`:''}
+        ${hasData?`<div style="font-size:10px;color:var(--muted2);font-family:monospace;margin-top:3px;white-space:pre-wrap;word-break:break-all">${esc(String(p.preview||'').slice(0,400))}</div>`:''}
+      </div>`;
+    });
+    const winner=results.find(p=>p.body_len>200);
+    html+=`<div style="margin-top:10px;font-size:11px;color:${winner?'var(--ok)':'var(--warn)'}">
+      ${winner?`✓ Daten gefunden: <code>${esc(String(winner.probe||'').slice(0,80))}</code>`:'⚠ Keine Probe hat >200 Bytes — Format unbekannt.'}
+    </div></div>`;
+    if(box) box.innerHTML=html;
+    // Beide Boxen befüllen (Import-Tab + Config-Tab)
+    const box2=document.getElementById(box.id==='lnProbeBox'?'lnProbeResult':'lnProbeBox');
+    if(box2){ box2.style.display='block'; box2.innerHTML=html; }
+    if(winner) toast(`✓ Probe mit Daten gefunden!`);
+    else toast('Alle Probes leer — Edgar gibt keine Positionsdaten zurück','warn');
+  }catch(e){
+    if(box) box.innerHTML=`<div style="color:var(--err);font-size:12px">✗ ${esc(e.message)}</div>`;
+    toast('Probe-Fehler: '+e.message,'err');
+  }finally{ if(btn) btn.disabled=false; }
+}
+async function runValidation(){
+  if(!_selCo){ toast('Bitte zuerst eine Gesellschaft wählen','warn'); return; }
+  toast('Validierung wird ausgeführt…','warn');
+  // Simulate validation on all sheets
+  const errs=LE_TABLES.filter(t=>getSt(t.code).status==='fehler').length;
+  setTimeout(()=>{ toast(`Validierung abgeschlossen: ${errs} Fehler`); },1500);
+}
+
+// ─── Status change inline ─────────────────────────────────────────────────────
+async function cycleStatus(code){
+  if(!_selCo) return;
+  const cur=getSt(code).status;
+  const cycle=['not_started','in_progress','validiert','erledigt','rueckfrage','fehler','na'];
+  const next=cycle[(cycle.indexOf(cur)+1)%cycle.length];
+  const st=_status[code]||{};
+  st.status=next; _status[code]=st;
+  await saveStatus(_selCo,code,next,st.pruefstatus||'not_submitted',st.validation_errors||0,st.validation_warnings||0);
+  renderCurrentView();
+}
+async function cyclePruef(code){
+  if(!_selCo) return;
+  const cur=getSt(code).pruefstatus||'not_submitted';
+  const cycle=['not_submitted','submitted','approved','question'];
+  const next=cycle[(cycle.indexOf(cur)+1)%cycle.length];
+  const st=_status[code]||{}; st.pruefstatus=next; _status[code]=st;
+  await saveStatus(_selCo,code,st.status||'not_started',next,st.validation_errors||0,st.validation_warnings||0);
+  renderCurrentView();
+}
+
+// ─── Views ────────────────────────────────────────────────────────────────────
+function setActiveSb(id){
+  document.querySelectorAll('.sb-item,.sb-collapse').forEach(el=>el.classList.remove('active'));
+  const el=document.getElementById(id); if(el) el.classList.add('active');
+}
+function renderCurrentView(){
+  if(_view==='welcome') renderWelcome();
+  else if(_view==='dashboard') renderDashboard();
+  else if(_view==='stammdaten') renderStammdaten();
+  else if(_view==='lucanet') renderLucaNet();
+  else if(_view==='queries') renderQueries();
+  else if(_view==='export') renderExport();
+  else if(_view==='dokumente') renderDokumente();
+  else if(_view==='pruefung') renderPruefung();
+  else if(_view.startsWith('sheet:')) renderSheetDetail(_view.replace('sheet:',''));
+}
+function showView(v){
+  _view=v; setActiveSb('sb-'+v); renderCurrentView();
+}
+function showSheet(code){
+  _view='sheet:'+code; setActiveSb('sb-'+code); renderSheetDetail(code);
+  // open notes section if it's a note
+  const tbl=LE_TABLES.find(t=>t.code===code);
+  if(tbl&&tbl.section==='notes'){
+    const sub=document.getElementById('sb-notes-sub');
+    const hd=document.getElementById('sb-notes-hd');
+    if(sub&&!sub.classList.contains('open')){ sub.classList.add('open'); if(hd) hd.classList.add('open'); }
+  }
+}
+function toggleSbSection(id){
+  const sub=document.getElementById('sb-'+id+'-sub');
+  const hd=document.getElementById('sb-'+id+'-hd');
+  if(sub){ sub.classList.toggle('open'); if(hd) hd.classList.toggle('open'); }
+}
+
+// ─── RENDER: Welcome ─────────────────────────────────────────────────────────
+function renderWelcome(){
+  setActiveSb('sb-dashboard');
+  const cos=visCo();
+  const mc=document.getElementById('mainContent');
+  mc.innerHTML=`
+    <div class="welcome">
+      <div class="welcome-icon">📦</div>
+      <h2>LE-Package – IFRS Reporting</h2>
+      <p>Bitte wählen Sie eine Konzerngesellschaft aus, um den Abschlussprozess zu starten oder fortzusetzen.</p>
+    </div>
+    <div class="co-grid">
+      ${cos.map(c=>{const {pct,done,total}=coStats(c.code);return`
+      <div class="co-card" onclick="selectCompany('${c.code}',true)">
+        <div class="co-card-hd">
+          <span class="co-flag">${FLAGS[c.country]||'🏢'}</span>
+          <div><div class="co-name">${esc(c.name)}</div><div class="co-code">${c.code} · ${c.currency}</div></div>
+        </div>
+        <div class="co-bar-bg"><div class="co-bar-fill${pct===100?' done':''}" style="width:${pct}%"></div></div>
+        <div class="co-stats"><span>${done}/${total} Tabellen</span><span style="font-weight:700;color:${pct===100?'var(--ok)':'var(--le)'}">${pct}%</span></div>
+      </div>`;}).join('')}
+    </div>`;
+}
+
+// ─── RENDER: Dashboard (Übersicht) ───────────────────────────────────────────
+function renderDashboard(){
+  if(!_selCo){ renderWelcome(); return; }
+  setActiveSb('sb-dashboard');
+  const co=getCo(_selCo);
+  const {total,done,inprog,rq,err,na,pct}=coStats(_selCo);
+  // Last import
+  const lastImp=_imports[0]||null;
+  const impDate=lastImp?fmtDate(lastImp.imported_at):'Noch kein Import';
+  const impStatus=lastImp?(lastImp.status==='ok'?'Aktuell':'Fehler'):'—';
+  // Version (simple counter)
+  const ver=_imports.length||1;
+  // Queries
+  const rqOpen=_queries.length;
+
+  const tables=LE_TABLES.filter(t=>_matchesFilter(t));
+
+  const mc=document.getElementById('mainContent');
+  mc.innerHTML=`
+    <!-- Status Cards -->
+    <div class="status-cards">
+      <div class="sc">
+        <div class="sc-icon">📋</div>
+        <div class="sc-body"><div class="sc-label">Status</div>
+          <div>${pct===100?'<span class="sc-badge ok2">Abgeschlossen</span>':inprog>0?'<span class="sc-badge inprogress">In Bearbeitung</span>':'<span class="sc-badge">Nicht begonnen</span>'}</div>
+        </div>
+      </div>
+      <div class="sc">
+        <div class="sc-icon">📈</div>
+        <div class="sc-body"><div class="sc-label">Fortschritt</div>
+          <div class="sc-value le">${pct}%</div>
+          <div class="sc-sub">${done} / ${total} Tabellen</div>
+          <div class="prog-bar-bg" style="margin-top:5px;width:90px"><div class="prog-bar-fill${pct===100?' done':''}" style="width:${pct}%"></div></div>
+        </div>
+      </div>
+      <div class="sc">
+        <div class="sc-icon">✅</div>
+        <div class="sc-body"><div class="sc-label">Validierung</div>
+          ${err?`<div class="sc-value err">${err} Fehler</div>`:
+            `<div class="sc-value ok">Bestanden</div>`}
+        </div>
+      </div>
+      <div class="sc">
+        <div class="sc-icon">💬</div>
+        <div class="sc-body"><div class="sc-label">Rückfragen</div>
+          <div class="sc-value${rqOpen?' warn':' ok'}">${rqOpen} offen</div>
+        </div>
+      </div>
+      <div class="sc">
+        <div class="sc-icon">🔍</div>
+        <div class="sc-body"><div class="sc-label">Prüferstatus</div>
+          <div><span class="sc-badge blue">Nicht eingereicht</span></div>
+        </div>
+      </div>
+      <div class="sc">
+        <div class="sc-icon">🔗</div>
+        <div class="sc-body"><div class="sc-label">LucaNet-Import</div>
+          <div class="sc-value" style="font-size:12px">${impDate}</div>
+          ${lastImp?`<div><span class="sc-badge ${lastImp.status==='ok'?'ok2':'err'}">${impStatus}</span></div>`:''}
+        </div>
+      </div>
+      <div class="sc">
+        <div class="sc-icon">🏷</div>
+        <div class="sc-body"><div class="sc-label">Version</div>
+          <div class="sc-value le">v${ver}</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Summary Tiles -->
+    <div class="summary-tiles">
+      <div class="tile${_filterStatus===''?' active':''}" onclick="setFilter('')">
+        <div class="tile-donut">
+          <svg width="44" height="44" viewBox="0 0 44 44">
+            <circle cx="22" cy="22" r="17" fill="none" stroke="var(--bg3)" stroke-width="5"/>
+            <circle cx="22" cy="22" r="17" fill="none" stroke="var(--le)" stroke-width="5"
+              stroke-dasharray="${Math.round(2*Math.PI*17*pct/100)} ${Math.round(2*Math.PI*17*(100-pct)/100)}" stroke-linecap="round"/>
+          </svg>
+          <div class="tile-donut-pct">${pct}%</div>
+        </div>
+        <div class="tile-info"><div class="tile-num" style="color:var(--le)">${pct}%</div><div class="tile-lbl">${done} von ${total} Tabellen</div></div>
+      </div>
+      <div class="tile${_filterStatus==='erledigt'||_filterStatus==='validiert'?' active':''}" onclick="setFilter('erledigt')">
+        <div class="tile-icon-wrap ok">✓</div>
+        <div class="tile-info"><div class="tile-num" style="color:var(--ok)">${done}</div><div class="tile-lbl">Abgeschlossen</div></div>
+      </div>
+      <div class="tile${_filterStatus==='in_progress'?' active':''}" onclick="setFilter('in_progress')">
+        <div class="tile-icon-wrap warn">✏</div>
+        <div class="tile-info"><div class="tile-num" style="color:var(--warn)">${inprog}</div><div class="tile-lbl">In Bearbeitung</div></div>
+      </div>
+      <div class="tile${_filterStatus==='rueckfrage'?' active':''}" onclick="setFilter('rueckfrage')">
+        <div class="tile-icon-wrap blue">💬</div>
+        <div class="tile-info"><div class="tile-num" style="color:var(--blue)">${rq}</div><div class="tile-lbl">Rückfragen</div></div>
+      </div>
+      <div class="tile${_filterStatus==='fehler'?' active':''}" onclick="setFilter('fehler')">
+        <div class="tile-icon-wrap err">⚠</div>
+        <div class="tile-info"><div class="tile-num" style="color:var(--err)">${err}</div><div class="tile-lbl">Fehler</div></div>
+      </div>
+      <div class="tile${_filterStatus==='na'?' active':''}" onclick="setFilter('na')">
+        <div class="tile-icon-wrap muted">📄</div>
+        <div class="tile-info"><div class="tile-num" style="color:var(--muted)">${na}</div><div class="tile-lbl">Nicht relevant</div></div>
+      </div>
+    </div>
+
+    <!-- Table toolbar -->
+    <div class="tbl-toolbar">
+      <span style="font-size:12px;color:var(--muted)">Filtern nach Status</span>
+      <select class="sel" onchange="setFilter(this.value)" id="filterStatusSel">
+        <option value="">Alle</option>
+        <option value="not_started">Nicht begonnen</option>
+        <option value="in_progress">In Bearbeitung</option>
+        <option value="validiert">Validiert</option>
+        <option value="erledigt">Erledigt</option>
+        <option value="rueckfrage">Rückfrage</option>
+        <option value="fehler">Fehler</option>
+        <option value="na">Nicht relevant</option>
+      </select>
+      <div class="tbl-search">
+        <span class="tbl-search-icon">🔍</span>
+        <input type="text" placeholder="Tabelle suchen…" value="${esc(_filterSearch)}" oninput="setSearch(this.value)" id="searchInp">
+      </div>
+      <div class="tbl-spacer"></div>
+      <button class="btn sm" onclick="setFilter('');setSearch('')">↺ Zurücksetzen</button>
+    </div>
+
+    <!-- Main Table -->
+    <div class="sheet-table-wrap">
+      <table class="sheet-table">
+        <thead>
+          <tr>
+            <th>Nr.</th>
+            <th>Tabelle</th>
+            <th>Beschreibung</th>
+            <th>Verantwortlich</th>
+            <th>Status</th>
+            <th>Validierung</th>
+            <th>Prüferstatus</th>
+            <th>Letzte Änderung</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          ${tables.map(t=>{
+            const st=getSt(t.code);
+            const verantw=t.verantw==='system'?'System (LucaNet)':'Local Finance';
+            const updAt=st.updated_at?fmtDate(st.updated_at):'—';
+            return`<tr onclick="showSheet('${esc(t.code)}')" title="${esc(t.en)}">
+              <td class="td-nr">${t.nr}</td>
+              <td class="td-name"><a onclick="event.stopPropagation();showSheet('${esc(t.code)}')">${esc(t.label)}</a></td>
+              <td class="td-descr">${esc(t.en)}</td>
+              <td class="td-verantw" style="font-size:11px;color:var(--muted)">${esc(verantw)}</td>
+              <td onclick="event.stopPropagation();cycleStatus('${esc(t.code)}')" title="Klick zum Ändern">${stBadge(st.status)}</td>
+              <td>${valBadge(st.validation_errors,st.validation_warnings)}</td>
+              <td onclick="event.stopPropagation();cyclePruef('${esc(t.code)}')" title="Klick zum Ändern">${pruefBadge(st.pruefstatus)}</td>
+              <td style="font-size:11px;color:var(--muted);white-space:nowrap">${updAt}</td>
+              <td class="td-actions">
+                <span class="td-chevron">›</span>
+                <span class="td-dots" onclick="event.stopPropagation();openCtx('${esc(t.code)}')">⋮</span>
+              </td>
+            </tr>`;
+          }).join('')}
+          ${tables.length===0?`<tr><td colspan="9" style="text-align:center;padding:24px;color:var(--muted)">Keine Tabellen gefunden</td></tr>`:''}
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Bottom panels -->
+    <div class="bottom-grid">
+      <!-- Offene Rückfragen -->
+      <div class="panel">
+        <div class="panel-hd">
+          <span class="panel-title">Offene Rückfragen <span class="cnt">(${rqOpen})</span></span>
+          <a class="panel-link" onclick="showView('queries')">Alle anzeigen →</a>
+        </div>
+        ${_queries.slice(0,4).map(q=>{
+          const today=new Date(); const due=q.due_date?new Date(q.due_date):null;
+          const urgent=due&&due<today;
+          const tbl=LE_TABLES.find(t=>t.code===q.sheet_code);
+          return`<div class="rq-item">
+            <div class="rq-dot${urgent?' urgent':''}"></div>
+            <div class="rq-body">
+              <div class="rq-text">${esc(q.text)}</div>
+              <div class="rq-sheet">${tbl?esc(tbl.label):esc(q.sheet_code)}</div>
+            </div>
+            <div class="rq-date">${q.due_date?fmtDateShort(q.due_date):'—'}</div>
+          </div>`;
+        }).join('')}
+        ${_queries.length===0?'<div style="color:var(--muted);font-size:12px;text-align:center;padding:12px">Keine offenen Rückfragen</div>':''}
+        <div style="margin-top:10px">
+          <button class="btn xs" onclick="openAddQuery()">+ Neue Rückfrage</button>
+        </div>
+      </div>
+
+      <!-- Nächste Fälligkeiten -->
+      <div class="panel">
+        <div class="panel-hd">
+          <span class="panel-title">Nächste Fälligkeiten</span>
+          <a class="panel-link" href="#">Alle Fristen →</a>
+        </div>
+        ${[
+          {text:'Zur Prüfung einreichen',date:'10.03.'+_year,icon:'📋'},
+          {text:'Prüferfreigabe erwartet',date:'15.03.'+_year,icon:'🔍'},
+          {text:'Konzernfreigabe',        date:'20.03.'+_year,icon:'✅'},
+          {text:'LucaNet-Upload Abschluss',date:'25.03.'+_year,icon:'🔗'},
+        ].map(f=>`<div class="fae-item">
+          <span style="font-size:14px">${f.icon}</span>
+          <span class="fae-text">${esc(f.text)}</span>
+          <span class="fae-date">${esc(f.date)}</span>
+        </div>`).join('')}
+      </div>
+
+      <!-- Schnellzugriff -->
+      <div class="panel">
+        <div class="panel-hd"><span class="panel-title">Schnellzugriff</span></div>
+        <div class="qa-grid">
+          <button class="qa-btn primary" id="btnLnImport" onclick="lucaNetImport()">
+            <span class="qa-icon">🔗</span>
+            <div><div class="qa-label">LucaNet-Import starten</div><div class="qa-sub">API-Verbindung</div></div>
+          </button>
+          <button class="qa-btn" onclick="clearLnData()" style="border-color:var(--err);color:var(--err)">
+            <span class="qa-icon">🗑</span>
+            <div><div class="qa-label">LN-Daten löschen</div><div class="qa-sub">Falsche Daten entfernen</div></div>
+          </button>
+          <button class="qa-btn green" onclick="runValidation()">
+            <span class="qa-icon">✅</span>
+            <div><div class="qa-label">Validierung ausführen</div><div class="qa-sub">Alle Tabellen prüfen</div></div>
+          </button>
+          <button class="qa-btn" onclick="exportExcel()">
+            <span class="qa-icon">📊</span>
+            <div><div class="qa-label">Excel-Export</div><div class="qa-sub">(vollständig)</div></div>
+          </button>
+          <button class="qa-btn" onclick="exportPdf()">
+            <span class="qa-icon">📄</span>
+            <div><div class="qa-label">PDF-Export</div><div class="qa-sub">(vollständig)</div></div>
+          </button>
+        </div>
+      </div>
+    </div>`;
+
+  // Restore filter select
+  const sel=document.getElementById('filterStatusSel'); if(sel) sel.value=_filterStatus;
+}
+
+function setFilter(v){
+  _filterStatus=(v==='erledigt')?'__done__':v;
+  renderDashboard();
+}
+function setSearch(v){ _filterSearch=v; renderDashboard(); }
+const _origFilter=LE_TABLES.filter.bind(LE_TABLES);
+
+// Patch: fix filter in renderDashboard for __done__
+function _matchesFilter(t){
+  const st=getSt(t.code);
+  if(_filterStatus==='__done__') return ['validiert','erledigt'].includes(st.status);
+  if(_filterStatus&&st.status!==_filterStatus) return false;
+  if(_filterSearch){const q=_filterSearch.toLowerCase();
+    if(!t.label.toLowerCase().includes(q)&&!t.en.toLowerCase().includes(q)&&!t.nr.includes(q)) return false;}
+  return true;
+}
+
+// ─── RENDER: Sheet Detail – dispatcher ────────────────────────────────────────
+function renderSheetDetail(code){
+  if(code==='balance_sheet') { renderFinancialReport(code,'Bilanz','Balance Sheet','IAS 1'); return; }
+  if(code==='pnl')           { renderFinancialReport(code,'Gewinn- und Verlustrechnung','P&L Statement','IAS 1'); return; }
+  if(code==='cashflow')      { renderCashflow(); return; }
+  if(code==='Equity')        { renderEigenkapital(); return; }
+  if(code==='fixed_assets')  { renderAnlagenspiegel(); return; }
+  if(code==='konto_bilanz')  { renderKontenNachweis('bilanz'); return; }
+  if(code==='konto_guv')     { renderKontenNachweis('guv'); return; }
+  // Default generic sheet
+  renderGenericSheet(code);
+}
+
+// ─── Sheet header helper ──────────────────────────────────────────────────────
+function sheetHeader(code){
+  const tbl=LE_TABLES.find(t=>t.code===code);
+  const st=getSt(code);
+  return `<div style="margin-bottom:14px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+    <a onclick="showView('dashboard')" style="color:var(--muted);cursor:pointer;font-size:12px">← Übersicht</a>
+    <span style="color:var(--muted2)">›</span>
+    <span style="font-size:12px;color:var(--muted)">${tbl?esc(tbl.label):esc(code)}</span>
+  </div>
+  <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:16px;flex-wrap:wrap">
+    <div>
+      <div style="font-size:11px;color:var(--muted2);margin-bottom:3px">
+        Nr. ${tbl?tbl.nr:'—'} · ${tbl?(tbl.verantw==='system'?'System (LucaNet)':'Local Finance'):''} · ${tbl?esc(tbl.std):''}
+      </div>
+      <h2 style="font-size:18px;font-weight:700;margin-bottom:3px">${tbl?esc(tbl.label):esc(code)}</h2>
+      <div style="font-size:12px;color:var(--muted)">${tbl?esc(tbl.en):''}</div>
+    </div>
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+      ${stBadge(st.status)}
+      ${pruefBadge(st.pruefstatus)}
+      <button class="btn xs" onclick="cycleStatus('${esc(code)}')">Status</button>
+      <button class="btn xs" onclick="cyclePruef('${esc(code)}')">Prüfer</button>
+      <button class="btn xs" onclick="exportSheetExcel('${esc(code)}')">⬇ Excel</button>
+      <button class="btn xs primary" onclick="lucaNetImport()">🔗 Import</button>
+    </div>
+  </div>`;
+}
+
+// ─── RENDER: Financial Report (Bilanz / GuV) ──────────────────────────────────
+let _finTab = 'overview';
+function renderFinancialReport(code, label, en, std){
+  const mc=document.getElementById('mainContent');
+  const co=getCo(_selCo||'');
+  const cur=co?co.currency:'EUR';
+  const yr=parseInt(_year);
+  const isBilanz = code==='balance_sheet';
+  const lnKey = isBilanz ? 'balance_sheet' : 'pnl';
+  const hasLnData = _lnData[lnKey] && _lnData[lnKey].length > 0;
+  const rows = isBilanz ? getBilanzRows(yr,cur) : getGuvRows(yr,cur);
+
+  const lnBadge = hasLnData
+    ? `<span style="font-size:10px;background:rgba(0,200,100,0.15);color:var(--ok);border:1px solid var(--ok);border-radius:4px;padding:2px 7px;margin-left:8px">● LucaNet</span>`
+    : `<span style="font-size:10px;background:rgba(128,128,128,0.12);color:var(--muted);border:1px solid var(--muted2);border-radius:4px;padding:2px 7px;margin-left:8px">Keine Daten</span>`;
+
+  mc.innerHTML= sheetHeader(code) + lnBadge + `
+    <div class="tab-bar" style="margin-top:10px">
+      <div class="tab${_finTab==='overview'?' active':''}" onclick="_finTab='overview';renderFinancialReport('${esc(code)}','${esc(label)}','${esc(en)}','${esc(std)}')">Übersicht</div>
+      <div class="tab${_finTab==='accounts'?' active':''}" onclick="_finTab='accounts';renderFinancialReport('${esc(code)}','${esc(label)}','${esc(en)}','${esc(std)}')">Konten</div>
+      <div class="tab${_finTab==='compare'?' active':''}" onclick="_finTab='compare';renderFinancialReport('${esc(code)}','${esc(label)}','${esc(en)}','${esc(std)}')">Vorjahresvergleich</div>
+      <div class="tab${_finTab==='delta'?' active':''}" onclick="_finTab='delta';renderFinancialReport('${esc(code)}','${esc(label)}','${esc(en)}','${esc(std)}')">Abweichungsanalyse</div>
+      <div class="tab${_finTab==='comments'?' active':''}" onclick="_finTab='comments';renderFinancialReport('${esc(code)}','${esc(label)}','${esc(en)}','${esc(std)}')">Kommentare</div>
+    </div>
+    ${_finTab==='overview'?renderFinOverview(rows,cur,yr,isBilanz):
+      _finTab==='accounts'?renderFinAccounts(cur,yr,isBilanz):
+      _finTab==='compare'?renderFinCompare(rows,cur,yr):
+      _finTab==='delta'?renderFinDelta(rows,cur,yr):
+      renderFinComments(code)}`;
+}
+
+function fmtNum(n){ return n==null?'—':n.toLocaleString('de-DE',{minimumFractionDigits:0,maximumFractionDigits:0}); }
+function fmtDelta(a,b){ const d=a-b; const pct=b!==0?((d/Math.abs(b))*100).toFixed(1):0;
+  const cls=d>=0?'delta-pos':'delta-neg'; const sign=d>=0?'+':'';
+  return `<span class="${cls}">${sign}${fmtNum(d)}</span> <span class="${cls}" style="font-size:10px">(${sign}${pct}%)</span>`; }
+
+function _lnOidNum(oid){ const m=oid.match(/oid=(\d+)/); return m?m[1]:''; }
+function _lnIsAssetSection(pos){
+  const p=pos.toLowerCase();
+  return p.includes('asset') || p.includes('aktiv') || p.includes('property') ||
+         p.includes('equipment') || p.includes('intangible') || p.includes('inventory') ||
+         p.includes('receivable') || p.includes('cash') || p.includes('bank') ||
+         p.includes('prepaid') || p.includes('deferred tax asset') || p.includes('other current');
+}
+function _lnRowsToSections(rows, secA, secB){
+  // Split rows into two sections by keyword; rows that match neither go to secA
+  const a=[], b=[];
+  let lastSection=secA;
+  rows.forEach(r=>{
+    const p=r.position.toLowerCase();
+    // Detect section boundary by prominent top-level labels
+    if(p==='assets'||p==='total assets'||p.startsWith('total asset')||
+       (p.includes('asset')&&!p.includes('liabilit')&&!p.includes('equity'))){
+      lastSection=secA;
+    } else if(p.includes('liabilit')||p.includes('equity')||p==='equity and liabilities'||
+              p==='liabilities and equity'||p.includes('passiva')||
+              (p.includes('capital')&&!p.includes('work'))){
+      lastSection=secB;
+    }
+    const row={pos:_lnOidNum(r.oid), lbl:r.position, cur:r.value, py:r.value_prev||0};
+    // Mark totals: rows where label starts with "Total" or "Gesamt" or is exactly the section name
+    if(p.startsWith('total ')||p==='total assets'||p==='total equity and liabilities'||
+       p==='total liabilities and equity'||p.startsWith('gesamt')){
+      row.total=true;
+    }
+    if(lastSection===secA) a.push(row); else b.push(row);
+  });
+  const sections=[];
+  if(a.length) sections.push({section:secA, rows:a});
+  if(b.length) sections.push({section:secB, rows:b});
+  // If splitting failed put everything in one section
+  if(!sections.length) return [{section:secA+' / '+secB, rows:rows.map(r=>({pos:_lnOidNum(r.oid),lbl:r.position,cur:r.value,py:r.value_prev||0}))}];
+  return sections;
+}
+
+function getBilanzRows(yr,cur){
+  if(_lnData.balance_sheet && _lnData.balance_sheet.length){
+    return _lnRowsToSections(_lnData.balance_sheet,'Aktiva','Passiva');
+  }
+  return [];
+}
+
+// Mapping LucaNet EN → GuV-Anzeige DE (position-Name auf Kleinschreibung)
+const _PNL_MAP = {
+  'revenues':                                     {lbl:'Umsatzerlöse',              sec:'Erträge',       sort:10, subtotal:false, total:false},
+  'cost materials':                               {lbl:'Materialaufwand',            sec:'Aufwendungen',  sort:20},
+  'cost of goods sold':                           {lbl:'Wareneinsatz',               sec:'Aufwendungen',  sort:30},
+  'gross profit on sale':                         {lbl:'Bruttoergebnis vom Umsatz',  sec:'Erträge',       sort:40, subtotal:true},
+  'cost of r&d':                                  {lbl:'F&E-Aufwendungen',           sec:'Aufwendungen',  sort:50},
+  'selling expenses':                             {lbl:'Vertriebskosten',            sec:'Aufwendungen',  sort:60},
+  'general admin expenses':                       {lbl:'Allg. Verwaltungskosten',    sec:'Aufwendungen',  sort:70},
+  'operational result':                           {lbl:'Betriebsergebnis (EBIT)',    sec:'Aufwendungen',  sort:80, subtotal:true},
+  'other operating income & expenses':            {lbl:'Sonstige betr. Erträge/Aufw.',sec:'Aufwendungen',sort:90},
+  'exchange gains / losses':                      {lbl:'Wechselkursgewinne/-verluste',sec:'Aufwendungen',sort:100},
+  'financial result':                             {lbl:'Finanzergebnis',             sec:'Aufwendungen',  sort:110, subtotal:true},
+  'interest income loans rcble. and fin. recv.':  {lbl:'Zinserträge (Darlehen/Ford.)',sec:'Aufwendungen',sort:120},
+  'interest expense financial debt (flac)':       {lbl:'Zinsaufw. Finanzschulden',   sec:'Aufwendungen',sort:130},
+  'other interest expense':                       {lbl:'Sonstige Zinsaufwendungen',  sec:'Aufwendungen',sort:140},
+  'earnings before tax':                          {lbl:'Ergebnis vor Steuern',       sec:'Aufwendungen',sort:150, subtotal:true},
+  'taxes':                                        {lbl:'Ertragsteuern',              sec:'Aufwendungen',sort:160},
+  'net income (ukv)':                             {lbl:'Jahresüberschuss (UKV)',     sec:'Aufwendungen',sort:170, total:true},
+};
+function getGuvRows(yr,cur){
+  if(_lnData.pnl && _lnData.pnl.length){
+    const ertraege=[], aufwendungen=[];
+    _lnData.pnl.forEach(r=>{
+      const key=(r.position||'').toLowerCase().trim();
+      const m=_PNL_MAP[key];
+      const row={
+        pos: _lnOidNum(r.oid),
+        lbl: m?m.lbl:r.position,
+        cur: r.value,
+        py:  r.value_prev||0,
+        subtotal: m?!!m.subtotal:false,
+        total:    m?!!m.total:false,
+      };
+      if(m&&m.sec==='Erträge') ertraege.push(row);
+      else aufwendungen.push(row);
+    });
+    const sections=[];
+    if(ertraege.length) sections.push({section:'Erträge (LucaNet)',  rows:ertraege});
+    if(aufwendungen.length) sections.push({section:'Aufwendungen & Ergebnis (LucaNet)', rows:aufwendungen});
+    if(sections.length) return sections;
+  }
+  return [];
+}
+
+function renderFinOverview(sections,cur,yr,isBilanz){
+  if(!sections.length){
+    return `<div style="padding:60px 20px;text-align:center;color:var(--muted)">
+      <div style="font-size:36px;margin-bottom:12px">📭</div>
+      <div style="font-size:15px;font-weight:600;margin-bottom:6px">Keine LucaNet-Daten für GJ ${yr}</div>
+      <div style="font-size:12px;color:var(--muted2);margin-bottom:16px">Bitte LucaNet-Import starten oder Excel-Werte für dieses Geschäftsjahr eintragen.</div>
+      <button class="btn xs primary" onclick="showView('lucanet')">→ LucaNet-Import</button>
+    </div>`;
+  }
+  const allRows=sections.flatMap(s=>s.rows||[]);
+  const umsatz=sections[0]?.rows[0]?.cur||0;
+  const ebitRow=allRows.find(r=>r.subtotal&&r.lbl&&r.lbl.includes('EBIT'));
+  const netRow=allRows.find(r=>r.total);
+  const _pct=(v,b)=>b!==0?((v/b)*100).toFixed(1)+'%':'—';
+  const ebitMarge=ebitRow?_pct(ebitRow.cur,umsatz):'—';
+  const netMarge=netRow?_pct(netRow.cur,umsatz):'—';
+  const bilanzTotal=isBilanz?(sections[0]?.rows.find(r=>r.total)?.cur||0):0;
+  return `<div class="detail-layout">
+    <div>
+      ${sections.map(sec=>`
+        <div class="fin-wrap" style="margin-bottom:14px">
+          <table class="fin-table">
+            <thead><tr>
+              <th style="text-align:left;width:46px">Pos.</th>
+              <th style="text-align:left">Bezeichnung</th>
+              <th>31.12.${yr} (${cur})</th>
+              <th>31.12.${yr-1} (${cur})</th>
+              <th>Δ absolut</th>
+              <th>Status</th>
+            </tr></thead>
+            <tbody>
+              <tr class="section-hd"><td colspan="6">${esc(sec.section)}</td></tr>
+              ${sec.rows.map(r=>{
+                const delta=r.cur!=null&&r.py!=null?fmtDelta(r.cur,r.py):'—';
+                return `<tr class="${r.total?'total':r.subtotal?'subtotal':''}">
+                  <td>${esc(r.pos||'')}</td>
+                  <td>${esc(r.lbl)}</td>
+                  <td>${r.cur!=null?fmtNum(r.cur):'—'}</td>
+                  <td style="color:var(--muted)">${r.py!=null?fmtNum(r.py):'—'}</td>
+                  <td>${r.cur!=null&&r.py!=null?delta:'—'}</td>
+                  <td>${r.total?'<span class="val-ok">✓</span>':'<span class="val-dash">–</span>'}</td>
+                </tr>`;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>`).join('')}
+    </div>
+    <div>
+      <div class="right-panel">
+        <div class="rp-section">
+          <div class="rp-title">Kennzahlen</div>
+          ${isBilanz?`
+          <div class="rp-row"><span class="rp-key">Bilanzsumme</span><span class="rp-val">${fmtNum(bilanzTotal)} ${cur}</span></div>
+          <div class="rp-row"><span class="rp-key">Eigenkapitalquote</span><span class="rp-val">—</span></div>
+          <div class="rp-row"><span class="rp-key">Anlagenintensität</span><span class="rp-val">—</span></div>
+          <div class="rp-row"><span class="rp-key">Liquidität I</span><span class="rp-val">—</span></div>
+          `:`
+          <div class="rp-row"><span class="rp-key">Umsatz</span><span class="rp-val">${fmtNum(umsatz)} ${cur}</span></div>
+          <div class="rp-row"><span class="rp-key">EBIT-Marge</span><span class="rp-val">${ebitMarge}</span></div>
+          <div class="rp-row"><span class="rp-key">Netto-Marge</span><span class="rp-val">${netMarge}</span></div>
+          `}
+        </div>
+        <div class="rp-section">
+          <div class="rp-title">Nachweise</div>
+          ${['Bestätigungsschreiben Bank','Inventurliste Vorräte','Debitoren-Saldenliste','Kreditoren-Saldenliste']
+            .map(d=>`<div class="rp-row"><span class="rp-key">${esc(d)}</span>
+              <span class="rp-val" style="color:var(--muted)">fehlt</span></div>`).join('')}
+          <button class="btn xs" style="margin-top:8px" onclick="showView('dokumente')">📁 Dokumente hochladen</button>
+        </div>
+        <div class="rp-section">
+          <div class="rp-title">Rückfragen</div>
+          ${_queries.length?_queries.slice(0,3).map(q=>`<div class="rq-item" style="padding:4px 0">
+            <div class="rq-dot"></div>
+            <div class="rq-body"><div class="rq-text">${esc(q.text)}</div></div>
+          </div>`).join(''):'<div style="color:var(--muted);font-size:11px">Keine offenen Rückfragen</div>'}
+          <button class="btn xs" style="margin-top:8px" onclick="openAddQuery('${isBilanz?'balance_sheet':'pnl'}')">+ Rückfrage</button>
+        </div>
+      </div>
+    </div>
+  </div>`;
+}
+
+function renderFinAccounts(cur,yr,isBilanz){
+  const accounts=isBilanz?[
+    {kto:'0010','bez':'Grundstücke und Bauten','lkto':'Anlagevermögen','saldo':Math.round(34500000*0.86)},
+    {kto:'0020','bez':'Techn. Anlagen und Maschinen','lkto':'Anlagevermögen','saldo':Math.round(53154300*0.86)},
+    {kto:'0030','bez':'BGA','lkto':'Anlagevermögen','saldo':Math.round(12340000*0.86)},
+    {kto:'1100','bez':'Forderungen aus L+L','lkto':'Umlaufvermögen','saldo':Math.round(122456000*0.86)},
+    {kto:'1200','bez':'Bankguthaben','lkto':'Umlaufvermögen','saldo':Math.round(32703700*0.86)},
+    {kto:'3100','bez':'Verbindl. aus L+L','lkto':'Verbindlichkeiten','saldo':Math.round(-68900900*0.86)},
+  ]:[
+    {kto:'8000','bez':'Umsatzerlöse Inland','lkto':'Erträge','saldo':Math.round(198300000*0.86)},
+    {kto:'8100','bez':'Umsatzerlöse Ausland','lkto':'Erträge','saldo':Math.round(186900000*0.86)},
+    {kto:'5000','bez':'Materialaufwand','lkto':'Aufwendungen','saldo':Math.round(-198400000*0.86)},
+    {kto:'6000','bez':'Lohn und Gehalt','lkto':'Aufwendungen','saldo':Math.round(-89300000*0.86)},
+    {kto:'6200','bez':'Abschreibungen','lkto':'Aufwendungen','saldo':Math.round(-24600000*0.86)},
+  ];
+  return `<div class="filter-bar">
+    <select class="sel" style="min-width:160px"><option>Alle Kontengruppen</option><option>Anlagevermögen</option><option>Umlaufvermögen</option><option>Verbindlichkeiten</option></select>
+    <div class="tbl-search"><span class="tbl-search-icon">🔍</span><input type="text" placeholder="Konto suchen…" style="width:100%;background:var(--bg3);border:1px solid var(--brd);color:var(--text);border-radius:7px;padding:6px 9px 6px 28px;font-size:12px;font-family:inherit;outline:none"></div>
+    <select class="sel"><option>${cur}</option><option>EUR</option></select>
+    <div class="tbl-spacer"></div>
+    <button class="btn sm" onclick="exportSheetExcel('accounts')">⬇ Excel</button>
+  </div>
+  <div class="fin-wrap">
+    <table class="fin-table">
+      <thead><tr><th style="text-align:left">Konto</th><th style="text-align:left">Bezeichnung</th><th style="text-align:left">Kontengruppe</th><th>Saldo 31.12.${yr} (${cur})</th></tr></thead>
+      <tbody>
+        ${accounts.map(a=>`<tr>
+          <td style="text-align:left;color:var(--blue)">${esc(a.kto)}</td>
+          <td style="text-align:left">${esc(a.bez)}</td>
+          <td style="text-align:left;color:var(--muted)">${esc(a.lkto)}</td>
+          <td class="${a.saldo>=0?'pos-num':'neg-num'}" style="text-align:right">${fmtNum(a.saldo)}</td>
+        </tr>`).join('')}
+      </tbody>
+    </table>
+  </div>
+  <div style="font-size:11px;color:var(--muted);text-align:center;margin-top:8px">
+    Zeige ${accounts.length} Konten · <a onclick="renderKontenNachweis('${isBilanz?'bilanz':'guv'}')" style="color:var(--le);cursor:pointer">Vollständige Kontenübersicht anzeigen</a>
+  </div>`;
+}
+
+function renderFinCompare(sections,cur,yr){
+  return `<div class="fin-wrap">
+    <table class="fin-table">
+      <thead><tr>
+        <th style="text-align:left;width:46px">Pos.</th>
+        <th style="text-align:left">Bezeichnung</th>
+        <th>31.12.${yr} (${cur})</th>
+        <th>31.12.${yr-1} (${cur})</th>
+        <th>Δ absolut</th>
+        <th>Δ %</th>
+      </tr></thead>
+      <tbody>
+        ${sections.flatMap(sec=>[
+          `<tr class="section-hd"><td colspan="6">${esc(sec.section)}</td></tr>`,
+          ...sec.rows.map(r=>{
+            const d=r.cur!=null&&r.py!=null?r.cur-r.py:null;
+            const pct=d!=null&&r.py!==0?((d/Math.abs(r.py))*100).toFixed(1):null;
+            return `<tr class="${r.total?'total':r.subtotal?'subtotal':''}">
+              <td>${esc(r.pos||'')}</td><td>${esc(r.lbl)}</td>
+              <td>${r.cur!=null?fmtNum(r.cur):'—'}</td>
+              <td style="color:var(--muted)">${r.py!=null?fmtNum(r.py):'—'}</td>
+              <td>${d!=null?`<span class="${d>=0?'delta-pos':'delta-neg'}">${d>=0?'+':''}${fmtNum(d)}</span>`:'—'}</td>
+              <td>${pct!=null?`<span class="${parseFloat(pct)>=0?'delta-pos':'delta-neg'}">${parseFloat(pct)>=0?'+':''}${pct}%</span>`:'—'}</td>
+            </tr>`;}).join('')
+        ]).join('')}
+      </tbody>
+    </table>
+  </div>`;
+}
+
+function renderFinDelta(sections,cur,yr){
+  const significant=sections.flatMap(sec=>sec.rows.filter(r=>!r.total&&!r.subtotal&&r.cur&&r.py&&Math.abs(r.cur-r.py)/Math.max(Math.abs(r.py),1)>0.05));
+  return `<div class="panel" style="margin-bottom:14px">
+    <div class="panel-hd"><span class="panel-title">Wesentliche Abweichungen (&gt;5%)</span></div>
+    <table class="fin-table">
+      <thead><tr>
+        <th style="text-align:left">Pos.</th><th style="text-align:left">Bezeichnung</th>
+        <th>${yr} (${cur})</th><th>${yr-1} (${cur})</th><th>Δ absolut</th><th>Δ %</th><th style="text-align:left">Kommentar</th>
+      </tr></thead>
+      <tbody>
+        ${significant.map(r=>{
+          const d=r.cur-r.py; const pct=r.py!==0?((d/Math.abs(r.py))*100).toFixed(1):0;
+          return `<tr>
+            <td>${esc(r.pos||'')}</td><td>${esc(r.lbl)}</td>
+            <td>${fmtNum(r.cur)}</td><td style="color:var(--muted)">${fmtNum(r.py)}</td>
+            <td><span class="${d>=0?'delta-pos':'delta-neg'}">${d>=0?'+':''}${fmtNum(d)}</span></td>
+            <td><span class="${parseFloat(pct)>=0?'delta-pos':'delta-neg'}">${parseFloat(pct)>=0?'+':''}${pct}%</span></td>
+            <td style="text-align:left"><input type="text" placeholder="Kommentar hinzufügen…" style="background:transparent;border:1px dashed var(--brd);border-radius:4px;padding:3px 7px;font-size:11px;color:var(--text);width:200px;font-family:inherit"></td>
+          </tr>`;}).join('')}
+        ${significant.length===0?'<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:16px">Keine wesentlichen Abweichungen</td></tr>':''}
+      </tbody>
+    </table>
+  </div>`;
+}
+
+function renderFinComments(code){
+  return `<div class="panel">
+    <div class="panel-hd"><span class="panel-title">Kommentare &amp; Erläuterungen</span>
+      <button class="btn xs primary">+ Kommentar</button>
+    </div>
+    <div style="padding:20px;text-align:center;color:var(--muted)">
+      <div style="font-size:28px;margin-bottom:8px">💬</div>
+      <div>Noch keine Kommentare vorhanden.</div>
+      <div style="font-size:11px;margin-top:4px">Kommentare werden beim Einreichen zur Prüfung angezeigt.</div>
+    </div>
+  </div>`;
+}
+
+// ─── RENDER: Cashflow ────────────────────────────────────────────────────────
+function renderCashflow(){
+  const co=getCo(_selCo||''); const cur=co?co.currency:'EUR';
+  const mc=document.getElementById('mainContent'); const yr=parseInt(_year);
+
+  // LucaNet-Daten verwenden wenn vorhanden
+  if(_lnData.cashflow && _lnData.cashflow.length){
+    const rows=_lnData.cashflow;
+    // Summen aus LucaNet-Positionen ermitteln
+    const findVal=(keyword)=>{
+      const r=rows.find(x=>x.position.toLowerCase().includes(keyword.toLowerCase()));
+      return r?r.value:null;
+    };
+    const opRow=rows.find(x=>{const p=x.position.toLowerCase();return p.includes('operating')||p.includes('laufend')||p.includes('geschäftstätigkeit');});
+    const invRow=rows.find(x=>{const p=x.position.toLowerCase();return p.includes('invest');});
+    const finRow=rows.find(x=>{const p=x.position.toLowerCase();return p.includes('financ')||p.includes('finanzier');});
+    const op=opRow?opRow.value:0, inv=invRow?invRow.value:0, fin=finRow?finRow.value:0;
+    mc.innerHTML= sheetHeader('cashflow') + `
+      <div class="kpi-grid">
+        <div class="kpi-box">
+          <div class="kpi-box-icon">🏭</div>
+          <div class="kpi-box-title">Laufende Geschäftstätigkeit</div>
+          <div class="kpi-box-value" style="color:${op>=0?'var(--ok)':'var(--err)'}">${fmtNum(op)} ${cur}</div>
+          <div class="kpi-box-sub">Operativer Cashflow</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-box-icon">🏗</div>
+          <div class="kpi-box-title">Investitionstätigkeit</div>
+          <div class="kpi-box-value" style="color:${inv>=0?'var(--ok)':'var(--err)'}">${fmtNum(inv)} ${cur}</div>
+          <div class="kpi-box-sub">Investitions-Cashflow</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-box-icon">💳</div>
+          <div class="kpi-box-title">Finanzierungstätigkeit</div>
+          <div class="kpi-box-value" style="color:${fin>=0?'var(--ok)':'var(--err)'}">${fmtNum(fin)} ${cur}</div>
+          <div class="kpi-box-sub">Finanzierungs-Cashflow</div>
+        </div>
+      </div>
+      <div class="fin-wrap">
+        <table class="fin-table">
+          <thead><tr>
+            <th style="text-align:left;width:46px">OID</th>
+            <th style="text-align:left">Bezeichnung</th>
+            <th>${yr} (${cur})</th><th>${yr-1} (${cur})</th>
+          </tr></thead>
+          <tbody>
+            ${rows.map(r=>{
+              const p=r.position.toLowerCase();
+              const isTotal=p.startsWith('total')||p.startsWith('net ')||p.startsWith('gesamt');
+              const isSub=p.includes('subtotal');
+              return `<tr class="${isTotal?'total':isSub?'subtotal':''}">
+                <td style="font-size:10px;color:var(--muted2)">${_lnOidNum(r.oid)}</td>
+                <td>${esc(r.position)}</td>
+                <td>${fmtNum(r.value)}</td>
+                <td style="color:var(--muted)">${r.value_prev!=null?fmtNum(r.value_prev):'—'}</td>
+              </tr>`;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>`;
+    return;
+  }
+
+  // Demo-Daten (Fallback)
+  const m=cur==='CNY'?1:cur==='INR'?9.5:cur==='KRW'?1400:cur==='USD'?0.92:cur==='JPY'?145:1;
+  const b=(n)=>Math.round(n*m*1000);
+  const operating=b(42300), investing=b(-28700), financing=b(-9800);
+  mc.innerHTML= sheetHeader('cashflow') + `
+    <div class="kpi-grid">
+      <div class="kpi-box">
+        <div class="kpi-box-icon">🏭</div>
+        <div class="kpi-box-title">Laufende Geschäftstätigkeit</div>
+        <div class="kpi-box-value" style="color:var(--ok)">${fmtNum(operating)} ${cur} <span style="font-size:10px;color:var(--warn)">(Demo)</span></div>
+        <div class="kpi-box-sub">Operativer Cashflow</div>
+      </div>
+      <div class="kpi-box">
+        <div class="kpi-box-icon">🏗</div>
+        <div class="kpi-box-title">Investitionstätigkeit</div>
+        <div class="kpi-box-value" style="color:var(--err)">${fmtNum(investing)} ${cur} <span style="font-size:10px;color:var(--warn)">(Demo)</span></div>
+        <div class="kpi-box-sub">Investitions-Cashflow</div>
+      </div>
+      <div class="kpi-box">
+        <div class="kpi-box-icon">💳</div>
+        <div class="kpi-box-title">Finanzierungstätigkeit</div>
+        <div class="kpi-box-value" style="color:var(--err)">${fmtNum(financing)} ${cur} <span style="font-size:10px;color:var(--warn)">(Demo)</span></div>
+        <div class="kpi-box-sub">Finanzierungs-Cashflow</div>
+      </div>
+    </div>
+    <div style="text-align:center;padding:20px;color:var(--warn);font-size:12px">
+      ⚠ Keine LucaNet-Daten importiert – Demo-Werte werden angezeigt.
+      <a onclick="showView('lucanet')" style="cursor:pointer;color:var(--accent);margin-left:8px">→ Excel importieren</a>
+    </div>`;
+}
+
+// ─── RENDER: Eigenkapital ────────────────────────────────────────────────────
+function renderEigenkapital(){
+  const co=getCo(_selCo||''); const cur=co?co.currency:'EUR';
+  const mc=document.getElementById('mainContent'); const yr=parseInt(_year);
+  const m=cur==='CNY'?1:cur==='INR'?9.5:cur==='KRW'?1400:cur==='USD'?0.92:cur==='JPY'?145:1;
+  const b=(n)=>Math.round(n*m*1000);
+  const cols=['Gezeichnetes Kapital','Kapitalrücklage','Gewinnrücklagen','OCI','Jahresüberschuss','Gesamt'];
+  const rows=[
+    {mov:'Stand 01.01.'+yr,       vals:[b(50000),b(30000),b(65300),b(1200),b(12900),b(159400)]},
+    {mov:'Jahresüberschuss',       vals:[0,0,0,0,b(15430),b(15430)]},
+    {mov:'OCI (kumuliert)',        vals:[0,0,0,b(430),0,b(430)]},
+    {mov:'Gewinnrücklagenzuführ.', vals:[0,0,b(12900),0,b(-12900),0]},
+    {mov:'Dividendenausschüttung', vals:[0,0,0,0,b(-3400),b(-3400)]},
+    {mov:'Stand 31.12.'+yr,       vals:[b(50000),b(30000),b(78200),b(1630),b(12030),b(171860)],total:true},
+  ];
+  mc.innerHTML= sheetHeader('Equity') + `
+    <div class="eq-wrap">
+      <table class="eq-table">
+        <thead><tr>
+          <th>Bewegung</th>
+          ${cols.map(c=>`<th>${esc(c)}<br><span style="font-weight:400;font-size:10px">(${cur})</span></th>`).join('')}
+        </tr></thead>
+        <tbody>
+          ${rows.map(r=>`<tr class="${r.total?'eq-total':''}">
+            <td>${esc(r.mov)}</td>
+            ${r.vals.map(v=>`<td class="${v>0?'delta-pos':v<0?'delta-neg':''}">${v===0?'—':fmtNum(v)}</td>`).join('')}
+          </tr>`).join('')}
+        </tbody>
+      </table>
+    </div>
+    <div style="font-size:11px;color:var(--muted);margin-top:10px;padding:0 4px">
+      Eigenkapital zum 31.12.${yr}: <strong style="color:var(--ok)">${fmtNum(rows[rows.length-1].vals[5])} ${cur}</strong>
+      · Veränderung: <span class="delta-pos">+${fmtNum(rows[rows.length-1].vals[5]-rows[0].vals[5])} ${cur}</span>
+    </div>`;
+}
+
+// ─── RENDER: Anlagenspiegel ──────────────────────────────────────────────────
+let _asTab='movement';
+function renderAnlagenspiegel(){
+  const co=getCo(_selCo||''); const cur=co?co.currency:'EUR';
+  const mc=document.getElementById('mainContent'); const yr=parseInt(_year);
+  const m=cur==='CNY'?1:cur==='INR'?9.5:cur==='KRW'?1400:cur==='USD'?0.92:cur==='JPY'?145:1;
+  const b=(n)=>Math.round(n*m*1000);
+  mc.innerHTML= sheetHeader('fixed_assets') + `
+    <div class="tab-bar">
+      <div class="tab${_asTab==='movement'?' active':''}" onclick="_asTab='movement';renderAnlagenspiegel()">Anlagenspiegel</div>
+      <div class="tab${_asTab==='accounts'?' active':''}" onclick="_asTab='accounts';renderAnlagenspiegel()">Alle Konten</div>
+      <div class="tab${_asTab==='docs'?' active':''}" onclick="_asTab='docs';renderAnlagenspiegel()">Dokumente</div>
+    </div>
+    ${_asTab==='movement'?renderAsMovement(b,cur,yr):
+      _asTab==='accounts'?renderAsAccounts(b,cur,yr):
+      renderAsDocs()}`;
+}
+
+function renderAsMovement(b,cur,yr){
+  const cats=[
+    {cat:'Immaterielle Vermögenswerte',ak:b(4200),zug:b(890),abg:b(320),abschr:b(2300),bw:b(2470)},
+    {cat:'Grundstücke und Bauten',     ak:b(45000),zug:b(2100),abg:b(0),abschr:b(1800),bw:b(45300)},
+    {cat:'Techn. Anlagen/Maschinen',   ak:b(98700),zug:b(12400),abg:b(3200),abschr:b(12800),bw:b(95100)},
+    {cat:'BGA',                        ak:b(18900),zug:b(3200),abg:b(1100),abschr:b(3400),bw:b(17600)},
+    {cat:'Nutzungsrechte (IFRS 16)',   ak:b(14500),zug:b(4200),abg:b(0),abschr:b(3800),bw:b(14900)},
+  ];
+  const totals={ak:cats.reduce((s,c)=>s+c.ak,0),zug:cats.reduce((s,c)=>s+c.zug,0),abg:cats.reduce((s,c)=>s+c.abg,0),abschr:cats.reduce((s,c)=>s+c.abschr,0),bw:cats.reduce((s,c)=>s+c.bw,0)};
+  return `<div class="fin-wrap">
+    <table class="fin-table">
+      <thead><tr>
+        <th style="text-align:left">Kategorie</th>
+        <th>AK/HK<br>01.01.${yr}</th>
+        <th>Zugänge</th><th>Abgänge</th>
+        <th>Abschreibungen<br>kumuliert</th>
+        <th>Buchwert<br>31.12.${yr}</th>
+      </tr></thead>
+      <tbody>
+        ${cats.map(c=>`<tr>
+          <td style="text-align:left">${esc(c.cat)}</td>
+          <td>${fmtNum(c.ak)}</td>
+          <td class="delta-pos">+${fmtNum(c.zug)}</td>
+          <td class="delta-neg">${c.abg?fmtNum(-c.abg):'—'}</td>
+          <td style="color:var(--muted)">${fmtNum(-c.abschr)}</td>
+          <td style="font-weight:700">${fmtNum(c.bw)}</td>
+        </tr>`).join('')}
+        <tr class="total">
+          <td style="text-align:left">Gesamt</td>
+          <td>${fmtNum(totals.ak)}</td>
+          <td class="delta-pos">+${fmtNum(totals.zug)}</td>
+          <td class="delta-neg">${fmtNum(-totals.abg)}</td>
+          <td style="color:var(--muted)">${fmtNum(-totals.abschr)}</td>
+          <td style="font-weight:700;color:var(--ok)">${fmtNum(totals.bw)}</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>`;
+}
+
+function renderAsAccounts(b,cur,yr){
+  const accounts=[
+    {kto:'0010',bez:'Grundstücke',gruppe:'A.II',hk:b(22000),kum:b(0),bw:b(22000)},
+    {kto:'0011',bez:'Gebäude',gruppe:'A.II',hk:b(23000),kum:b(-8200),bw:b(14800)},
+    {kto:'0100',bez:'Maschinen',gruppe:'A.II',hk:b(98700),kum:b(-35400),bw:b(63300)},
+    {kto:'0200',bez:'BGA',gruppe:'A.III',hk:b(18900),kum:b(-7500),bw:b(11400)},
+    {kto:'0500',bez:'GWG',gruppe:'A.III',hk:b(1200),kum:b(-1100),bw:b(100)},
+    {kto:'0700',bez:'ROU Leasing',gruppe:'A.IV',hk:b(14500),kum:b(-3800),bw:b(10700)},
+  ];
+  return `<div class="filter-bar">
+    <select class="sel"><option>Alle Kontengruppen</option><option>A.I Immateriell</option><option>A.II Sachanlagen</option><option>A.III BGA</option><option>A.IV Nutzungsrechte</option></select>
+    <div class="tbl-search"><span class="tbl-search-icon">🔍</span><input type="text" placeholder="Konto / Bezeichnung…" style="width:100%;background:var(--bg3);border:1px solid var(--brd);color:var(--text);border-radius:7px;padding:6px 9px 6px 28px;font-size:12px;font-family:inherit;outline:none"></div>
+    <button class="btn sm" onclick="exportSheetExcel('fixed_assets_accounts')">⬇ Excel</button>
+  </div>
+  <div class="fin-wrap">
+    <table class="fin-table">
+      <thead><tr>
+        <th style="text-align:left">Konto</th><th style="text-align:left">Bezeichnung</th><th style="text-align:left">Gruppe</th>
+        <th>HK/AK kumuliert</th><th>Abschr. kumuliert</th><th>Buchwert 31.12.${yr}</th>
+      </tr></thead>
+      <tbody>
+        ${accounts.map(a=>`<tr>
+          <td style="text-align:left;color:var(--blue)">${esc(a.kto)}</td>
+          <td style="text-align:left">${esc(a.bez)}</td>
+          <td style="text-align:left;color:var(--muted)">${esc(a.gruppe)}</td>
+          <td>${fmtNum(a.hk)}</td>
+          <td class="delta-neg">${fmtNum(a.kum)}</td>
+          <td style="font-weight:700">${fmtNum(a.bw)}</td>
+        </tr>`).join('')}
+      </tbody>
+    </table>
+  </div>`;
+}
+
+function renderAsDocs(){
+  return renderDocTabContent('fixed_assets','Alle Dokumente','Nachweise','Bestätigungen','Importe');
+}
+
+// ─── RENDER: Kontennachweis ──────────────────────────────────────────────────
+let _kontenPage=0; const _kontenPerPage=15;
+function renderKontenNachweis(type){
+  const isBilanz=type==='bilanz';
+  const code=isBilanz?'konto_bilanz':'konto_guv';
+  const co=getCo(_selCo||''); const cur=co?co.currency:'EUR';
+  const mc=document.getElementById('mainContent'); const yr=parseInt(_year);
+  const m=cur==='CNY'?1:cur==='INR'?9.5:cur==='KRW'?1400:cur==='USD'?0.92:cur==='JPY'?145:1;
+  const b=(n)=>Math.round(n*m*1000);
+  // Generate demo accounts
+  const allAccounts=[];
+  if(isBilanz){
+    const groups=[['0','Anlagevermögen',8],['1','Umlaufvermögen',12],['3','Verbindlichkeiten',9],['2','Eigenkapital',5]];
+    groups.forEach(([prefix,grp,cnt])=>{ for(let i=0;i<cnt;i++){
+      allAccounts.push({kto:prefix+(10+i*10).toString().padStart(3,'0'),bez:grp+' Konto '+String(i+1).padStart(2,'0'),
+        gruppe:grp,saldo:b((Math.random()-.3)*50000)});
+    }});
+  } else {
+    const groups=[['8','Erträge',8],['5','Materialaufwand',6],['6','Personalaufwand',4],['7','Sonstige Aufwend.',10]];
+    groups.forEach(([prefix,grp,cnt])=>{ for(let i=0;i<cnt;i++){
+      allAccounts.push({kto:prefix+(100+i*100).toString().padStart(4,'0'),bez:grp+' '+String(i+1).padStart(2,'0'),
+        gruppe:grp,saldo:b(prefix==='8'?Math.abs(Math.random()*30000):-Math.abs(Math.random()*20000))});
+    }});
+  }
+  const totalPages=Math.ceil(allAccounts.length/_kontenPerPage);
+  const page=allAccounts.slice(_kontenPage*_kontenPerPage,(_kontenPage+1)*_kontenPerPage);
+
+  mc.innerHTML= sheetHeader(code) + `
+    <div class="filter-bar">
+      <select class="sel"><option>Alle Kontengruppen</option>${[...new Set(allAccounts.map(a=>a.gruppe))].map(g=>`<option>${esc(g)}</option>`).join('')}</select>
+      <select class="sel"><option>LucaNet-Konto (alle)</option></select>
+      <select class="sel"><option>${cur}</option><option>EUR</option></select>
+      <div class="tbl-search"><span class="tbl-search-icon">🔍</span><input type="text" placeholder="Konto / Bezeichnung suchen…" style="width:100%;background:var(--bg3);border:1px solid var(--brd);color:var(--text);border-radius:7px;padding:6px 9px 6px 28px;font-size:12px;font-family:inherit;outline:none"></div>
+      <button class="btn sm" onclick="exportSheetExcel('${esc(code)}')">⬇ Excel</button>
+    </div>
+    <div class="fin-wrap">
+      <table class="fin-table">
+        <thead><tr>
+          <th style="text-align:left">Konto</th><th style="text-align:left">Bezeichnung</th>
+          <th style="text-align:left">Gruppe</th><th>Saldo 31.12.${yr} (${cur})</th><th>Saldo 31.12.${yr-1} (${cur})</th><th>Δ</th>
+        </tr></thead>
+        <tbody>
+          ${page.map(a=>{const py=Math.round(a.saldo*(0.85+Math.random()*.3));const d=a.saldo-py;return`<tr>
+            <td style="text-align:left;color:var(--blue)">${esc(a.kto)}</td>
+            <td style="text-align:left">${esc(a.bez)}</td>
+            <td style="text-align:left;color:var(--muted);font-size:11px">${esc(a.gruppe)}</td>
+            <td class="${a.saldo>=0?'':''}">${fmtNum(a.saldo)}</td>
+            <td style="color:var(--muted)">${fmtNum(py)}</td>
+            <td><span class="${d>=0?'delta-pos':'delta-neg'}">${d>=0?'+':''}${fmtNum(d)}</span></td>
+          </tr>`;}).join('')}
+        </tbody>
+      </table>
+    </div>
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-top:10px;font-size:12px;color:var(--muted)">
+      <span>Zeige ${_kontenPage*_kontenPerPage+1}–${Math.min((_kontenPage+1)*_kontenPerPage,allAccounts.length)} von ${allAccounts.length} Konten</span>
+      <div style="display:flex;gap:6px">
+        ${_kontenPage>0?`<button class="btn xs" onclick="_kontenPage--;renderKontenNachweis('${esc(type)}')">‹ Zurück</button>`:''}
+        <span style="padding:3px 8px;background:var(--le-bg);border:1px solid var(--le-brd);border-radius:6px;color:var(--le);font-weight:700">${_kontenPage+1}/${totalPages}</span>
+        ${_kontenPage<totalPages-1?`<button class="btn xs" onclick="_kontenPage++;renderKontenNachweis('${esc(type)}')">Weiter ›</button>`:''}
+      </div>
+    </div>`;
+}
+
+// ─── Note → LucaNet-Position-Keywords ────────────────────────────────────────
+// Jede Note-Code → Array von Suchbegriffen (lowercase), die in _lnData position-Feldern
+// gesucht werden. Treffer werden im Note-Inhalt als Tabelle angezeigt.
+const NOTE_LN_KEYWORDS = {
+  '3':   ['trade receiv','forderungen aus l','accounts receiv','debtors'],
+  '3A':  ['affiliated receiv','verbund','intercompany receiv','group receiv','related party receiv'],
+  '4':   ['other asset','sonstige vermögen','other current','accrued receiv'],
+  '6':   ['prepaid','aktive rechnungsabgrenz','accrued income','deferred charge'],
+  '7':   ['tax receiv','income tax','ertragsteuer','current tax'],
+  '8':   ['cash','bank deposit','liquid','guthaben'],
+  '10':  ['trade payabl','accounts payabl','verbindlichkeit aus l','creditors'],
+  '10A': ['affiliated payabl','verbund payabl','intercompany payabl','group payabl','related party payabl'],
+  '11':  ['bank liabilit','bank loan','borrowing','credit facility','kredit'],
+  '12':  ['other liabilit','sonstige verbindlichkeit','miscellaneous liabilit'],
+  '13':  ['deferred income','passive rechnungsabgrenz','accrual','deferred revenue'],
+  '14':  ['revenue','net sales','umsatz','turnover'],
+  '16':  ['staff cost','personnel','labor cost','wage','salary','personalkost'],
+  '19':  ['deferred tax'],
+  '2':   ['inventor','vorräte','stock'],
+  '9':   ['provision','rückstellung'],
+  '20':  ['lease','ifrs 16','right.of.use','nutzungsrecht'],
+  '22':  ['contingent','eventual'],
+  '24':  ['employee','mitarbeiter','headcount','fte'],
+};
+
+// Sucht in _lnData (balance_sheet + pnl) nach Positionen, die zu einem Note-Code passen.
+function _lnRowsForNote(code){
+  const kwList = NOTE_LN_KEYWORDS[code] || [];
+  if(!kwList.length) return [];
+  const allRows = [...(_lnData.balance_sheet||[]), ...(_lnData.pnl||[])];
+  const seen = new Set();
+  const result = [];
+  kwList.forEach(kw => {
+    const kl = kw.toLowerCase();
+    allRows.forEach(r => {
+      if(r.oid && !seen.has(r.oid) && r.position && r.position.toLowerCase().includes(kl)){
+        seen.add(r.oid);
+        result.push(r);
+      }
+    });
+  });
+  return result;
+}
+
+// ─── RENDER: Generic Sheet ───────────────────────────────────────────────────
+function renderGenericSheet(code){
+  const tbl=LE_TABLES.find(t=>t.code===code);
+  const st=getSt(code);
+  const mc=document.getElementById('mainContent');
+  mc.innerHTML= sheetHeader(code) + `
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px">
+      <div class="panel">
+        <div class="panel-hd"><span class="panel-title">Details</span></div>
+        <table class="sm-table">
+          <tr><td>Status</td><td>${stBadge(st.status)}</td></tr>
+          <tr><td>Prüferstatus</td><td>${pruefBadge(st.pruefstatus)}</td></tr>
+          <tr><td>Validierung</td><td>${valBadge(st.validation_errors,st.validation_warnings)}</td></tr>
+          <tr><td>Letzte Änderung</td><td style="font-size:11px">${st.updated_at?fmtDate(st.updated_at):'—'}</td></tr>
+          <tr><td>Bearbeitet von</td><td style="font-size:11px">${esc(st.updated_by)||'—'}</td></tr>
+          <tr><td>Standard</td><td style="font-size:11px">${tbl?esc(tbl.std):'—'}</td></tr>
+        </table>
+      </div>
+      <div class="panel">
+        <div class="panel-hd"><span class="panel-title">Rückfragen (${_queries.filter(q=>q.sheet_code===code).length})</span>
+          <button class="btn xs" onclick="openAddQuery('${esc(code)}')">+ Neu</button>
+        </div>
+        ${_queries.filter(q=>q.sheet_code===code).map(q=>`
+          <div class="rq-item"><div class="rq-dot"></div>
+            <div class="rq-body"><div class="rq-text">${esc(q.text)}</div></div>
+            <div class="rq-date">${q.due_date?fmtDateShort(q.due_date):'—'}</div>
+          </div>`).join('')||'<div style="color:var(--muted);font-size:12px">Keine Rückfragen</div>'}
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-hd"><span class="panel-title">Inhalt – ${tbl?esc(tbl.label):'Sheet'}</span>
+        <div style="display:flex;gap:8px">
+          <button class="btn sm primary" onclick="lucaNetImport()">🔗 LucaNet-Import</button>
+          <button class="btn sm" onclick="exportSheetExcel('${esc(code)}')">⬇ Excel</button>
+        </div>
+      </div>
+      ${(function(){
+        const lnRows = _lnRowsForNote(code);
+        const co = getCo(_selCo||'');
+        const cur = co ? co.currency : 'EUR';
+        const yr  = parseInt(_year);
+        if(lnRows.length > 0){
+          const rowsHtml = lnRows.map(r=>{
+            const val  = typeof r.value      === 'number' ? r.value      : parseFloat(r.value||0);
+            const prev = typeof r.value_prev === 'number' ? r.value_prev : parseFloat(r.value_prev||0);
+            const d = val - prev;
+            const cls = d >= 0 ? 'delta-pos' : 'delta-neg';
+            return `<tr>
+              <td style="text-align:left;color:var(--muted);font-size:11px">${esc(r.oid||'')}</td>
+              <td style="text-align:left">${esc(r.position||'')}</td>
+              <td>${fmtNum(Math.round(val))}</td>
+              <td style="color:var(--muted)">${fmtNum(Math.round(prev))}</td>
+              <td><span class="${cls}">${d>=0?'+':''}${fmtNum(Math.round(d))}</span></td>
+            </tr>`;
+          }).join('');
+          return `<div style="padding:10px 0 0 0">
+            <div style="font-size:11px;color:var(--muted);margin-bottom:8px">
+              ● LucaNet-Daten — ${lnRows.length} Position(en) · GJ ${yr} · ${cur}
+            </div>
+            <div class="fin-wrap"><table class="fin-table">
+              <thead><tr>
+                <th style="text-align:left">OID</th>
+                <th style="text-align:left">Bezeichnung</th>
+                <th>31.12.${yr} (${cur})</th>
+                <th>31.12.${yr-1} (${cur})</th>
+                <th>Δ</th>
+              </tr></thead>
+              <tbody>${rowsHtml}</tbody>
+            </table></div>
+          </div>`;
+        }
+        // Kein Datensatz gefunden → Placeholder mit Import-Hinweis
+        const hasBs  = (_lnData.balance_sheet||[]).length > 0;
+        const hasPnl = (_lnData.pnl||[]).length > 0;
+        const hasAnyLn = hasBs || hasPnl;
+        // Klassifizierung: welche Datenebene braucht diese Note?
+        const BS_NOTES = new Set(['1','1A','2','3','3A','4','5','6','7','8','9','10','10A','11','12','13','19','20','22']);
+        const isPnlNote = !BS_NOTES.has(code);
+        const hasRelevant = isPnlNote ? hasPnl : hasBs;
+        let warnHtml = '';
+        if (hasAnyLn && !hasRelevant) {
+          const missing = isPnlNote ? 'P&L-Daten' : 'Bilanzdaten';
+          const have    = isPnlNote ? (hasBs ? 'Bilanz-Daten' : '') : (hasPnl ? `${(_lnData.pnl||[]).length} P&amp;L-Positionen` : '');
+          warnHtml = `<div style="font-size:11px;margin-top:6px;color:var(--warn)">
+            ⚠ <strong>${missing} nicht importiert.</strong>${have ? ` (Nur ${have} vorhanden.)` : ''}<br>
+            Bitte LucaNet-Excel mit ${missing} hochladen.
+          </div>`;
+        } else if (hasAnyLn) {
+          warnHtml = `<div style="font-size:11px;margin-top:6px;color:var(--warn)">
+            ⚠ Import vorhanden (${hasBs?(_lnData.balance_sheet||[]).length+' Bilanz':''}${hasBs&&hasPnl?', ':''}${hasPnl?(_lnData.pnl||[]).length+' P&amp;L':''} Pos.), aber keine Treffer für diese Note.
+          </div>`;
+        } else {
+          warnHtml = `<div style="font-size:11px;margin-top:4px">Werte werden via LucaNet-Import bereitgestellt.</div>`;
+        }
+        return `<div style="padding:24px;text-align:center;color:var(--muted)">
+          <div style="font-size:32px;margin-bottom:8px">📋</div>
+          <div style="font-size:13px">Datenerfassung für <strong>${tbl?esc(tbl.label):esc(code)}</strong></div>
+          ${warnHtml}
+          <button class="btn primary" style="margin-top:14px" onclick="lucaNetImport()">🔗 LucaNet-Import starten</button>
+        </div>`;
+      })()}
+    </div>`;
+}
+
+// ─── RENDER: Dokumente ───────────────────────────────────────────────────────
+let _docTab='all';
+function renderDokumente(){
+  const co=getCo(_selCo||'');
+  const mc=document.getElementById('mainContent');
+  setActiveSb('sb-dokumente');
+  mc.innerHTML=`
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;flex-wrap:wrap;gap:8px">
+      <h2 class="sec-h" style="margin-bottom:0">📁 Dokumente${co?' – '+esc(co.name):''}</h2>
+      <div style="display:flex;gap:8px">
+        <button class="btn sm primary" onclick="toast('Datei-Upload (Demo)','warn')">⬆ Dokument hochladen</button>
+        <button class="btn sm" onclick="showView('dashboard')">← Übersicht</button>
+      </div>
+    </div>
+    <div class="tab-bar">
+      <div class="tab${_docTab==='all'?' active':''}" onclick="_docTab='all';renderDokumente()">📄 Alle Dokumente</div>
+      <div class="tab${_docTab==='nachweis'?' active':''}" onclick="_docTab='nachweis';renderDokumente()">📋 Nachweise</div>
+      <div class="tab${_docTab==='bestaet'?' active':''}" onclick="_docTab='bestaet';renderDokumente()">✅ Bestätigungen</div>
+      <div class="tab${_docTab==='import'?' active':''}" onclick="_docTab='import';renderDokumente()">🔗 Importe</div>
+    </div>
+    ${renderDocTabContent2(_docTab)}`;
+}
+
+function renderDocTabContent2(tab){
+  const docs={
+    all:[
+      {name:'Inventurliste_Vorräte_2025.xlsx',kat:'Nachweis',bereich:'Bilanz – Vorräte',by:'M. Müller',date:'15.01.2026',size:'234 KB'},
+      {name:'Bankbestätigung_ChinaBank_2025.pdf',kat:'Bestätigung',bereich:'Bilanz – Bankguthaben',by:'K. Weber',date:'20.01.2026',size:'1.2 MB'},
+      {name:'LucaNet_Import_2025_v3.xml',kat:'Import',bereich:'LucaNet',by:'System',date:'05.02.2026',size:'4.8 MB'},
+      {name:'Debitorensaldenliste_31122025.xlsx',kat:'Nachweis',bereich:'Bilanz – Ford. L+L',by:'M. Müller',date:'18.01.2026',size:'1.1 MB'},
+      {name:'Rückstellungsberechnung_2025.xlsx',kat:'Nachweis',bereich:'Rückstellungen',by:'A. Schmidt',date:'22.01.2026',size:'456 KB'},
+    ],
+    nachweis:[
+      {name:'Inventurliste_Vorräte_2025.xlsx',kat:'Nachweis',bereich:'Bilanz – Vorräte',by:'M. Müller',date:'15.01.2026',size:'234 KB'},
+      {name:'Debitorensaldenliste_31122025.xlsx',kat:'Nachweis',bereich:'Bilanz – Ford. L+L',by:'M. Müller',date:'18.01.2026',size:'1.1 MB'},
+      {name:'Rückstellungsberechnung_2025.xlsx',kat:'Nachweis',bereich:'Rückstellungen',by:'A. Schmidt',date:'22.01.2026',size:'456 KB'},
+    ],
+    bestaet:[
+      {name:'Bankbestätigung_ChinaBank_2025.pdf',kat:'Bestätigung',bereich:'Bilanz – Bankguthaben',by:'K. Weber',date:'20.01.2026',size:'1.2 MB'},
+    ],
+    import:[
+      {name:'LucaNet_Import_2025_v3.xml',kat:'Import',bereich:'LucaNet',by:'System',date:'05.02.2026',size:'4.8 MB'},
+    ],
+  };
+  const list=docs[tab]||docs.all;
+  return `<div class="doc-wrap">
+    <table class="doc-table">
+      <thead><tr>
+        <th></th><th>Dateiname</th><th>Kategorie</th><th>Bereich</th>
+        <th>Hochgeladen von</th><th>Datum</th><th>Größe</th><th>Aktionen</th>
+      </tr></thead>
+      <tbody>
+        ${list.map(d=>{
+          const icon=d.name.endsWith('.pdf')?'📕':d.name.endsWith('.xml')?'📗':'📊';
+          return`<tr>
+            <td class="doc-icon">${icon}</td>
+            <td style="font-weight:600;color:var(--blue)">${esc(d.name)}</td>
+            <td><span class="badge${d.kat==='Nachweis'?' validiert':d.kat==='Bestätigung'?' erledigt':' in_progress'}">${esc(d.kat)}</span></td>
+            <td style="font-size:11px;color:var(--muted)">${esc(d.bereich)}</td>
+            <td style="font-size:11px">${esc(d.by)}</td>
+            <td style="font-size:11px;white-space:nowrap">${esc(d.date)}</td>
+            <td style="font-size:11px;color:var(--muted)">${esc(d.size)}</td>
+            <td>
+              <button class="btn xs" onclick="toast('Download: ${esc(d.name)}','warn')">⬇</button>
+              <button class="btn xs" onclick="toast('Gelöscht: ${esc(d.name)}','warn')" style="color:var(--err)">🗑</button>
+            </td>
+          </tr>`;}).join('')}
+        ${list.length===0?'<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:20px">Keine Dokumente in dieser Kategorie</td></tr>':''}
+      </tbody>
+    </table>
+  </div>
+  <div style="margin-top:12px;display:flex;gap:8px">
+    <button class="btn sm" onclick="toast('Datei-Upload (Demo)','warn')">⬆ Dokument hochladen</button>
+    <button class="btn sm" onclick="exportSheetExcel('dokumente')">⬇ Liste exportieren</button>
+  </div>`;
+}
+
+function renderDocTabContent(code,...tabs){
+  return `<div class="tab-bar" style="margin-top:14px">
+    ${tabs.map((t,i)=>`<div class="tab${i===0?' active':''}" onclick="toast('Tab: ${esc(t)}','warn')">${esc(t)}</div>`).join('')}
+  </div>
+  ${renderDocTabContent2('all')}`;
+}
+
+// ─── RENDER: Prüfung & Freigabe ──────────────────────────────────────────────
+function renderPruefung(){
+  const co=getCo(_selCo||'');
+  const mc=document.getElementById('mainContent');
+  const stats=coStats(_selCo||'');
+  setActiveSb('sb-pruefung');
+  const steps=[
+    {icon:'🔗',lbl:'LucaNet-Import',sub:'Abgeschlossen',status:_imports.length?'done':'active'},
+    {icon:'✏',lbl:'In Bearbeitung',sub:`${stats.inprog} Tabellen`,status:stats.inprog>0?'active':'done'},
+    {icon:'🔍',lbl:'Lokale Prüfung',sub:'Ausstehend',status:'pending'},
+    {icon:'📤',lbl:'Konzernfreigabe',sub:'Ausstehend',status:'pending'},
+    {icon:'✅',lbl:'Final',sub:'Nicht begonnen',status:'pending'},
+  ];
+  mc.innerHTML=`
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;flex-wrap:wrap;gap:8px">
+      <h2 class="sec-h" style="margin-bottom:0">🔍 Prüfung &amp; Freigabe${co?' – '+esc(co.name):''}</h2>
+      <button class="btn sm" onclick="showView('dashboard')">← Übersicht</button>
+    </div>
+
+    <!-- Workflow visualization -->
+    <div class="panel" style="margin-bottom:14px">
+      <div class="panel-hd"><span class="panel-title">Freigabe-Workflow</span></div>
+      <div class="wf-row">
+        ${steps.map((s,i)=>`
+          ${i>0?`<div class="wf-conn${steps[i-1].status==='done'?' done':''}"></div>`:''}
+          <div class="wf-step">
+            <div class="wf-circle${s.status==='done'?' done':s.status==='active'?' active':''}">
+              ${s.status==='done'?'✓':s.icon}
+            </div>
+            <div class="wf-label">${esc(s.lbl)}</div>
+            <div class="wf-sub">${esc(s.sub)}</div>
+          </div>`).join('')}
+      </div>
+    </div>
+
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px">
+      <!-- Aktuelle Aufgabe -->
+      <div class="panel">
+        <div class="panel-hd"><span class="panel-title">Aktuelle Aufgabe</span></div>
+        <div style="padding:12px 0;font-size:13px">
+          <div style="font-size:22px;margin-bottom:8px">✏</div>
+          <div style="font-weight:700;margin-bottom:4px">In Bearbeitung</div>
+          <div style="color:var(--muted);font-size:12px;margin-bottom:12px">
+            ${stats.inprog} Tabellen noch in Bearbeitung · ${stats.total-stats.done-stats.inprog-stats.na} nicht begonnen
+          </div>
+          <div style="margin-bottom:10px">
+            <div class="prog-bar-bg" style="height:8px">
+              <div class="prog-bar-fill${stats.pct===100?' done':''}" style="width:${stats.pct}%"></div>
+            </div>
+            <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-top:4px">
+              <span>${stats.done} abgeschlossen</span><span>${stats.pct}%</span>
+            </div>
+          </div>
+          <button class="btn" onclick="showView('dashboard')">📋 Zur Übersicht</button>
+        </div>
+      </div>
+
+      <!-- Prüferbestätigung -->
+      <div class="panel">
+        <div class="panel-hd"><span class="panel-title">Prüferbestätigung</span></div>
+        <div style="padding:10px 0">
+          <div style="font-size:12px;color:var(--muted);margin-bottom:14px">
+            Sobald alle Tabellen abgeschlossen und validiert sind, kann das LE-Package zur Prüfung eingereicht werden.
+          </div>
+          <table class="sm-table" style="margin-bottom:14px">
+            <tr><td>Tabellen abgeschlossen</td><td><strong>${stats.done} / ${stats.total}</strong></td></tr>
+            <tr><td>Validierungsstatus</td><td>${stats.err?`<span style="color:var(--err)">⊘ ${stats.err} Fehler</span>`:'<span style="color:var(--ok)">✓ Bestanden</span>'}</td></tr>
+            <tr><td>Offene Rückfragen</td><td>${_queries.length?`<span style="color:var(--warn)">${_queries.length} offen</span>`:'<span style="color:var(--ok)">Keine</span>'}</td></tr>
+            <tr><td>Prüfer</td><td>Anna Schmidt</td></tr>
+          </table>
+          <button class="btn primary" ${stats.pct<100||stats.err?'disabled title="Zuerst alle Tabellen abschließen"':''} onclick="toast('Paket eingereicht. Prüfer wird benachrichtigt.')">
+            📤 Zur Prüfung einreichen
+          </button>
+          ${stats.pct<100?`<div style="font-size:11px;color:var(--warn);margin-top:8px">⚠ Noch ${stats.total-stats.done} Tabellen ausstehend</div>`:''}
+        </div>
+      </div>
+    </div>
+
+    <!-- Prüfungshistorie -->
+    <div class="panel">
+      <div class="panel-hd"><span class="panel-title">Prüfungshistorie</span></div>
+      <div style="color:var(--muted);font-size:12px;padding:16px 0;text-align:center">
+        Noch kein Paket eingereicht.
+      </div>
+    </div>`;
+}
+
+// ─── RENDER: Stammdaten ───────────────────────────────────────────────────────
+function renderStammdaten(){
+  const co=_selCo?getCo(_selCo):null;
+  const mc=document.getElementById('mainContent');
+  if(!co){ mc.innerHTML='<div style="color:var(--muted);padding:20px">Bitte Gesellschaft wählen.</div>'; return; }
+  setActiveSb('sb-stammdaten');
+  const stats=coStats(_selCo);
+  // Demo responsible parties
+  const verantw=[
+    {rolle:'Lokaler Ansprechpartner',name:'Maria Müller',email:'m.mueller@catensys.com',phone:'+49 89 123456'},
+    {rolle:'Konzernbuchhaltung',name:'Klaus Weber',email:'k.weber@catensys.com',phone:'+49 89 654321'},
+    {rolle:'Prüfer (Konzern)',name:'Anna Schmidt',email:'a.schmidt@catensys.com',phone:'+49 89 111222'},
+    {rolle:'Externer Prüfer',name:'Thomas Ernst',email:'t.ernst@kpmg.de',phone:'+49 89 333444'},
+  ];
+  const fristen=[
+    {bez:'Datenerfassung abgeschlossen',datum:`28.02.${_year}`,status:'pending'},
+    {bez:'Lokale Prüfung',datum:`10.03.${_year}`,status:'pending'},
+    {bez:'Zur Konzernprüfung einreichen',datum:`15.03.${_year}`,status:'pending'},
+    {bez:'Konzernfreigabe',datum:`20.03.${_year}`,status:'pending'},
+    {bez:'LucaNet-Upload',datum:`25.03.${_year}`,status:'pending'},
+    {bez:'Abschluss endgültig',datum:`31.03.${_year}`,status:'pending'},
+  ];
+  mc.innerHTML=`
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;flex-wrap:wrap;gap:8px">
+      <h2 class="sec-h" style="margin-bottom:0">${FLAGS[co.country]||'🏢'} ${esc(co.name)}</h2>
+      <div style="display:flex;gap:8px">
+        <button class="btn sm" onclick="showView('dashboard')">← Übersicht</button>
+        <button class="btn sm primary" onclick="lucaNetImport()">🔗 LucaNet-Import</button>
+      </div>
+    </div>
+
+    <div class="sm-grid">
+      <!-- Gesellschaftsinformationen -->
+      <div class="panel">
+        <div class="panel-hd"><span class="panel-title">🏢 Gesellschaftsinformationen</span></div>
+        <table class="sm-table">
+          <tr><td>Buchungskreis</td><td>${esc(co.code)}</td></tr>
+          <tr><td>Name</td><td>${esc(co.name)}</td></tr>
+          <tr><td>Land</td><td>${FLAGS[co.country]||''} ${esc(co.country)}</td></tr>
+          <tr><td>Berichtswährung</td><td>${esc(co.currency)}</td></tr>
+          <tr><td>Konsolidierungswährung</td><td>EUR</td></tr>
+          <tr><td>Geschäftsjahr</td><td>${co.fy_start}.${_year} – ${co.fy_end}.${_year}</td></tr>
+          <tr><td>SAP-Mandant</td><td>600 (SEP)</td></tr>
+          <tr><td>Rechnungslegungsstandard</td><td>IFRS / HGB (DRS)</td></tr>
+        </table>
+      </div>
+
+      <!-- Reporting-Informationen -->
+      <div class="panel">
+        <div class="panel-hd"><span class="panel-title">📊 Reporting-Informationen</span></div>
+        <table class="sm-table">
+          <tr><td>Berichtsjahr</td><td>${_year}</td></tr>
+          <tr><td>Vorjahr</td><td>${parseInt(_year)-1}</td></tr>
+          <tr><td>LE-Package Version</td><td>v${_imports.length||1}</td></tr>
+          <tr><td>Letzter Import</td><td>${_imports[0]?fmtDate(_imports[0].imported_at):'—'}</td></tr>
+          <tr><td>Fortschritt</td><td>
+            <div style="display:flex;align-items:center;gap:8px">
+              <div class="prog-bar-bg" style="flex:1;height:6px"><div class="prog-bar-fill${stats.pct===100?' done':''}" style="width:${stats.pct}%"></div></div>
+              <span style="font-weight:700;color:var(--le)">${stats.pct}%</span>
+            </div>
+          </td></tr>
+          <tr><td>Abgeschlossen</td><td>${stats.done} / ${stats.total} Tabellen</td></tr>
+          <tr><td>Offene Rückfragen</td><td>${_queries.length>0?`<span style="color:var(--warn);font-weight:700">${_queries.length}</span>`:'0 (keine)'}</td></tr>
+          <tr><td>Validierungsstatus</td><td>${stats.err?`<span style="color:var(--err);font-weight:700">⊘ ${stats.err} Fehler</span>`:'<span style="color:var(--ok)">✓ Bestanden</span>'}</td></tr>
+        </table>
+      </div>
+    </div>
+
+    <!-- Verantwortliche -->
+    <div class="panel" style="margin-bottom:14px">
+      <div class="panel-hd"><span class="panel-title">👥 Verantwortliche</span></div>
+      <table class="sheet-table" style="font-size:12px">
+        <thead><tr>
+          <th>Rolle</th><th>Name</th><th>E-Mail</th><th>Telefon</th>
+        </tr></thead>
+        <tbody>
+          ${verantw.map(v=>`<tr>
+            <td style="color:var(--muted)">${esc(v.rolle)}</td>
+            <td style="font-weight:600">${esc(v.name)}</td>
+            <td><a href="mailto:${esc(v.email)}" style="color:var(--blue);text-decoration:none">${esc(v.email)}</a></td>
+            <td style="font-size:11px;color:var(--muted)">${esc(v.phone)}</td>
+          </tr>`).join('')}
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Fristen -->
+    <div class="panel">
+      <div class="panel-hd"><span class="panel-title">📅 Fristen &amp; Meilensteine</span></div>
+      <table class="sheet-table" style="font-size:12px">
+        <thead><tr>
+          <th>Meilenstein</th><th>Fälligkeit</th><th>Status</th>
+        </tr></thead>
+        <tbody>
+          ${fristen.map((f,i)=>`<tr>
+            <td style="font-weight:500">${esc(f.bez)}</td>
+            <td style="color:var(--blue);font-weight:600">${esc(f.datum)}</td>
+            <td><span class="badge not_started">Ausstehend</span></td>
+          </tr>`).join('')}
+        </tbody>
+      </table>
+    </div>`;
+}
+
+// ─── RENDER: LucaNet-Import ───────────────────────────────────────────────────
+function renderLucaNet(){
+  const co=_selCo?getCo(_selCo):null;
+  const lastImp=_imports[0]||null;
+  const mc=document.getElementById('mainContent');
+  setActiveSb('sb-lucanet');
+  const cfgOk=_lnCfg&&_lnCfg.configured;
+  mc.innerHTML=`
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;flex-wrap:wrap;gap:8px">
+      <h2 class="sec-h" style="margin-bottom:0">🔗 LucaNet-Import${co?' – '+esc(co.name):''}</h2>
+      <button class="btn sm" onclick="showView('dashboard')">← Übersicht</button>
+    </div>
+
+    <!-- Status cards -->
+    <div class="status-cards" style="margin-bottom:16px">
+      <div class="sc" style="flex:none;min-width:200px">
+        <div class="sc-icon">${_lnConnected===true?'🟢':_lnConnected===false?'🔴':cfgOk?'🟡':'⚪'}</div>
+        <div class="sc-body">
+          <div class="sc-label">Verbindungsstatus</div>
+          <div class="sc-value" style="font-size:13px">${_lnConnected===true?'Verbunden':_lnConnected===false?'Fehler':cfgOk?'Konfiguriert':'Nicht konfiguriert'}</div>
+          <div class="sc-sub">${_lnCfg&&_lnCfg.url?esc(_lnCfg.url):'—'}</div>
+        </div>
+      </div>
+      <div class="sc" style="flex:none;min-width:180px">
+        <div class="sc-icon">👤</div>
+        <div class="sc-body">
+          <div class="sc-label">Benutzer</div>
+          <div class="sc-value" style="font-size:13px">${_lnCfg&&_lnCfg.username?esc(_lnCfg.username):'—'}</div>
+          <div class="sc-sub">DB: ${_lnCfg&&_lnCfg.db_name?esc(_lnCfg.db_name):'—'}</div>
+        </div>
+      </div>
+      <div class="sc" style="flex:none;min-width:200px">
+        <div class="sc-icon">📅</div>
+        <div class="sc-body">
+          <div class="sc-label">Letzter Import</div>
+          <div class="sc-value" style="font-size:12px">${lastImp?fmtDate(lastImp.imported_at):'—'}</div>
+          ${lastImp?`<div><span class="sc-badge ${lastImp.status==='ok'?'ok2':'err'}">${lastImp.status==='ok'?'Erfolgreich':'Fehler'}</span></div>`:''}
+        </div>
+      </div>
+      <div class="sc" style="flex:none;min-width:140px">
+        <div class="sc-icon">📦</div>
+        <div class="sc-body">
+          <div class="sc-label">Importierte Versionen</div>
+          <div class="sc-value le">${_imports.length}</div>
+        </div>
+      </div>
+    </div>
+
+    ${!cfgOk?`<div style="background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.3);border-radius:10px;padding:14px 18px;margin-bottom:16px;display:flex;align-items:center;gap:12px">
+      <span style="font-size:22px">⚠</span>
+      <div>
+        <div style="font-weight:700;color:var(--warn)">LucaNet nicht konfiguriert</div>
+        <div style="font-size:12px;color:var(--muted);margin-top:2px">Bitte tragen Sie URL, Benutzername und Passwort im Tab „Verbindung konfigurieren" ein.</div>
+      </div>
+      <button class="btn sm" style="margin-left:auto" onclick="_lnTab='config';renderLucaNet()">⚙ Jetzt konfigurieren</button>
+    </div>`:''}
+
+    <!-- Tabs -->
+    <div class="tab-bar">
+      <div class="tab${_lnTab==='sql'?' active':''}" onclick="_lnTab='sql';renderLucaNet()">🗄 SQL-Server <span style="background:rgba(76,175,80,.2);color:#4caf50;font-size:10px;padding:1px 5px;border-radius:3px;margin-left:4px">Primär</span></div>
+      <div class="tab${_lnTab==='import'?' active':''}" onclick="_lnTab='import';renderLucaNet()">📂 Excel-Upload</div>
+      <div class="tab${_lnTab==='config'?' active':''}" onclick="_lnTab='config';renderLucaNet()">⚙ LucaNet-API</div>
+      <div class="tab${_lnTab==='log'?' active':''}" onclick="_lnTab='log';renderLucaNet()">📋 Protokoll (${_imports.length})</div>
+    </div>
+
+    ${_lnTab==='sql'   ?renderLnSqlTab():
+      _lnTab==='import'?renderLnImportTab(co):
+      _lnTab==='config'?renderLnConfigTab():
+      renderLnLogTab(co)}`;
+  // Auto-Diagnose wenn Import-Tab aktiv und Daten vorhanden
+  if(_lnTab==='import' && Object.keys(_lnData).length > 0){
+    setTimeout(()=>lnDiagnose(), 50);
+  }
+}
+
+function renderLnSqlTab(){
+  const cfg = _lnSqlCfg || {};
+  const meta = _lnSqlMeta || {};
+  const hasConn = !!(cfg.server);
+  const lastImpRow = _imports[0] || null;
+  const hasData = lastImpRow && lastImpRow.status === 'ok';
+  const dlOptions = (meta.data_levels||[]).map(d=>
+    `<option value="${esc(d.name)}" ${d.name==='Ist'?'selected':''}>${esc(d.name)}</option>`).join('') ||
+    '<option value="Ist" selected>Ist</option><option value="Plan">Plan</option>';
+  const defaultAdj = 'Konzern (UKV)';
+  const adjOptions = (meta.adjustment_levels||[]).map(a=>
+    `<option value="${esc(a.name)}" ${a.name===defaultAdj?'selected':''}>${esc(a.name)}</option>`).join('') ||
+    `<option value="Konzern (UKV)" selected>Konzern (UKV)</option>
+     <option value="Konzern (UKV) MC Top Down">Konzern (UKV) MC Top Down</option>
+     <option value="">— Alle Bewertungsebenen —</option>`;
+  const wsOptions = (meta.workspaces||[]).map(w=>
+    `<option value="${esc(w.name)}">${esc(w.name)}</option>`).join('') ||
+    '<option value="">— Standard —</option>';
+
+  return `
+  <!-- ── SQL-Server Konfiguration ─────────────────────────────────────── -->
+  <div class="panel" style="margin-bottom:14px">
+    <div class="panel-hd">
+      <span class="panel-title">🗄 SQL-Server Verbindung</span>
+      <span style="font-size:11px;color:${hasConn?'#4caf50':'var(--muted)'}">
+        ${hasConn?'✓ Konfiguriert':'Noch nicht konfiguriert'}
+      </span>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 80px 1fr;gap:10px;margin-bottom:10px">
+      <div>
+        <label style="font-size:11px;color:var(--muted);display:block;margin-bottom:3px">Server / IP</label>
+        <input id="sqlServer" class="inp" value="${esc(cfg.server||'10.56.222.41')}"
+          placeholder="10.56.222.41" style="width:100%">
+      </div>
+      <div>
+        <label style="font-size:11px;color:var(--muted);display:block;margin-bottom:3px">Port</label>
+        <input id="sqlPort" class="inp" type="number" value="${cfg.port||1433}" style="width:100%">
+      </div>
+      <div>
+        <label style="font-size:11px;color:var(--muted);display:block;margin-bottom:3px">Datenbank</label>
+        <input id="sqlDatabase" class="inp" value="${esc(cfg.database||'Catensys_LucaNet_Export')}"
+          placeholder="Catensys_LucaNet_Export" style="width:100%">
+      </div>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">
+      <div>
+        <label style="font-size:11px;color:var(--muted);display:block;margin-bottom:3px">Benutzername</label>
+        <input id="sqlUser" class="inp" value="${esc(cfg.username||'Huemmer_Read')}"
+          placeholder="Huemmer_Read" style="width:100%">
+      </div>
+      <div>
+        <label style="font-size:11px;color:var(--muted);display:block;margin-bottom:3px">Passwort</label>
+        <input id="sqlPass" class="inp" type="password"
+          placeholder="${cfg.password_set?'●●●●●●● (gespeichert)':'Passwort eingeben'}"
+          style="width:100%">
+      </div>
+    </div>
+    <div style="margin-bottom:12px">
+      <label style="font-size:11px;color:var(--muted);display:block;margin-bottom:3px">ODBC Driver</label>
+      <select id="sqlDriver" class="inp" style="width:100%">
+        <option value="ODBC Driver 17 for SQL Server" ${(cfg.driver||'').includes('17')?'selected':''}>ODBC Driver 17 for SQL Server</option>
+        <option value="ODBC Driver 18 for SQL Server" ${(cfg.driver||'').includes('18')?'selected':''}>ODBC Driver 18 for SQL Server</option>
+        <option value="SQL Server">SQL Server (klassisch)</option>
+      </select>
+    </div>
+    <div style="display:flex;gap:8px">
+      <button class="btn" onclick="lnSqlSaveConfig()" style="background:var(--le)">💾 Speichern</button>
+      <button class="btn sm" onclick="lnSqlTest()" style="background:var(--bg3)">🔌 Verbindung testen</button>
+    </div>
+    <div id="sqlTestResult" style="display:none;margin-top:10px;font-size:12px;padding:10px 12px;border-radius:7px"></div>
+  </div>
+
+  <!-- ── Import-Parameter & Ausführung ─────────────────────────────────── -->
+  <div class="panel" style="margin-bottom:14px">
+    <div class="panel-hd">
+      <span class="panel-title">⬇ Daten aus SQL importieren</span>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:10px;margin-bottom:12px">
+      <div>
+        <label style="font-size:11px;color:var(--muted);display:block;margin-bottom:3px">Geschäftsjahr</label>
+        <input id="sqlFYear" class="inp" value="${_year||new Date().getFullYear()}"
+          placeholder="2025" style="width:100%">
+      </div>
+      <div>
+        <label style="font-size:11px;color:var(--muted);display:block;margin-bottom:3px">Datenebene</label>
+        <select id="sqlDataLevel" class="inp" style="width:100%">${dlOptions}</select>
+      </div>
+      <div>
+        <label style="font-size:11px;color:var(--muted);display:block;margin-bottom:3px">Bewertungsebene</label>
+        <select id="sqlAdjLevel" class="inp" style="width:100%">${adjOptions}</select>
+      </div>
+      <div>
+        <label style="font-size:11px;color:var(--muted);display:block;margin-bottom:3px">Workspace</label>
+        <select id="sqlWorkspace" class="inp" style="width:100%">${wsOptions}</select>
+      </div>
+    </div>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:12px;padding:8px 12px;background:var(--bg3);border-radius:7px">
+      Gesellschaft: <strong>${_selCo||'Alle Gesellschaften'}</strong>
+      ${!_selCo?'<span style="color:#4caf50"> ← alle Gesellschaften werden importiert</span>':''}
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn" onclick="lnSqlImport()" style="background:var(--le)"
+        ${!hasConn?'disabled title="Zuerst SQL-Verbindung konfigurieren"':''}>
+        ⬇ Jetzt importieren${_selCo?'':' (alle Gesellschaften)'}
+      </button>
+      <button class="btn sm" onclick="lnSqlLoadMeta()" style="background:var(--bg3)">
+        🔄 Daten-/Bewertungsebenen laden
+      </button>
+      <button class="btn sm" onclick="lnSqlSchema()" style="background:var(--bg3)">
+        🔍 Tabellen-Schema anzeigen
+      </button>
+    </div>
+    <div id="sqlImportResult" style="display:none;margin-top:12px;font-size:12px;padding:10px 12px;border-radius:7px"></div>
+    <div id="sqlSchemaBox" style="display:none;margin-top:12px"></div>
+  </div>
+
+  <!-- ── Letzter Import-Log ─────────────────────────────────────────────── -->
+  ${hasData?`
+  <div class="panel" style="margin-bottom:14px">
+    <div class="panel-hd"><span class="panel-title">✓ Letzter Import</span></div>
+    <div id="lnDiagnoseBox" style="font-size:12px;color:var(--muted)">
+      ${esc(lastImpRow.message||'')} — ${fmtDate(lastImpRow.imported_at)}
+    </div>
+  </div>`:''}`;
+}
+
+// ── SQL-Server JS-Handler ─────────────────────────────────────────────────────
+async function lnSqlSaveConfig(){
+  const payload={
+    server:   document.getElementById('sqlServer').value.trim(),
+    port:     parseInt(document.getElementById('sqlPort').value)||1433,
+    database: document.getElementById('sqlDatabase').value.trim(),
+    username: document.getElementById('sqlUser').value.trim(),
+    password: document.getElementById('sqlPass').value,
+    driver:   document.getElementById('sqlDriver').value,
+    updated_by: _user.sap_username||_user.username||'',
+  };
+  if(!payload.server){ toast('Bitte Server-Adresse eingeben','warn'); return; }
+  const r=await fetch(`${ORC}/le-package/lucanet-sql-config`,
+    {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  const res=await r.json();
+  if(res.ok){
+    _lnSqlCfg={...payload, password_set:true};
+    toast('✓ SQL-Konfiguration gespeichert');
+    renderLucaNet();
+  } else { toast(res.detail||'Fehler beim Speichern','err'); }
+}
+
+async function lnSqlTest(){
+  const box=document.getElementById('sqlTestResult');
+  if(box){ box.style.display='block'; box.style.background='var(--bg3)';
+    box.style.color='var(--text)'; box.textContent='⏳ Verbinde mit SQL-Server…'; }
+  // Erst speichern falls Felder ausgefüllt
+  const srv=document.getElementById('sqlServer')?.value.trim();
+  if(srv){
+    const payload={
+      server:   srv,
+      port:     parseInt(document.getElementById('sqlPort').value)||1433,
+      database: document.getElementById('sqlDatabase').value.trim(),
+      username: document.getElementById('sqlUser').value.trim(),
+      password: document.getElementById('sqlPass').value,
+      driver:   document.getElementById('sqlDriver').value,
+      updated_by:_user.sap_username||_user.username||'',
+    };
+    await fetch(`${ORC}/le-package/lucanet-sql-config`,
+      {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    _lnSqlCfg={...payload,password_set:true};
+  }
+  try{
+    const r=await fetch(`${ORC}/le-package/lucanet-sql-test`,{method:'POST'});
+    const res=await r.json();
+    if(r.ok && res.ok){
+      if(box){ box.style.background='rgba(76,175,80,.1)'; box.style.color='#4caf50';
+        box.innerHTML=`✓ ${res.message}<br><small>${res.tables.join(' · ')}${res.facts_rows!=null?' | EXP_Facts: '+res.facts_rows.toLocaleString()+' Zeilen':''}</small>`; }
+      // Meta laden
+      lnSqlLoadMeta();
+    } else {
+      const err=res.detail||'Verbindungsfehler';
+      if(box){ box.style.background='rgba(244,67,54,.1)'; box.style.color='var(--err)';
+        box.textContent='⊘ '+err; }
+      toast(err,'err',5000);
+    }
+  }catch(e){
+    if(box){ box.style.background='rgba(244,67,54,.1)'; box.style.color='var(--err)';
+      box.textContent='⊘ Fehler: '+e.message; }
+  }
+}
+
+async function lnSqlLoadMeta(){
+  try{
+    const r=await fetch(`${ORC}/le-package/lucanet-sql-workspaces`);
+    if(r.ok){ _lnSqlMeta=await r.json(); renderLucaNet(); }
+  }catch(e){ /* ignorieren */ }
+}
+
+async function lnSqlSchema(){
+  const box=document.getElementById('sqlSchemaBox');
+  if(!box) return;
+  box.style.display='block'; box.innerHTML='<span style="color:var(--muted)">⏳ Lade Schema…</span>';
+  try{
+    const r=await fetch(`${ORC}/le-package/lucanet-sql-schema`);
+    const res=await r.json();
+    if(!r.ok){ box.innerHTML=`<span style="color:var(--err)">⊘ ${esc(res.detail||'Fehler')}</span>`; return; }
+    let html='<div style="font-size:12px">';
+    for(const [tbl,cols] of Object.entries(res.schema||{})){
+      html+=`<div style="margin-bottom:10px"><strong style="color:var(--le)">${esc(tbl)}</strong>`;
+      html+=`<span style="color:var(--muted);margin-left:8px">${cols.map(c=>esc(c.column)).join(' · ')}</span></div>`;
+    }
+    if(res.facts_sample&&res.facts_sample.length){
+      html+=`<div style="margin-top:8px;color:var(--muted)">EXP_Facts Beispiel: <code>${esc(JSON.stringify(res.facts_sample[0]))}</code></div>`;
+    }
+    html+='</div>';
+    box.innerHTML=html;
+  }catch(e){ box.innerHTML=`<span style="color:var(--err)">⊘ ${e.message}</span>`; }
+}
+
+async function lnSqlImport(){
+  const fy  = document.getElementById('sqlFYear')?.value||_year||'2025';
+  const dl  = document.getElementById('sqlDataLevel')?.value||'Ist';
+  const ws  = document.getElementById('sqlWorkspace')?.value||'';
+  const box = document.getElementById('sqlImportResult');
+  const coLabel = _selCo||'alle Gesellschaften';
+  if(box){ box.style.display='block'; box.style.background='var(--bg3)';
+    box.style.color='var(--text)';
+    box.textContent=`⏳ Importiere ${coLabel} GJ ${fy} aus SQL… (kann einige Sekunden dauern)`; }
+  try{
+    const adj = document.getElementById('sqlAdjLevel')?.value||'';
+    const params=new URLSearchParams({fiscal_year:fy, data_level:dl, adjustment_level:adj,
+      workspace:ws, imported_by:_user.sap_username||_user.username||''});
+    if(_selCo) params.set('company_code', _selCo);
+    const r=await fetch(`${ORC}/le-package/lucanet-sql-import?${params}`,{method:'POST'});
+    const res=await r.json();
+    if(r.ok && res.ok){
+      const coInfo=res.companies&&res.companies.length?` (${res.companies.join(', ')})`: '';
+      if(box){ box.style.background='rgba(76,175,80,.1)'; box.style.color='#4caf50';
+        box.textContent=`✓ ${res.message}${coInfo}`; }
+      toast(`✓ ${res.message}`);
+      const firstCo=_selCo||(res.companies&&res.companies[0])||'';
+      if(firstCo) await loadLnData(firstCo);
+      const logCo=firstCo||'ALL';
+      const r2=await fetch(`${ORC}/le-package/lucanet-imports?company_code=${logCo}&fiscal_year=${fy}`);
+      _imports=await r2.json();
+      // Nach erfolgreichem Import: Bilanz-Ansicht öffnen damit Daten sofort sichtbar sind
+      showSheet('balance_sheet');
+    } else {
+      const err=res.detail||res.message||'Importfehler';
+      if(box){ box.style.background='rgba(244,67,54,.1)'; box.style.color='var(--err)';
+        box.innerHTML=`⊘ ${esc(err)}${res.hint?`<br><small>${esc(res.hint)}</small>`:''}` ; }
+      toast(err,'err',6000);
+    }
+  }catch(e){
+    if(box){ box.style.background='rgba(244,67,54,.1)'; box.style.color='var(--err)';
+      box.textContent='⊘ '+e.message; }
+  }
+}
+
+function renderLnImportTab(co){
+  const lastImpRow=_imports[0]||null;
+  const hasData=lastImpRow&&lastImpRow.status==='ok';
+  return `
+    <!-- ── Primäre Methode: Excel-Upload ──────────────────────────────── -->
+    <div class="panel" style="margin-bottom:14px">
+      <div class="panel-hd">
+        <span class="panel-title">📂 LucaNet Excel-Datei hochladen</span>
+        <span style="font-size:11px;color:var(--muted)">Empfohlene Import-Methode</span>
+      </div>
+      <div style="font-size:12px;color:var(--text);line-height:1.7;margin-bottom:14px">
+        Öffnen Sie die LucaNet-Excel-Datei (<code>.xlsm</code>) im Excel mit aktivem LucaNet Add-in.
+        Mit <kbd style="background:var(--bg3);border:1px solid var(--brd);border-radius:3px;padding:1px 5px;font-size:11px">Strg+Q</kbd>
+        werden die Daten aus LucaNet aktualisiert. Danach speichern und hier hochladen.
+        <strong>Gesellschaft und Geschäftsjahr werden automatisch aus der Datei erkannt.</strong>
+      </div>
+
+      <!-- Drag&Drop Upload-Zone -->
+      <div id="lnDropZone"
+        ondragover="event.preventDefault();this.style.borderColor='var(--le)'"
+        ondragleave="this.style.borderColor='var(--brd)'"
+        ondrop="event.preventDefault();this.style.borderColor='var(--brd)';lnHandleFile(event.dataTransfer.files[0])"
+        onclick="document.getElementById('lnFileInput').click()"
+        style="border:2px dashed var(--brd);border-radius:10px;padding:28px;text-align:center;cursor:pointer;transition:border-color .2s;margin-bottom:12px">
+        <div style="font-size:28px;margin-bottom:6px">📊</div>
+        <div style="font-size:13px;color:var(--text);font-weight:600">Excel-Datei hierher ziehen</div>
+        <div style="font-size:11px;color:var(--muted);margin-top:4px">oder klicken zum Auswählen (.xlsm / .xlsx)</div>
+        <input type="file" id="lnFileInput" accept=".xlsm,.xlsx" style="display:none"
+          onchange="lnHandleFile(this.files[0])">
+      </div>
+
+      <div id="lnUploadStatus" style="display:none;font-size:12px;padding:10px 12px;border-radius:7px;margin-bottom:10px"></div>
+
+      ${hasData?`
+      <div style="font-size:11px;color:var(--muted);padding:8px 0">
+        Letzter Import: <strong>${esc(lastImpRow.message||'')}</strong>
+        — ${fmtDate(lastImpRow.imported_at)}
+      </div>`:''}
+    </div>
+
+    <!-- ── Edgar-API-Import (gesperrt) ──────────────────────────────── -->
+    <div class="panel" style="margin-bottom:14px;opacity:0.7">
+      <div class="panel-hd">
+        <span class="panel-title">🔗 LucaNet Edgar-API</span>
+        <span style="font-size:11px;background:rgba(244,67,54,0.15);color:var(--err);border:1px solid rgba(244,67,54,0.3);border-radius:4px;padding:2px 7px">Nicht verfügbar</span>
+      </div>
+      <div style="font-size:12px;color:var(--muted);line-height:1.7;margin-bottom:12px;padding:10px 12px;background:rgba(244,67,54,0.06);border-radius:7px;border-left:3px solid rgba(244,67,54,0.4)">
+        Login funktioniert, aber der Benutzer <strong>huemmer</strong> hat keine OLAP-Datenabruf-Rechte in LucaNet.
+        Alle API-Abfragen liefern <code>OK + _ENDE_</code> (keine Daten).
+        → Bitte einen LucaNet-Administrator bitten, die <strong>Edgar/OLAP-Berechtigung</strong> für den Benutzer huemmer einzurichten.
+        Bis dahin: bitte den Excel-Upload (Strg+Q) oben verwenden.
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+        <button class="btn sm" onclick="lnDiagnose()" style="background:var(--bg3)">
+          🔍 DB-Inhalt prüfen
+        </button>
+        <button class="btn sm" onclick="clearLnData()" style="background:rgba(244,67,54,0.15);color:var(--err);border-color:rgba(244,67,54,0.3)">
+          🗑 LN-Daten löschen
+        </button>
+      </div>
+      <!-- Diagnose-Box (DB-Inhalt) -->
+      <div id="lnDiagnoseBox" style="font-size:12px;color:var(--muted);display:${hasData?'block':'none'}"></div>
+      <!-- Probe-Box (API-Rohdaten) -->
+      <div id="lnProbeBox" style="display:none;font-size:12px"></div>
+    </div>
+
+    <!-- ── Status nach Import ─────────────────────────────────────────── -->
+    ${hasData?`
+    <div class="panel" style="margin-bottom:14px">
+      <div class="panel-hd"><span class="panel-title">✓ Importierte Daten</span></div>
+      <div id="lnDataSummary" style="font-size:12px;color:var(--muted)">Wird geladen…</div>
+    </div>`:''}`;
+}
+
+async function lnHandleFile(file){
+  if(!file) return;
+  if(!file.name.match(/\.(xlsx|xlsm)$/i)){
+    toast('Nur .xlsx oder .xlsm Dateien erlaubt','err'); return;
+  }
+  // company_code und fiscal_year werden vom Server aus dem Cover-Sheet erkannt;
+  // falls bereits eine Gesellschaft gewählt ist, diese als Override übergeben
+  const coOverride=_selCo||'';
+  const fyOverride=_year||'';
+
+  const zone=document.getElementById('lnDropZone');
+  const status=document.getElementById('lnUploadStatus');
+  if(zone) zone.style.opacity='0.5';
+  if(status){ status.style.display='block'; status.style.background='var(--bg3)';
+    status.style.color='var(--text)'; status.textContent=`⏳ Lade hoch: ${file.name}…`; }
+
+  try{
+    const fd=new FormData();
+    fd.append('file', file);
+    const params=new URLSearchParams({imported_by:_user.sap_username||_user.username||''});
+    if(coOverride) params.set('company_code', coOverride);
+    if(fyOverride) params.set('fiscal_year',  fyOverride);
+    const r=await fetch(`${ORC}/le-package/lucanet-excel-import?${params}`,
+      {method:'POST', body:fd});
+    const res=await r.json();
+    if(r.ok && res.ok){
+      const detailInfo=res.auto_detected
+        ? ` · Erkannt: ${res.company_code} (${res.company_name||''}) GJ ${res.fiscal_year}`
+        : '';
+      if(status){
+        status.style.background='rgba(76,175,80,0.12)';
+        status.style.color='#4caf50';
+        status.textContent=`✓ ${res.message}${detailInfo}${res.sheets?' ('+res.sheets.join(', ')+')':''}`;
+      }
+      toast(`✓ ${res.message}${detailInfo}`);
+      // Imports-Log neu laden (erkannte Gesellschaft verwenden falls keine gewählt)
+      const co=res.company_code||coOverride||_selCo;
+      const fy=res.fiscal_year||fyOverride||new Date().getFullYear().toString();
+      if(co) await loadLnData(co);
+      const logCo=co||'ALL';
+      const r2=await fetch(`${ORC}/le-package/lucanet-imports?company_code=${logCo}&fiscal_year=${fy}`);
+      _imports=await r2.json();
+      renderLucaNet();
+    } else {
+      const err=res.detail||res.message||'Unbekannter Fehler';
+      if(status){ status.style.background='rgba(244,67,54,0.1)'; status.style.color='var(--err)';
+        status.textContent=`⊘ Fehler: ${err}`; }
+      toast(err,'err',6000);
+    }
+  } catch(e){
+    if(status){ status.style.background='rgba(244,67,54,0.1)'; status.style.color='var(--err)';
+      status.textContent=`⊘ Netzwerkfehler: ${e.message}`; }
+    toast('Upload fehlgeschlagen: '+e.message,'err');
+  } finally {
+    if(zone) zone.style.opacity='1';
+    document.getElementById('lnFileInput').value='';
+  }
+}
+
+function renderLnConfigTab(){
+  const cfg=_lnCfg||{};
+  return `
+    <div class="panel">
+      <div class="panel-hd"><span class="panel-title">⚙ LucaNet-Verbindung konfigurieren</span></div>
+      <div style="max-width:600px">
+
+        <!-- Hinweis-Banner: API-Token erforderlich -->
+        <div style="background:rgba(255,180,0,0.12);border:1px solid rgba(255,180,0,0.4);border-radius:8px;padding:14px 16px;margin-bottom:18px">
+          <div style="font-weight:700;font-size:13px;color:var(--warn);margin-bottom:6px">⚠ Passwort-Login gesperrt — API-Token erforderlich</div>
+          <div style="font-size:12px;color:var(--text);line-height:1.6">
+            LucaNet Cloud (<code style="font-size:11px">lncloud*.lucanet.com</code>) blockiert programmatischen Login per Benutzername/Passwort.
+            Der einzige Zugang für externe Anwendungen ist ein <strong>API-Token</strong>.
+          </div>
+          <div style="margin-top:10px;font-size:12px;color:var(--text)">
+            <strong>So erhalten Sie den API-Token:</strong>
+            <ol style="margin:6px 0 0 18px;padding:0;line-height:1.8">
+              <li>Im Browser auf <a href="${esc(cfg.url||'https://lncloud10101038.lucanet.com')}" target="_blank" style="color:var(--le)">${esc(cfg.url||'LucaNet')}</a> einloggen</li>
+              <li><strong>Administration</strong> → <strong>Platform Management</strong> → <strong>API Tokens</strong> öffnen</li>
+              <li>Neuen Token erstellen (Name z.B. „YCONN Cockpit"), Rechte: Lesend</li>
+              <li>Token kopieren und unten im Feld <em>API-Token</em> eintragen</li>
+              <li>„Verbindung speichern" klicken</li>
+            </ol>
+          </div>
+          <div style="margin-top:8px;font-size:11px;color:var(--muted)">
+            Falls Administration → API Tokens nicht sichtbar ist → LucaNet-Support kontaktieren (Funktion muss ggf. freigeschaltet werden).
+          </div>
+        </div>
+
+        <div style="font-size:12px;color:var(--muted);margin-bottom:16px">
+          Zugangsdaten werden in der Datenbank gespeichert, nicht in der .env-Datei.
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:12px">
+          <!-- URL -->
+          <div>
+            <label style="display:block;font-size:11px;color:var(--muted);margin-bottom:4px;font-weight:600">API-URL *</label>
+            <input id="lnUrl" type="url" value="${esc(cfg.url||'')}" placeholder="https://lncloud10101038.lucanet.com"
+              style="width:100%;background:var(--bg3);border:1px solid var(--brd);color:var(--text);border-radius:7px;padding:8px 12px;font-size:13px;font-family:inherit;outline:none"
+              onfocus="this.style.borderColor='var(--le)'" onblur="this.style.borderColor='var(--brd)'">
+            <div style="font-size:10px;color:var(--muted2);margin-top:3px">Basis-URL ohne Pfad, z.B. https://lncloud10101038.lucanet.com</div>
+          </div>
+
+          <!-- Username -->
+          <div>
+            <label style="display:block;font-size:11px;color:var(--muted);margin-bottom:4px;font-weight:600">Benutzername *</label>
+            <input id="lnUser" type="text" value="${esc(cfg.username||'')}" placeholder="lucanet-benutzername"
+              style="width:100%;background:var(--bg3);border:1px solid var(--brd);color:var(--text);border-radius:7px;padding:8px 12px;font-size:13px;font-family:inherit;outline:none"
+              onfocus="this.style.borderColor='var(--le)'" onblur="this.style.borderColor='var(--brd)'">
+          </div>
+
+          <!-- Password -->
+          <div>
+            <label style="display:block;font-size:11px;color:var(--muted);margin-bottom:4px;font-weight:600">
+              Passwort ${cfg.configured?'(leer lassen = nicht ändern)':'*'}
+            </label>
+            <div style="position:relative">
+              <input id="lnPwd" type="password" value="" placeholder="${cfg.configured?'••••••••  (gespeichert)':'Passwort eingeben'}"
+                style="width:100%;background:var(--bg3);border:1px solid var(--brd);color:var(--text);border-radius:7px;padding:8px 40px 8px 12px;font-size:13px;font-family:inherit;outline:none"
+                onfocus="this.style.borderColor='var(--le)'" onblur="this.style.borderColor='var(--brd)'">
+              <button onclick="const f=document.getElementById('lnPwd');f.type=f.type==='password'?'text':'password'"
+                style="position:absolute;right:10px;top:50%;transform:translateY(-50%);background:none;border:none;color:var(--muted);cursor:pointer;font-size:14px">👁</button>
+            </div>
+          </div>
+
+          <!-- DB name -->
+          <div>
+            <label style="display:block;font-size:11px;color:var(--muted);margin-bottom:4px;font-weight:600">LucaNet-Datenbankname</label>
+            <input id="lnDb" type="text" value="${esc(cfg.db_name||'catensys')}" placeholder="catensys"
+              style="width:100%;background:var(--bg3);border:1px solid var(--brd);color:var(--text);border-radius:7px;padding:8px 12px;font-size:13px;font-family:inherit;outline:none"
+              onfocus="this.style.borderColor='var(--le)'" onblur="this.style.borderColor='var(--brd)'">
+            <div style="font-size:10px;color:var(--muted2);margin-top:3px">Mandanten-/Datenbankname in LucaNet (Standard: catensys)</div>
+          </div>
+
+          <!-- Erweiterte Einstellungen -->
+          <div>
+            <div id="lnAdvHdr" onclick="const b=document.getElementById('lnAdvBody');const a=document.getElementById('lnAdvArrow');const open=b.style.display!=='none';b.style.display=open?'none':'flex';a.textContent=open?'▸':'▾'"
+              style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:11px;color:var(--muted);font-weight:600;user-select:none;margin-top:4px">
+              <span id="lnAdvArrow">▾</span>
+              🔑 API-Token eintragen ${cfg.has_token?'<span style="color:#4caf50;font-weight:400">(✓ gespeichert)</span>':'<span style="color:var(--warn);font-weight:400">← hier eintragen</span>'}
+            </div>
+            <div id="lnAdvBody" style="display:flex;flex-direction:column;gap:12px;margin-top:10px;padding:14px;background:var(--bg3);border-radius:8px;border:1px solid var(--brd)">
+
+              <!-- Model Key (edgar.config) -->
+              <div>
+                <label style="display:block;font-size:11px;color:var(--muted);margin-bottom:4px;font-weight:600">
+                  Model Key <span style="font-weight:400;color:var(--muted2)">(aus edgar.config)</span>
+                  ${cfg.model_key?`<span style="color:var(--ok)">✓ ${esc(cfg.model_key)}</span>`:'<span style="color:var(--warn)">⚠ nicht gesetzt</span>'}
+                </label>
+                <input id="lnModelKey" type="text" value="${esc(cfg.model_key||'')}" placeholder="21544"
+                  style="width:100%;background:var(--bg2);border:1px solid ${cfg.model_key?'var(--ok)':'var(--warn)'};color:var(--text);border-radius:7px;padding:8px 12px;font-size:13px;font-family:monospace;outline:none"
+                  onfocus="this.style.borderColor='var(--le)'" onblur="this.style.borderColor='${cfg.model_key?'var(--ok)':'var(--warn)'}'">
+                <div style="font-size:10px;color:var(--muted2);margin-top:3px">
+                  Steht in der Datei <code>edgar.config</code> (2. Zeile). Ihr Wert: <strong>21544</strong> — einfach dort eintragen.
+                </div>
+              </div>
+
+              <!-- Login-Pfad -->
+              <div>
+                <label style="display:block;font-size:11px;color:var(--muted);margin-bottom:4px;font-weight:600">Login-Pfad (optional)</label>
+                <input id="lnLoginPath" type="text" value="${esc(cfg.login_path||'')}" placeholder="/SarahResource/Edgar (wird automatisch erkannt)"
+                  style="width:100%;background:var(--bg2);border:1px solid var(--brd);color:var(--text);border-radius:7px;padding:8px 12px;font-size:13px;font-family:inherit;outline:none"
+                  onfocus="this.style.borderColor='var(--le)'" onblur="this.style.borderColor='var(--brd)'">
+                <div style="font-size:10px;color:var(--muted2);margin-top:3px">
+                  Normalerweise leer lassen — der Edgar-Servlet-Pfad wird automatisch verwendet.
+                </div>
+              </div>
+
+              <!-- API Token -->
+              <div>
+                <label style="display:block;font-size:11px;color:var(--muted);margin-bottom:4px;font-weight:600">
+                  API-Token (optional) ${cfg.has_token?'<span style="color:#4caf50">✓ gespeichert</span>':''}
+                </label>
+                <div style="position:relative">
+                  <input id="lnApiToken" type="password" value="" placeholder="${cfg.has_token?'Token gespeichert – leer lassen um nicht zu ändern':'Bearer-Token direkt eintragen'}"
+                    style="width:100%;background:var(--bg2);border:1px solid var(--brd);color:var(--text);border-radius:7px;padding:8px 40px 8px 12px;font-size:13px;font-family:monospace;outline:none"
+                    onfocus="this.style.borderColor='var(--le)'" onblur="this.style.borderColor='var(--brd)'">
+                  <button onclick="const f=document.getElementById('lnApiToken');f.type=f.type==='password'?'text':'password'"
+                    style="position:absolute;right:10px;top:50%;transform:translateY(-50%);background:none;border:none;color:var(--muted);cursor:pointer;font-size:14px">👁</button>
+                </div>
+                <div style="font-size:10px;color:var(--muted2);margin-top:3px">
+                  Wenn ein API-Token angegeben wird, entfällt der Login-Vorgang. Das Token hat Vorrang vor Benutzername/Passwort.
+                </div>
+              </div>
+
+            </div>
+          </div>
+        </div>
+
+        ${cfg.updated_by||cfg.updated_at?`
+        <div style="margin-top:14px;padding:10px 12px;background:var(--bg3);border-radius:7px;font-size:11px;color:var(--muted)">
+          Zuletzt gespeichert von <strong>${esc(cfg.updated_by||'—')}</strong>
+          ${cfg.updated_at?' am '+fmtDate(cfg.updated_at):''}
+        </div>`:''}
+
+        <div style="display:flex;gap:10px;margin-top:18px;flex-wrap:wrap;align-items:center">
+          <button class="btn primary" onclick="saveLnConfig()">💾 Verbindung speichern</button>
+          <button class="btn" id="btnLnTest" onclick="lucaNetTestAndSave()">🔌 Speichern &amp; testen</button>
+          <button class="btn" id="btnEdgarLogin" onclick="lnEdgarLoginTest()"
+            style="border-color:var(--le);color:var(--le)">🔑 Edgar-Login testen</button>
+          <button class="btn" id="btnEdgarProbe" onclick="lnEdgarRawProbe()"
+            style="border-color:var(--warn);color:var(--warn)">📡 Datenabruf erkunden</button>
+          ${!cfg.model_key?`<span style="font-size:11px;color:var(--warn)">← erst Model Key eintragen</span>`:''}
+        </div>
+        <div id="lnEdgarResult" style="display:none;margin-top:12px"></div>
+        <div id="lnProbeResult" style="display:none;margin-top:12px"></div>
+
+        <!-- ── API-Explorer ─────────────────────────────────────────────── -->
+        <div style="margin-top:24px;border-top:1px solid var(--brd);padding-top:18px">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
+            <div>
+              <div style="font-weight:600;font-size:13px">🔍 API-Endpunkte erkunden</div>
+              <div style="font-size:11px;color:var(--muted);margin-top:2px">
+                Testet ${_LN_EXPLORE_COUNT} bekannte LucaNet REST-Pfade per GET — findet welche tatsächlich antworten
+              </div>
+            </div>
+            <button class="btn" onclick="lnExploreApi()" id="btnLnExplore">
+              🔍 Jetzt erkunden
+            </button>
+          </div>
+          <div id="lnExploreResult" style="display:none"></div>
+        </div>
+      </div>
+    </div>`;
+}
+
+function renderLnLogTab(co){
+  return `
+    <div class="panel">
+      <div class="panel-hd"><span class="panel-title">Import-Protokoll</span>
+        <span style="font-size:11px;color:var(--muted)">${_imports.length} Einträge</span>
+      </div>
+      ${_imports.length===0?`<div style="color:var(--muted);font-size:12px;padding:20px 0;text-align:center">
+        Noch kein Import durchgeführt.<br><br>
+        <button class="btn" onclick="_lnTab='import';renderLucaNet()">🔄 Import starten</button>
+      </div>`:`
+      <table class="doc-table" style="font-size:12px">
+        <thead><tr>
+          <th>Datum</th><th>Version</th><th>Benutzer</th><th>Gesellschaft / GJ</th><th>Meldung</th><th>Ergebnis</th>
+        </tr></thead>
+        <tbody>
+          ${_imports.map((i,idx)=>`<tr>
+            <td style="white-space:nowrap">${fmtDate(i.imported_at)}</td>
+            <td style="color:var(--le);font-weight:700">v${_imports.length-idx}</td>
+            <td>${esc(i.imported_by||'—')}</td>
+            <td style="font-size:11px;color:var(--muted)">${co?esc(co.name):'—'} / GJ ${esc(i.fiscal_year)}</td>
+            <td style="font-size:11px;color:var(--muted);max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(i.message)}">${esc(i.message)}</td>
+            <td><span class="badge ${i.status==='ok'?'erledigt':'fehler'}">${i.status==='ok'?'✓ OK':'⊘ Fehler'}</span></td>
+          </tr>`).join('')}
+        </tbody>
+      </table>`}
+    </div>`;
+}
+
+const _LN_EXPLORE_COUNT = 42; // sync mit _LN_EXPLORE_PATHS in main.py
+
+async function lnExploreApi(){
+  const btn=document.getElementById('btnLnExplore');
+  const box=document.getElementById('lnExploreResult');
+  if(!box) return;
+  if(btn){ btn.disabled=true; btn.textContent='⏳ Erkunde…'; }
+  box.style.display='block';
+  box.innerHTML=`<div style="color:var(--muted);font-size:12px;padding:10px 0">
+    Teste ${_LN_EXPLORE_COUNT} REST-Pfade — bitte warten…</div>`;
+  try{
+    const r=await fetch(`${ORC}/le-package/lucanet-api-explore`);
+    const data=await r.json();
+    if(!r.ok){ box.innerHTML=`<div style="color:var(--err);font-size:12px">${esc(data.detail||JSON.stringify(data))}</div>`; return; }
+
+    const interesting = data.results.filter(x=>x.ok);
+    const need401     = data.results.filter(x=>x.status===401);   // existiert, braucht Token
+    const notFound    = data.results.filter(x=>x.status===404);   // existiert nicht
+    const other4xx    = data.results.filter(x=>x.status!=null&&!x.ok&&x.status!==401&&x.status!==404);
+    const failed      = data.results.filter(x=>x.status==null);
+
+    const statusColor = s=> s===200?'var(--ok)': s===401?'#f0a030': s===403?'var(--warn)': s===404?'var(--muted2)': s==null?'var(--err)':'var(--muted)';
+    const rowHtml = (items, showPreview=false)=> items.map(it=>`
+      <tr>
+        <td style="font-family:monospace;font-size:11px;word-break:break-all">${esc(it.path)}</td>
+        <td style="text-align:center;font-weight:700;color:${statusColor(it.status)}">${it.status??'Err'}</td>
+        <td style="font-size:10px;color:var(--muted2)">${esc((it.content_type||'').split(';')[0])}</td>
+        ${showPreview?`<td style="font-size:10px;color:var(--muted);max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(it.preview)}">${esc(it.preview||'—')}</td>`:''}
+      </tr>`).join('');
+
+    // ── Haupt-Befund ──────────────────────────────────────────────────────────
+    let findingHtml = '';
+    if(interesting.length){
+      findingHtml = `<div style="background:rgba(76,175,80,0.1);border:1px solid var(--ok);border-radius:6px;padding:10px 14px;margin-bottom:12px">
+        <div style="font-size:12px;font-weight:700;color:var(--ok);margin-bottom:6px">✓ ${interesting.length} Endpunkt(e) antworten mit Daten (2xx/403)</div>
+        <div style="overflow-x:auto">
+          <table class="fin-table" style="font-size:11px">
+            <thead><tr><th>Pfad</th><th>HTTP</th><th>Content-Type</th><th>Vorschau</th></tr></thead>
+            <tbody>${rowHtml(interesting,true)}</tbody>
+          </table>
+        </div>
+      </div>`;
+    } else if(!data.has_token && need401.length){
+      findingHtml = `<div style="background:rgba(240,160,48,0.1);border:1px solid #f0a030;border-radius:6px;padding:12px 14px;margin-bottom:12px">
+        <div style="font-size:12px;font-weight:700;color:#f0a030;margin-bottom:6px">
+          🔑 ${need401.length} Endpunkte existieren — API-Token erforderlich (HTTP 401)
+        </div>
+        <div style="font-size:11px;color:var(--muted);margin-bottom:8px">
+          Diese Pfade sind auf dem LucaNet-Server vorhanden und warten auf einen gültigen Bearer-Token.<br>
+          <strong>Nächster Schritt:</strong> In LucaNet unter <em>Administration → Platform Management → API Tokens</em>
+          einen Token erstellen, oben eintragen und „Verbindung speichern" klicken — dann erneut erkunden.
+        </div>
+        <div style="overflow-x:auto">
+          <table class="fin-table" style="font-size:11px">
+            <thead><tr><th>Pfad</th><th>HTTP</th><th>Content-Type</th></tr></thead>
+            <tbody>${rowHtml(need401)}</tbody>
+          </table>
+        </div>
+      </div>`;
+    } else if(data.has_token && need401.length){
+      findingHtml = `<div style="background:rgba(220,50,50,0.1);border:1px solid var(--err);border-radius:6px;padding:10px 14px;margin-bottom:12px">
+        <div style="font-size:12px;font-weight:700;color:var(--err);margin-bottom:4px">
+          ⊘ API-Token wird abgelehnt (${need401.length}× HTTP 401)
+        </div>
+        <div style="font-size:11px;color:var(--muted)">
+          Token ist gespeichert aber ungültig. Bitte in LucaNet einen neuen Token erstellen und hier aktualisieren.
+        </div>
+      </div>`;
+    } else {
+      findingHtml = `<div style="font-size:12px;color:var(--muted);margin-bottom:10px">
+        Kein passender Endpunkt gefunden. ${notFound.length} Pfade nicht vorhanden (404), ${other4xx.length} andere Fehler.
+      </div>`;
+    }
+
+    box.innerHTML=`
+      <div style="display:flex;gap:14px;margin-bottom:10px;flex-wrap:wrap;align-items:center">
+        <div style="font-size:12px">
+          <span style="color:var(--ok);font-weight:700">${interesting.length}</span> mit Daten (2xx)
+        </div>
+        <div style="font-size:12px">
+          <span style="color:#f0a030;font-weight:700">${need401.length}</span> existieren (401 Auth)
+        </div>
+        <div style="font-size:12px">
+          <span style="color:var(--muted2);font-weight:700">${notFound.length}</span> nicht vorhanden (404)
+        </div>
+        <div style="font-size:12px">
+          <span style="color:var(--err);font-weight:700">${failed.length}</span> Verbindungsfehler
+        </div>
+        <div style="font-size:11px;color:var(--muted2);margin-left:auto">
+          Token: ${data.has_token?'<span style="color:var(--ok)">✓ vorhanden</span>':'<span style="color:var(--warn)">⚠ fehlt</span>'}
+          · ${esc(data.base_url)}
+        </div>
+      </div>
+      ${findingHtml}
+      ${notFound.length?`
+        <details style="font-size:11px;margin-top:4px">
+          <summary style="cursor:pointer;color:var(--muted2);user-select:none">▶ ${notFound.length} nicht vorhandene Pfade (404) einblenden</summary>
+          <div style="overflow-x:auto;margin-top:6px">
+            <table class="fin-table" style="font-size:11px">
+              <thead><tr><th>Pfad</th><th>HTTP</th><th>Content-Type</th></tr></thead>
+              <tbody>${rowHtml(notFound)}</tbody>
+            </table>
+          </div>
+        </details>`:''}`;
+  } catch(e){
+    box.innerHTML=`<div style="color:var(--err);font-size:12px">Fehler: ${esc(String(e))}</div>`;
+  } finally {
+    if(btn){ btn.disabled=false; btn.textContent='🔍 Neu erkunden'; }
+  }
+}
+
+async function saveLnConfig(test=false){
+  const url=(document.getElementById('lnUrl')?.value||'').trim();
+  const user=(document.getElementById('lnUser')?.value||'').trim();
+  const pwd=document.getElementById('lnPwd')?.value||'';
+  const db=(document.getElementById('lnDb')?.value||'catensys').trim();
+  const loginPath=(document.getElementById('lnLoginPath')?.value||'').trim();
+  const apiToken=(document.getElementById('lnApiToken')?.value||'').trim();
+  const modelKey=(document.getElementById('lnModelKey')?.value||'').trim();
+  // Pflichtfelder: URL immer; User/Pwd nur wenn kein API-Token hinterlegt
+  if(!url){ toast('Bitte API-URL eintragen','warn'); return; }
+  const hasStoredToken=(_lnCfg&&_lnCfg.has_token);
+  if(!apiToken&&!hasStoredToken){
+    if(!user){ toast('Bitte Benutzername eintragen','warn'); return; }
+    if(!pwd&&!(_lnCfg&&_lnCfg.configured)){ toast('Bitte Passwort eintragen','warn'); return; }
+  }
+  const saveBtn=document.querySelector('button[onclick="saveLnConfig()"]');
+  const testBtn=document.getElementById('btnLnTest');
+  if(saveBtn) saveBtn.disabled=true;
+  if(testBtn) testBtn.disabled=true;
+  try{
+    const payload={url,username:user,password:pwd,db_name:db,
+      login_path:loginPath,api_token:apiToken,model_key:modelKey,
+      updated_by:_user.sap_username||_user.username||''};
+    const r=await fetch(`${ORC}/le-package/lucanet-connection`,{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify(payload)
+    });
+    if(!r.ok){
+      const txt=await r.text();
+      let detail='';
+      try{ detail=JSON.parse(txt).detail||txt; }catch{ detail=txt; }
+      toast(`HTTP ${r.status}: ${detail.slice(0,120)}`,'err');
+      return;
+    }
+    const res=await r.json();
+    if(res.ok){
+      toast('✓ LucaNet-Verbindung gespeichert');
+      const r2=await fetch(`${ORC}/le-package/lucanet-connection`);
+      _lnCfg=await r2.json();
+      if(test){ await lucaNetTest(); return; }
+      renderLucaNet();
+    } else {
+      toast('Fehler: '+(res.message||'Unbekannter Fehler'),'err');
+    }
+  }catch(e){
+    toast('Netzwerkfehler: '+e.message,'err');
+  }finally{
+    if(saveBtn) saveBtn.disabled=false;
+    if(testBtn) testBtn.disabled=false;
+  }
+}
+async function lucaNetTestAndSave(){
+  // Prüfen ob ein API-Token vorhanden ist (gespeichert ODER gerade eingegeben)
+  const enteredToken=(document.getElementById('lnApiToken')?.value||'').trim();
+  const hasToken=enteredToken||(_lnCfg&&_lnCfg.has_token);
+  if(!hasToken){
+    toast('Bitte zuerst einen API-Token eintragen.\n\nIn LucaNet: Administration → Platform Management → API Tokens → Neuen Token erstellen, kopieren und hier einfügen.','warn',8000);
+    // Zum Token-Feld scrollen und highlighten
+    const el=document.getElementById('lnApiToken');
+    if(el){ el.scrollIntoView({behavior:'smooth',block:'center'}); el.focus(); el.style.borderColor='var(--warn)'; setTimeout(()=>{el.style.borderColor='var(--brd)';},3000); }
+    return;
+  }
+  await saveLnConfig(true);
+}
+async function lnEdgarLoginTest(){
+  const btn=document.getElementById('btnEdgarLogin');
+  const box=document.getElementById('lnEdgarResult');
+  if(btn) btn.disabled=true;
+  if(box){ box.style.display='block'; box.innerHTML='<span style="color:var(--muted);font-size:12px">⏳ Teste Edgar-Servlet…</span>'; }
+  try{
+    const r=await fetch(`${ORC}/le-package/lucanet-edgar-login`,{method:'POST'});
+    const res=await r.json();
+    if(!r.ok){
+      const msg=res.detail||JSON.stringify(res);
+      if(box) box.innerHTML=`<div style="padding:10px 14px;background:#2d1a1a;border:1px solid var(--err);border-radius:8px;font-size:12px;color:var(--err)">
+        ✗ HTTP ${r.status}: ${esc(msg.slice(0,200))}</div>`;
+      return;
+    }
+    const probe=res.probe||{};
+    const login=res.login||{};
+    const probeOk=probe.ok;
+    const loginOk=login.ok;
+    let html=`<div style="padding:12px 16px;border:1px solid var(--brd);border-radius:8px;font-size:12px;background:var(--bg2)">
+      <div style="font-weight:600;margin-bottom:8px">Edgar-Servlet: <code style="font-size:11px;color:var(--muted)">${esc(res.servlet_url||'')}</code></div>
+      <div style="margin-bottom:4px">Model Key: <code style="color:var(--le)">${esc(res.model_key||'—')}</code></div>
+      <div style="margin-bottom:6px">
+        Probe: <span style="color:${probeOk?'var(--ok)':'var(--err)'}">HTTP ${probe.status||'?'} ${probeOk?'✓ erreichbar':'✗ nicht erreichbar'}</span>
+      </div>`;
+    // ── Alle Login-Versuche anzeigen (jetzt top-level in res.login_attempts) ──
+    const allAttempts = res.login_attempts || [];
+    if(allAttempts.length > 0){
+      html+=`<div style="margin-top:6px;font-size:11px;font-weight:600;color:var(--muted)">Login-Versuche (${allAttempts.length}):</div>`;
+      allAttempts.forEach((a,i)=>{
+        const isBest = loginOk && i===allAttempts.length-1;
+        html+=`<div style="font-size:11px;margin-top:3px;padding:4px 10px;background:${a.ok?'#0d2d1a':'#1a1a2e'};border:1px solid ${a.ok?'var(--ok)':'var(--brd)'};border-radius:5px">
+          <span style="color:${a.ok?'var(--ok)':'var(--err)'}">${a.ok?'✓':'✗'}</span>
+          <code style="color:var(--le);margin:0 6px">${esc(a.label)}</code>
+          <span style="color:var(--muted)">HTTP ${a.status||'?'}</span>
+          ${a.session_id?`<code style="color:var(--ok);margin-left:8px">SID: ${esc(a.session_id)}</code>`:''}
+          ${a.message?`<div style="font-size:10px;color:var(--warn);margin-top:2px">↳ ${esc(String(a.message).slice(0,150))}</div>`:''}
+          ${(!a.ok&&a.preview)?`<div style="font-size:10px;color:var(--muted2);margin-top:2px;font-family:monospace">Server: ${esc(String(a.preview).slice(0,300))}</div>`:''}
+        </div>`;
+      });
+    } else if(login){
+      // Fallback: einzelnes Login-Objekt (kein Credentials)
+      html+=`<div style="color:var(--muted2);font-size:11px">Login: ${loginOk?'✓ Erfolg':'✗ Fehlgeschlagen'} — ${esc(login.message||'')}</div>`;
+    }
+    html+=`</div>`;
+    if(box) box.innerHTML=html;
+    toast(loginOk?'✓ Edgar-Login erfolgreich':'Edgar erreichbar, aber kein Login', loginOk?'ok':'warn');
+  }catch(e){
+    if(box) box.innerHTML=`<div style="color:var(--err);font-size:12px">✗ Netzwerkfehler: ${esc(e.message)}</div>`;
+    toast('Edgar-Test fehlgeschlagen: '+e.message,'err');
+  }finally{
+    if(btn) btn.disabled=false;
+  }
+}
+async function lucaNetTest(){
+  toast('Verbindungstest…','warn');
+  try{
+    const r=await fetch(`${ORC}/le-package/lucanet-import?company_code=${encodeURIComponent(_selCo||'VV6')}&fiscal_year=${_year}&imported_by=test`,{method:'POST'});
+    const res=await r.json();
+    _lnConnected=res.ok;
+    toast(res.ok?'✓ LucaNet erreichbar':'Verbindungsfehler: '+res.message, res.ok?'ok':'err');
+    await loadImports(_selCo||'VV6'); renderCurrentView();
+  }catch(e){ toast('Fehler: '+e.message,'err'); _lnConnected=false; }
+}
+
+// ─── RENDER: Queries ─────────────────────────────────────────────────────────
+function renderQueries(){
+  const mc=document.getElementById('mainContent');
+  const co=_selCo?getCo(_selCo):null;
+  mc.innerHTML=`
+    <h2 class="sec-h">Rückfragen${co?' – '+esc(co.name):''} <span style="font-size:13px;color:var(--le)">(${_queries.length} offen)</span></h2>
+    <div style="margin-bottom:14px"><button class="btn primary" onclick="openAddQuery()">+ Neue Rückfrage</button></div>
+    <div class="panel">
+      ${_queries.length===0?'<div style="color:var(--muted);font-size:12px;padding:12px;text-align:center">Keine offenen Rückfragen</div>':
+        _queries.map(q=>{
+          const tbl=LE_TABLES.find(t=>t.code===q.sheet_code);
+          const today=new Date(); const due=q.due_date?new Date(q.due_date):null;
+          return`<div class="rq-item" style="padding:10px 0">
+            <div class="rq-dot${(due&&due<today)?' urgent':''}"></div>
+            <div class="rq-body">
+              <div class="rq-text" style="white-space:normal">${esc(q.text)}</div>
+              <div class="rq-sheet" style="margin-top:3px">${tbl?esc(tbl.label):esc(q.sheet_code)} · von ${esc(q.created_by||'—')}</div>
+            </div>
+            <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex-shrink:0">
+              <div class="rq-date">${q.due_date?fmtDateShort(q.due_date):'—'}</div>
+              <button class="btn xs ok" onclick="resolveQuery(${q.id})">✓ Erledigt</button>
+            </div>
+          </div>`;}).join('')}
+    </div>`;
+}
+async function resolveQuery(id){
+  try{
+    await fetch(`${ORC}/le-package/queries/${id}`,{method:'PATCH',
+      headers:{'Content-Type':'application/json'},body:JSON.stringify({status:'resolved'})});
+    await loadQueries(_selCo); updateNotifBadge(); renderCurrentView();
+    toast('Rückfrage als erledigt markiert');
+  }catch(e){ toast('Fehler: '+e.message,'err'); }
+}
+function openAddQuery(sheetCode){
+  const text=prompt('Rückfrage-Text:',''); if(!text) return;
+  const due=prompt('Fälligkeitsdatum (YYYY-MM-DD, leer=kein):','');
+  const code=sheetCode||prompt('Betreffendes Sheet (z.B. balance_sheet, 1, cashflow):','');
+  if(!_selCo){ toast('Bitte Gesellschaft wählen','warn'); return; }
+  fetch(`${ORC}/le-package/queries`,{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({company_code:_selCo,fiscal_year:_year,sheet_code:code||'',
+      text,due_date:due||'',created_by:_user.sap_username||_user.username||''})})
+    .then(()=>{loadQueries(_selCo).then(()=>{updateNotifBadge();renderCurrentView();toast('Rückfrage erstellt');});})
+    .catch(e=>toast('Fehler: '+e.message,'err'));
+}
+
+// ─── RENDER: Export ───────────────────────────────────────────────────────────
+function renderExport(){
+  const mc=document.getElementById('mainContent');
+  mc.innerHTML=`
+    <h2 class="sec-h">Export</h2>
+    <div style="display:flex;gap:12px;flex-wrap:wrap">
+      <div class="panel" style="flex:1;min-width:220px">
+        <div class="panel-hd"><span class="panel-title">📊 Excel-Export</span></div>
+        <p style="font-size:12px;color:var(--muted);margin-bottom:12px">Vollständiger Export aller Tabellen als Excel-Arbeitsmappe.</p>
+        <button class="btn primary" onclick="exportExcel()">⬇ Excel exportieren (vollständig)</button>
+      </div>
+      <div class="panel" style="flex:1;min-width:220px">
+        <div class="panel-hd"><span class="panel-title">📄 PDF-Export</span></div>
+        <p style="font-size:12px;color:var(--muted);margin-bottom:12px">PDF-Report für Prüfer und Konzernfreigabe.</p>
+        <button class="btn" onclick="exportPdf()">⬇ PDF exportieren (vollständig)</button>
+      </div>
+    </div>`;
+}
+function exportExcel(){ toast('Excel-Export wird vorbereitet…','warn'); }
+function exportPdf()  { toast('PDF-Export wird vorbereitet…','warn'); }
+function exportSheetExcel(code){ toast('Excel-Export für '+code+'…','warn'); }
+function openCtx(code){
+  const st=getSt(code);
+  const action=prompt(`Aktion für ${code}:\n1=Status ändern\n2=Prüferstatus\n3=Rückfrage erstellen\n4=Abbrechen`,'');
+  if(action==='1') cycleStatus(code);
+  else if(action==='2') cyclePruef(code);
+  else if(action==='3') openAddQuery(code);
+}
+</script>
+</body>
+</html>

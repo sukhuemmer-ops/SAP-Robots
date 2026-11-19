@@ -304,6 +304,7 @@ tr:hover td{background:rgba(255,255,255,.025);}
     <button class="tab-btn active" id="tabBtn-history" onclick="switchTab('history',this);loadImportHistory()">📂 Importhistorie</button>
     <button class="tab-btn" id="tabBtn-rk" onclick="switchTab('rk',this)">🚗 Reisekosten</button>
     <button class="tab-btn" id="tabBtn-uw" onclick="switchTab('uw',this)">🚙 USt-Firmenwagen</button>
+    <button class="tab-btn" id="tabBtn-rst" onclick="switchTab('rst',this)">👥 Pers.-Rückstellung</button>
   </div>
 
   <!-- ══════════════════════════════════
@@ -909,6 +910,23 @@ tr:hover td{background:rgba(255,255,255,.025);}
       </div>
 
     </div>
+
+    <!-- ── Buchungshistorie Reisekosten (aus global_booking_history) ── -->
+    <div style="max-width:960px;margin-top:24px;border-top:1px solid var(--border);padding-top:16px">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
+        <div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.6px">
+          📂 Gebuchte Monate — Reisekosten Übersicht
+        </div>
+        <button onclick="rkLoadHistory()" style="padding:3px 10px;font-size:11px;border-radius:5px;
+          border:1px solid var(--border);background:var(--bg3);color:var(--muted);cursor:pointer">
+          🔄 Aktualisieren
+        </button>
+      </div>
+      <div id="rkHistList">
+        <div style="text-align:center;padding:16px;color:var(--muted);font-size:12px">⏳ Lade…</div>
+      </div>
+    </div>
+
   </div><!-- pane-rk -->
 
   <!-- ═══ USt-Firmenwagen Tab ═══════════════════════════════════════════ -->
@@ -1105,6 +1123,231 @@ tr:hover td{background:rgba(255,255,255,.025);}
 
     </div>
   </div><!-- pane-uw -->
+
+  <!-- ══════════════════════════════════
+       TAB – PERSONAL-RÜCKSTELLUNG
+  ══════════════════════════════════ -->
+  <div class="tab-pane" id="pane-rst">
+
+    <!-- Upload-Zone (Excel Drag & Drop) -->
+    <div id="rstUploadZone"
+         class="upload-zone"
+         ondragover="event.preventDefault();this.classList.add('drag')"
+         ondragleave="this.classList.remove('drag')"
+         ondrop="rstHandleDrop(event)"
+         onclick="document.getElementById('rstFileInput').click()"
+         style="margin-top:10px">
+      <input type="file" id="rstFileInput" accept=".xlsm,.xlsx"
+             onchange="rstHandleFile(this.files[0])">
+      <div class="upload-icon">📊</div>
+      <div class="upload-title">Personal-Rückstellung Excel-Datei hochladen</div>
+      <div class="upload-sub">
+        Datei hierher ziehen oder klicken — Sheet: <code>Input_PayRoll</code> · Format: .xlsm / .xlsx
+      </div>
+    </div>
+
+    <!-- G-75 (2026-10-26, Nutzer-Wunsch): Direkte Uebernahme der in
+         personal-kalkulation.html berechneten Personal-Rueckstellung, ohne
+         Umweg ueber manuellen Excel-Export + Re-Import. Liest das
+         Berechnungsergebnis direkt aus der IndexedDB 'YCONN_PersonalRST_0435'
+         (gleiche Origin wie output-buchungsliste.html) und speist es in
+         dieselbe Buchungs-Pipeline ein wie ein Excel-Import
+         (rstShowResults()/rstSaveToDb()). Funktioniert automatisch fuer jede
+         kuenftige Periode, nicht nur 10/2026 - zeigt immer die zuletzt in
+         personal-kalkulation.html berechnete Periode an. -->
+    <div id="rstUebernahmeBox" style="margin-top:10px;padding:14px 16px;border:1px dashed var(--border);
+         border-radius:8px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+      <div style="font-size:12px;color:var(--muted)" id="rstUebernahmeStatus"></div>
+      <button id="btnRstUebernahme" onclick="rstUebernahme()" disabled
+        style="padding:9px 20px;border-radius:7px;border:none;
+               background:linear-gradient(135deg,#7c3aed,#a78bfa);
+               color:#fff;font-size:12px;font-weight:700;cursor:pointer;letter-spacing:.02em;opacity:.5">
+        ↻ Übernahme-Buchung
+      </button>
+    </div>
+
+    <!-- Meta-Bar (nach Import) -->
+    <div class="meta-bar" id="rstMetaBar" style="display:none">
+      <div class="meta-chip"><label>Datei:</label> <span id="rstMFile">–</span></div>
+      <div class="meta-chip"><label>Periode:</label> <span id="rstMPer">–</span></div>
+      <div class="meta-chip"><label>BKR:</label> <span style="color:var(--ok);font-weight:700">0435</span></div>
+      <div class="meta-chip"><label>Zeilen:</label> <span id="rstMRows">–</span></div>
+      <div class="meta-chip"><label>Gesamt:</label> <span id="rstMTotal">–</span></div>
+      <div class="meta-chip"><label>DB:</label> <span id="rstDbStatus" style="color:var(--muted)">–</span></div>
+      <button onclick="rstReset()" style="padding:4px 10px;font-size:11px;border-radius:5px;
+        border:1px solid var(--border);background:var(--bg3);color:var(--muted);cursor:pointer;margin-left:4px">
+        🔄 Neue Datei
+      </button>
+    </div>
+
+    <!-- Buchungsliste (nach Import) -->
+    <div id="rstTableArea" style="display:none">
+
+      <!-- KPI-Zeile nach Bezeichnung -->
+      <div id="rstKpiGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));
+           gap:10px;margin:14px 0 18px"></div>
+
+      <!-- Tabelle -->
+      <div class="tbl-wrap">
+        <div class="tbl-toolbar">
+          <h3>📋 Buchungsliste – Personal-Rückstellung</h3>
+          <div style="display:flex;align-items:center;gap:12px">
+            <span class="tbl-count" id="rstTblCount"></span>
+            <button id="btnRstExport" onclick="rstExportExcel()"
+              style="padding:5px 12px;border-radius:6px;border:1px solid var(--border);
+                     background:var(--bg3);color:var(--text);cursor:pointer;font-size:11px;font-weight:600"
+              title="Buchungsprotokoll (alle Daten inkl. SAP-Belegnummer, Status und Storno) als Excel-Datei für die Buchhaltung exportieren">
+              📋 Protokoll-Export
+            </button>
+          </div>
+        </div>
+        <div class="tbl-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th style="width:36px">#</th>
+                <th>Bezeichnung</th>
+                <th>Kostenstelle</th>
+                <th>Konto</th>
+                <th>Gegenkonto</th>
+                <th style="text-align:right">Betrag EUR</th>
+                <th>Buchungstext</th>
+                <th style="width:80px;text-align:center">Status</th>
+              </tr>
+            </thead>
+            <tbody id="rstTbody">
+              <tr><td colspan="8" style="text-align:center;color:var(--muted);padding:24px">
+                Buchungsliste wird nach Excel-Import generiert
+              </td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div><!-- rstTableArea -->
+
+    <!-- Aktions-Bar -->
+    <div id="rstActBar" style="display:none;align-items:center;gap:16px;padding:14px 0 4px;flex-wrap:wrap">
+      <button id="btnRstBuch" onclick="rstZeigeVorschau()"
+        style="padding:11px 28px;border-radius:8px;
+               background:linear-gradient(135deg,#1d4ed8,#3b82f6);
+               color:#fff;border:none;font-size:13px;font-weight:700;cursor:pointer;letter-spacing:.02em;">
+        📋 Vorschau &amp; Buchen
+      </button>
+      <button id="btnRstMarkBooked" onclick="rstMarkAlreadyBooked()"
+        style="padding:9px 18px;border-radius:8px;border:1px solid rgba(52,211,153,.4);
+               background:rgba(52,211,153,.08);color:#34d399;font-size:12px;font-weight:600;cursor:pointer"
+        title="Buchung wurde bereits in SAP durchgeführt — Zeilen in App als gebucht markieren (ohne erneute SAP-Buchung)">
+        ✅ Bereits in SAP gebucht — erfassen
+      </button>
+      <button id="btnRstLookupDocs" onclick="rstLookupSapDocs()"
+        style="padding:9px 18px;border-radius:8px;border:1px solid rgba(96,165,250,.4);
+               background:rgba(96,165,250,.08);color:#60a5fa;font-size:12px;font-weight:600;cursor:pointer"
+        title="Sucht die einzelnen SAP-Belegnummern zu bereits gebuchten Zeilen per Direktabfrage in BKPF/BSEG (kein SAP-Passwort nötig)">
+        🔎 Belegnummern aus SAP ermitteln
+      </button>
+      <div id="rstBuchStatus" style="font-size:12px;color:var(--muted)"></div>
+    </div>
+
+    <!-- ══ Buchungsvorschau Modal ══ -->
+    <div id="rstVorschauModal" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;
+      background:rgba(0,0,0,.75);z-index:9999;overflow-y:auto;padding:24px 16px;">
+      <div style="max-width:960px;margin:0 auto;background:var(--bg1);border:1px solid var(--border);
+        border-radius:14px;padding:24px 28px;box-shadow:0 8px 40px rgba(0,0,0,.5);">
+
+        <!-- Header -->
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:16px;gap:12px;">
+          <div>
+            <div style="font-size:15px;font-weight:700;margin-bottom:4px;">
+              📋 Buchungsvorschau — Personal-Rückstellung
+            </div>
+            <div id="rstVMeta" style="font-size:11px;color:var(--muted);"></div>
+          </div>
+          <button onclick="document.getElementById('rstVorschauModal').style.display='none'"
+            style="padding:4px 12px;border-radius:6px;border:1px solid var(--border);
+              background:var(--bg3);color:var(--text);cursor:pointer;font-size:12px;white-space:nowrap;">
+            ✕ Schließen
+          </button>
+        </div>
+
+        <!-- DOCUMENTHEADER Info -->
+        <div id="rstVHeader" style="background:var(--bg2);border:1px solid var(--border);
+          border-radius:8px;padding:10px 16px;margin-bottom:16px;font-size:11px;
+          display:grid;grid-template-columns:repeat(4,1fr);gap:6px 20px;"></div>
+
+        <!-- Zeilentabelle -->
+        <div style="overflow-x:auto;margin-bottom:16px;">
+          <table style="width:100%;border-collapse:collapse;font-size:11px;">
+            <thead>
+              <tr style="background:var(--bg3);border-bottom:2px solid var(--border);">
+                <th style="padding:6px 8px;text-align:center;white-space:nowrap;">#</th>
+                <th style="padding:6px 8px;text-align:left;white-space:nowrap;">Bezeichnung</th>
+                <th style="padding:6px 8px;text-align:left;white-space:nowrap;">KST</th>
+                <th style="padding:6px 8px;text-align:left;white-space:nowrap;">Soll – Konto</th>
+                <th style="padding:6px 8px;text-align:left;white-space:nowrap;">Haben – GKto</th>
+                <th style="padding:6px 8px;text-align:left;white-space:nowrap;">GKto-Attr</th>
+                <th style="padding:6px 8px;text-align:right;white-space:nowrap;">Betrag EUR</th>
+                <th style="padding:6px 8px;text-align:left;">Buchungstext</th>
+              </tr>
+            </thead>
+            <tbody id="rstVorschauTbody"></tbody>
+          </table>
+        </div>
+
+        <!-- Fußzeile -->
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+          <div id="rstVSumme" style="font-size:12px;font-weight:600;"></div>
+          <div style="display:flex;gap:10px;">
+            <button onclick="document.getElementById('rstVorschauModal').style.display='none'"
+              style="padding:9px 20px;border-radius:7px;border:1px solid var(--border);
+                background:var(--bg3);color:var(--text);font-size:12px;font-weight:600;cursor:pointer;">
+              ❌ Abbrechen
+            </button>
+            <button id="btnRstVorschauBuchen" onclick="rstVorschauBestaetigen()"
+              style="padding:9px 24px;border-radius:7px;border:none;
+                background:linear-gradient(135deg,#065f46,#10b981);
+                color:#fff;font-size:13px;font-weight:700;cursor:pointer;letter-spacing:.02em;">
+              ✅ Jetzt buchen
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Info wenn noch keine Datei -->
+    <div id="rstEmpty" style="text-align:center;padding:32px 20px 16px;color:var(--muted)">
+      <div style="font-size:36px;margin-bottom:10px">📂</div>
+      <div style="font-size:13px;font-weight:600;color:var(--text);margin-bottom:5px">
+        Bitte Excel-Datei vom HR-Team importieren
+      </div>
+      <div style="font-size:12px">
+        Sheet <code>Input_PayRoll</code> wird automatisch verarbeitet (ZuOrd-Mapping: Konto · Gegenkonto · SV)
+      </div>
+    </div>
+
+    <!-- ── Frühere Importe aus DB ── -->
+    <div id="rstHistSection" style="margin-top:8px;border-top:1px solid var(--border);padding-top:14px">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
+        <div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.6px">
+          📂 Frühere Importe (aus Datenbank)
+        </div>
+        <div style="display:flex;align-items:center;gap:6px">
+          <button id="btnRstExportAll" onclick="rstExportAllExcel()" style="padding:3px 10px;font-size:11px;border-radius:5px;
+            border:1px solid var(--border);background:var(--bg3);color:var(--text);cursor:pointer;font-weight:600"
+            title="Alle Buchungen aus allen Perioden der Personal-Rückstellung in eine Excel-Datei exportieren">
+            ⬇ Alle exportieren
+          </button>
+          <button onclick="rstLoadHistory()" style="padding:3px 10px;font-size:11px;border-radius:5px;
+            border:1px solid var(--border);background:var(--bg3);color:var(--muted);cursor:pointer">
+            🔄 Aktualisieren
+          </button>
+        </div>
+      </div>
+      <div id="rstHistList">
+        <div style="text-align:center;padding:16px;color:var(--muted);font-size:12px">⏳ Lade…</div>
+      </div>
+    </div>
+
+  </div><!-- pane-rst -->
 
 </div><!-- .wrap -->
 
@@ -1393,9 +1636,9 @@ function showEditBadge() {
   if (!keys.length) { badge.style.display = 'none'; return; }
   badge.style.display = '';
 
-  title.textContent = keys.length + ' Feld' + (keys.length===1?'':'er') + ' geändert';
-  statusEl.textContent = saved   ? '✓ ' + saved + ' in DB gespeichert'   : '';
-  if (errors) statusEl.textContent += (statusEl.textContent?' · ':'') + '✗ ' + errors + ' Fehler';
+  title.textContent = keys.length + ' ' + T(keys.length===1?'Feld':'Felder') + ' ' + T('geändert');
+  statusEl.textContent = saved   ? '✓ ' + saved + ' ' + T('in DB gespeichert')   : '';
+  if (errors) statusEl.textContent += (statusEl.textContent?' · ':'') + '✗ ' + errors + ' ' + T('Fehler');
 
   list.innerHTML = keys.slice(-5).map(function(k) {
     var c = _editChanges[k];
@@ -1403,7 +1646,7 @@ function showEditBadge() {
     var col  = c.error ? '#ef4444' : c.saved ? '#34d399' : '#f59e0b';
     return '<div style="display:flex;gap:6px;align-items:baseline;margin-bottom:2px">' +
       '<span style="color:' + col + ';font-size:10px">' + icon + '</span>' +
-      '<span>Zeile ' + c.nr + ' · ' + (EDIT_FIELDS[c.field]||c.field) + ':</span>' +
+      '<span>' + T('Zeile') + ' ' + c.nr + ' · ' + (T(EDIT_FIELDS[c.field])||c.field) + ':</span>' +
       '<code style="color:#79b8ff;font-size:10px">' + esc(String(c.newVal).substring(0,20)) + '</code>' +
     '</div>';
   }).join('');
@@ -1453,11 +1696,11 @@ function handleFile(file) {
   var lname = file.name.toLowerCase();
   if (lname.endsWith('.pdf') || lname.endsWith('.txt')) {
     alert(
-      '⚠ ' + (lname.endsWith('.pdf') ? 'PDF' : 'TXT') + '-Datei erkannt: „' + file.name + '"\n\n' +
-      'RESY-Reisekostenabrechnungen werden nicht als PayRoll-Import verwendet.\n' +
-      'Bitte die CSV-Datei hochladen.\n\n' +
-      'Für die Steueraufteilung: in der Buchungsliste auf\n' +
-      '[📂 RESY aufteilen] bei der Zeile „RESY Gesamt" klicken.'
+      '⚠ ' + (lname.endsWith('.pdf') ? 'PDF' : 'TXT') + T('-Datei erkannt: „') + file.name + '"\n\n' +
+      T('RESY-Reisekostenabrechnungen werden nicht als PayRoll-Import verwendet.') + '\n' +
+      T('Bitte die CSV-Datei hochladen.') + '\n\n' +
+      T('Für die Steueraufteilung: in der Buchungsliste auf') + '\n' +
+      T('[📂 RESY aufteilen] bei der Zeile „RESY Gesamt" klicken.')
     );
     return;
   }
@@ -1477,7 +1720,7 @@ function handleFile(file) {
 // ─── CSV Parser (Fixed-Width) ──────────────────────────────
 function processCSV(text, fileName) {
   var lines = text.split('\n');
-  if (lines.length < 2) { alert('Datei zu kurz oder falsches Format.'); return; }
+  if (lines.length < 2) { alert(T('Datei zu kurz oder falsches Format.')); return; }
 
   // Header line: LOGA + period(8) + rundate(8) + time(8...)
   var hdr = lines[0].trimEnd();
@@ -1496,7 +1739,7 @@ function processCSV(text, fileName) {
     if (r) rows.push(r);
   }
 
-  if (rows.length === 0) { alert('Keine Buchungszeilen gefunden.'); return; }
+  if (rows.length === 0) { alert(T('Keine Buchungszeilen gefunden.')); return; }
 
   var meta = {
     fileName: fileName,
@@ -1637,7 +1880,7 @@ function initSapTab(meta) {
   var cfgSys  = document.getElementById('cfgSystem');
   cfgSys.value    = userSys;
   cfgSys.disabled = true;   // nicht änderbar
-  cfgSys.title    = 'System wird durch den angemeldeten Benutzer bestimmt (' + (AUTH.user.sap_system || userSys) + ')';
+  cfgSys.title    = T('System wird durch den angemeldeten Benutzer bestimmt') + ' (' + (AUTH.user.sap_system || userSys) + ')';
 
   // Datum aus LOGA-Header
   var d = meta.runDate || '';
@@ -1649,6 +1892,8 @@ function initSapTab(meta) {
     document.getElementById('cfgPeriod').value   = String(parseInt(parts[1], 10));
   }
   updateSapPayload();
+  // Reisekosten-Tab: Datum + RESY-Beträge aus der geladenen Gehaltsabrechnung übernehmen
+  autoUpdateRkFromPayroll();
 }
 
 // ─── Input Table ──────────────────────────────────────────
@@ -1662,11 +1907,11 @@ function renderInput(rows) {
     return (acct.charAt(0) === '6' || acct.charAt(0) === '7') && !r.costcenter;
   });
   var countEl = document.getElementById('inputCount');
-  countEl.textContent = rows.length + ' Zeilen';
+  countEl.textContent = rows.length + ' ' + T('Zeilen');
   if (kstErrors.length > 0) {
-    countEl.innerHTML = rows.length + ' Zeilen &nbsp;·&nbsp; ' +
+    countEl.innerHTML = rows.length + ' ' + T('Zeilen') + ' &nbsp;·&nbsp; ' +
       '<span style="color:#ef4444;font-weight:700">⚠ ' + kstErrors.length +
-      ' KST fehlt (6*/7*)</span>';
+      ' ' + T('KST fehlt (6*/7*)') + '</span>';
   }
 
   var body = document.getElementById('inputBody');
@@ -1715,17 +1960,17 @@ function renderInput(rows) {
     // Betroffene Konten und Zeilen auflisten
     var errDetails = kstErrors.map(function(r) {
       var acct = r.sh === 'H' ? r.gegkto : r.sacckto;
-      return 'Zeile ' + (rows.indexOf(r)+1) + ': Konto ' + acct + ' (' + (r.text || '?') + ')';
+      return T('Zeile') + ' ' + (rows.indexOf(r)+1) + T(': Konto') + ' ' + acct + ' (' + (r.text || '?') + ')';
     }).join(' | ');
-    warnTxt.textContent = kstErrors.length + ' Zeile(n) mit Konto 6*/7* ohne Kostenstelle — werden mit ' +
-      KST_DEFAULT + ' ergänzt. ' + errDetails;
+    warnTxt.textContent = kstErrors.length + ' ' + T('Zeile(n) mit Konto 6*/7* ohne Kostenstelle — werden mit') + ' ' +
+      KST_DEFAULT + ' ' + T('ergänzt.') + ' ' + errDetails;
     // Tab-Button rot markieren
     var tabBtn = document.getElementById('tabBtn-input');
-    if (tabBtn) tabBtn.innerHTML = '📋 Input <span style="color:#ef4444;font-size:10px;margin-left:3px">⚠' + kstErrors.length + '</span>';
+    if (tabBtn) tabBtn.innerHTML = T('📋 Input') + ' <span style="color:#ef4444;font-size:10px;margin-left:3px">⚠' + kstErrors.length + '</span>';
   } else {
     banner.style.display = 'none';
     var tabBtn = document.getElementById('tabBtn-input');
-    if (tabBtn) tabBtn.textContent = '📋 Input';
+    if (tabBtn) tabBtn.textContent = T('📋 Input');
   }
 }
 
@@ -1814,7 +2059,7 @@ function _afterKstApply() {
     document.getElementById('kstWarnBanner').style.borderColor     = 'rgba(52,211,153,.4)';
     document.getElementById('kstWarnBanner').style.background      = 'rgba(52,211,153,.06)';
     var tabBtn = document.getElementById('tabBtn-input');
-    if (tabBtn) tabBtn.textContent = '📋 Input ✓';
+    if (tabBtn) tabBtn.textContent = T('📋 Input') + ' ✓';
   }
 }
 
@@ -1822,7 +2067,7 @@ function _afterKstApply() {
 function renderBuchung(out) {
   document.getElementById('emptyBuchung').style.display  = 'none';
   document.getElementById('buchungTable').style.display  = '';
-  document.getElementById('buchungCount').textContent = out.length + ' Zeilen';
+  document.getElementById('buchungCount').textContent = out.length + ' ' + T('Zeilen');
 
   var totalSoll = 0, totalHaben = 0;
 
@@ -1846,7 +2091,7 @@ function renderBuchung(out) {
       '<td class="num">' + fmtAmt(r.amount) + '</td>' +
       '<td style="font-family:monospace;padding:4px 8px">' +
         '<span class="editable-cell" onclick="startEdit(this,' + r.nr + ',\'assignment\')" ' +
-        'title="Zuordnung bearbeiten">' + esc(r.assignment || '–') + '</span></td>' +
+        'title="' + T('Zuordnung bearbeiten') + '">' + esc(r.assignment || '–') + '</span></td>' +
       (function(){
         var isResyGesamt = r.text && r.text.trim().toUpperCase() === 'RESY GESAMT';
         var resyTax = r._resynTaxCode;
@@ -1860,11 +2105,11 @@ function renderBuchung(out) {
             'style="margin-left:8px;padding:2px 9px;background:rgba(167,139,250,.15);' +
             'border:1px solid rgba(167,139,250,.5);border-radius:5px;color:#a78bfa;' +
             'font-size:10px;font-weight:700;cursor:pointer;vertical-align:middle" ' +
-            'title="RESY-Abrechnung hochladen und nach Steuersatz aufteilen">📂 RESY aufteilen</button>'
+            'title="' + T('RESY-Abrechnung hochladen und nach Steuersatz aufteilen') + '">' + T('📂 RESY aufteilen') + '</button>'
           : '';
         return '<td style="padding:4px 8px">' +
           '<span class="editable-cell" onclick="startEdit(this,' + r.nr + ',\'item_text\')" ' +
-          'title="Text bearbeiten">' + esc(r.text) + '</span>' +
+          'title="' + T('Text bearbeiten') + '">' + esc(r.text) + '</span>' +
           taxBadge + resyBtn + '</td>';
       })() +
       kstCellEdit(r) +
@@ -1873,11 +2118,11 @@ function renderBuchung(out) {
   var diff = totalSoll - totalHaben;
   document.getElementById('buchungFoot').innerHTML =
     '<tr class="sum-row">' +
-    '<td colspan="9" style="color:var(--muted)">Σ Gesamt</td>' +
+    '<td colspan="9" style="color:var(--muted)">' + T('Σ Gesamt') + '</td>' +
     '<td class="num">' + fmtAmt(totalSoll + totalHaben) + '</td>' +
     '<td colspan="3" style="font-size:11px;color:var(--muted)">' +
-      'S: ' + fmtAmt(totalSoll) + ' | H: ' + fmtAmt(totalHaben) +
-      ' | Diff: <span style="color:' + (Math.abs(diff)<0.01?'var(--ok)':'var(--err)') + '">' + fmtAmt(diff) + '</span>' +
+      T('S:') + ' ' + fmtAmt(totalSoll) + ' | ' + T('H:') + ' ' + fmtAmt(totalHaben) +
+      ' | ' + T('Diff:') + ' <span style="color:' + (Math.abs(diff)<0.01?'var(--ok)':'var(--err)') + '">' + fmtAmt(diff) + '</span>' +
     '</td>' +
     '</tr>';
 }
@@ -1895,29 +2140,29 @@ function renderPlaus(out) {
   var balanced = Math.abs(diff) < 0.01;
 
   document.getElementById('pvSoll').textContent      = fmtAmt(totalS);
-  document.getElementById('pvSollRows').textContent  = sRows.length + ' Zeilen PK 40';
+  document.getElementById('pvSollRows').textContent  = sRows.length + ' ' + T('Zeilen PK 40');
   document.getElementById('pvHaben').textContent     = fmtAmt(totalH);
-  document.getElementById('pvHabenRows').textContent = hRows.length + ' Zeilen PK 50';
+  document.getElementById('pvHabenRows').textContent = hRows.length + ' ' + T('Zeilen PK 50');
   document.getElementById('pvDiff').textContent      = fmtAmt(diff);
   document.getElementById('pvDiff').style.color      = balanced ? 'var(--ok)' : 'var(--err)';
-  document.getElementById('pvStatus').textContent    = balanced ? '✓ OK' : '✗ Diff';
+  document.getElementById('pvStatus').textContent    = balanced ? T('✓ OK') : T('✗ Diff');
   document.getElementById('pvStatus').style.color    = balanced ? 'var(--ok)' : 'var(--err)';
-  document.getElementById('pvStatusSub').textContent = balanced ? 'Soll = Haben' : 'Nicht ausgeglichen!';
+  document.getElementById('pvStatusSub').textContent = balanced ? T('Soll = Haben') : T('Nicht ausgeglichen!');
 
   // KST KPIs
   var kstRows  = out.filter(function(r){ var a=String(r.account||''); return a[0]==='6'||a[0]==='7'; });
   var kstAuto  = kstRows.filter(function(r){ return r._kstAutofill; });
   document.getElementById('pvKstCount').textContent = kstRows.length;
   document.getElementById('pvKstAuto').textContent  = kstAuto.length;
-  document.getElementById('pvKstSub').textContent   = kstRows.length + ' Zeilen mit KST-Pflicht';
+  document.getElementById('pvKstSub').textContent   = kstRows.length + ' ' + T('Zeilen mit KST-Pflicht');
 
   // Balance detail
   var bd = document.getElementById('balanceDetail');
   bd.innerHTML =
     '<div class="balance-row ' + (balanced?'ok':'err') + '">' +
-      '<span class="balance-label">' + (balanced ? '✓ Ausgeglichen' : '✗ Nicht ausgeglichen') + '</span>' +
+      '<span class="balance-label">' + (balanced ? T('✓ Ausgeglichen') : T('✗ Nicht ausgeglichen')) + '</span>' +
       '<span class="balance-val" style="color:' + (balanced?'var(--ok)':'var(--err)') + '">' +
-        'S: ' + fmtAmt(totalS) + '  /  H: ' + fmtAmt(totalH) + '  /  Diff: ' + fmtAmt(diff) +
+        T('S:') + ' ' + fmtAmt(totalS) + '  /  ' + T('H:') + ' ' + fmtAmt(totalH) + '  /  ' + T('Diff:') + ' ' + fmtAmt(diff) +
       '</span>' +
     '</div>';
 
@@ -1964,26 +2209,26 @@ function renderKstPlaus(out) {
   var secBg    = autoCount === 0 ? 'rgba(16,185,129,.05)' : 'rgba(249,115,22,.05)';
   var icon     = autoCount === 0 ? '✅' : '⚡';
   var title    = autoCount === 0
-    ? 'Kostenstellen vollständig (' + needed.length + ' Zeilen)'
-    : autoCount + ' Zeilen automatisch mit KST ' + KST_DEFAULT + ' ergänzt';
+    ? T('Kostenstellen vollständig') + ' (' + needed.length + ' ' + T('Zeilen') + ')'
+    : autoCount + ' ' + T('Zeilen automatisch mit KST') + ' ' + KST_DEFAULT + ' ' + T('ergänzt');
 
   var html = '<div style="background:var(--bg2);border:1px solid var(--border);border-radius:12px;overflow:hidden;margin-bottom:0">';
   html += '<div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;' +
     'background:' + secBg + ';border-bottom:1px solid ' + secColor + ';border-left:4px solid ' + secColor + '">' +
     '<div>' +
-      '<div style="font-size:13px;font-weight:700">' + icon + ' Kostenstellen-Pflicht (Konten 6* / 7*)</div>' +
+      '<div style="font-size:13px;font-weight:700">' + icon + ' ' + T('Kostenstellen-Pflicht (Konten 6* / 7*)') + '</div>' +
       '<div style="font-size:11px;color:var(--muted);margin-top:2px">' + title + '</div>' +
     '</div>' +
     '<div style="display:flex;gap:8px;font-size:12px">' +
       '<span style="padding:3px 10px;border-radius:6px;background:rgba(96,165,250,.12);border:1px solid rgba(96,165,250,.3);color:#60a5fa">' +
-        needed.length + ' Konten 6*/7*</span>' +
+        needed.length + ' ' + T('Konten 6*/7*') + '</span>' +
       (autoCount > 0
         ? '<span style="padding:3px 10px;border-radius:6px;background:rgba(249,115,22,.12);border:1px solid rgba(249,115,22,.3);color:#f97316">' +
-          '⚡ ' + autoCount + ' ergänzt</span>'
+          '⚡ ' + autoCount + ' ' + T('ergänzt') + '</span>'
         : '<span style="padding:3px 10px;border-radius:6px;background:rgba(16,185,129,.1);border:1px solid rgba(16,185,129,.3);color:#10b981">' +
-          '✓ alle vollständig</span>') +
+          T('✓ alle vollständig') + '</span>') +
       '<span style="padding:3px 10px;border-radius:6px;background:rgba(139,148,158,.1);border:1px solid rgba(139,148,158,.25);color:var(--muted)">' +
-        origOk.length + ' original</span>' +
+        origOk.length + ' ' + T('original') + '</span>' +
     '</div>' +
   '</div>';
 
@@ -2114,8 +2359,8 @@ function updateBookBtnLabels() {
   var sys = getUserSapSystemId();
   var label1 = document.getElementById('btnPost');
   var label2 = document.getElementById('btnPostSap');
-  if (label1) label1.innerHTML = '&#9654; In ' + sys + ' buchen';
-  if (label2) label2.innerHTML = '&#9654; Jetzt in ' + sys + ' buchen';
+  if (label1) label1.innerHTML = '&#9654; ' + T('In') + ' ' + sys + ' ' + T('buchen');
+  if (label2) label2.innerHTML = '&#9654; ' + T('Jetzt') + ' ' + T('In').toLowerCase() + ' ' + sys + ' ' + T('buchen');
 }
 
 function getUserSapSystemId() {
@@ -2251,17 +2496,17 @@ function updateSapPayload() {
   // DOCUMENTHEADER Grid
   var hdr = payload.DOCUMENTHEADER;
   document.getElementById('docHeaderGrid').innerHTML = [
-    {name:'BUS_ACT',    val:hdr.BUS_ACT,    desc:'Buchungskreis-Aktivität'},
-    {name:'USERNAME',   val:hdr.USERNAME,   desc:'SAP-Benutzername (angemeldeter User)'},
-    {name:'COMP_CODE',  val:hdr.COMP_CODE,  desc:'Buchungskreis'},
-    {name:'DOC_DATE',   val:hdr.DOC_DATE,   desc:'Belegdatum'},
-    {name:'PSTNG_DATE', val:hdr.PSTNG_DATE, desc:'Buchungsdatum'},
-    {name:'FISC_YEAR',  val:hdr.FISC_YEAR,  desc:'Geschäftsjahr'},
-    {name:'FIS_PERIOD', val:hdr.FIS_PERIOD, desc:'Buchungsperiode'},
-    {name:'DOC_TYPE',   val:hdr.DOC_TYPE,   desc:'Belegtyp (App-Regel: immer SA)', locked:true},
-    {name:'REF_DOC_NO', val:hdr.REF_DOC_NO, desc:'Referenznummer'},
-    {name:'HEADER_TXT', val:hdr.HEADER_TXT, desc:'Belegkopftext'},
-    {name:'LDGRP',      val:'(nicht gesendet)', desc:'Ledger-Gruppe – wird nicht übertragen (systemabhängig)', locked:true},
+    {name:'BUS_ACT',    val:hdr.BUS_ACT,    desc:T('Buchungskreis-Aktivität')},
+    {name:'USERNAME',   val:hdr.USERNAME,   desc:T('SAP-Benutzername (angemeldeter User)')},
+    {name:'COMP_CODE',  val:hdr.COMP_CODE,  desc:T('Buchungskreis')},
+    {name:'DOC_DATE',   val:hdr.DOC_DATE,   desc:T('Belegdatum')},
+    {name:'PSTNG_DATE', val:hdr.PSTNG_DATE, desc:T('Buchungsdatum')},
+    {name:'FISC_YEAR',  val:hdr.FISC_YEAR,  desc:T('Geschäftsjahr')},
+    {name:'FIS_PERIOD', val:hdr.FIS_PERIOD, desc:T('Buchungsperiode')},
+    {name:'DOC_TYPE',   val:hdr.DOC_TYPE,   desc:T('Belegtyp (App-Regel: immer SA)'), locked:true},
+    {name:'REF_DOC_NO', val:hdr.REF_DOC_NO, desc:T('Referenznummer')},
+    {name:'HEADER_TXT', val:hdr.HEADER_TXT, desc:T('Belegkopftext')},
+    {name:'LDGRP',      val:T('(nicht gesendet)'), desc:T('Ledger-Gruppe – wird nicht übertragen (systemabhängig)'), locked:true},
   ].map(function(f) {
     var cls = f.locked ? 'field-warn' : (f.val ? 'field-ok' : 'field-err');
     return '<div class="field-row ' + cls + '">' +
@@ -2275,11 +2520,11 @@ function updateSapPayload() {
   var auth = payload._sap_auth;
   document.getElementById('sapAuthGrid').innerHTML = [
     {name:'ashost', val:auth.ashost, desc:'SAP Application Server'},
-    {name:'sysnr',  val:auth.sysnr,  desc:'System-Nummer'},
-    {name:'client', val:auth.client, desc:'Mandant'},
-    {name:'lang',   val:auth.lang,   desc:'Sprache'},
-    {name:'user',   val:auth.user,   desc:'RFC-User / SAP-Anmeldename'},
-    {name:'passwd', val:'••••••••',   desc:'Passwort (wird nicht gespeichert)'},
+    {name:'sysnr',  val:auth.sysnr,  desc:T('System-Nummer')},
+    {name:'client', val:auth.client, desc:T('Mandant')},
+    {name:'lang',   val:auth.lang,   desc:T('Sprache')},
+    {name:'user',   val:auth.user,   desc:T('RFC-User / SAP-Anmeldename')},
+    {name:'passwd', val:'••••••••',   desc:T('Passwort (wird nicht gespeichert)')},
   ].map(function(f) {
     var cls = f.val ? 'field-ok' : 'field-err';
     return '<div class="field-row ' + cls + '">' +
@@ -2290,7 +2535,7 @@ function updateSapPayload() {
   }).join('');
 
   // ACCOUNTGL Table
-  document.getElementById('acctGlCount').textContent = '— ' + out.length + ' Sachkontenpositionen';
+  document.getElementById('acctGlCount').textContent = '— ' + out.length + ' ' + T('Sachkontenpositionen');
   document.getElementById('acctGlBody').innerHTML = payload.ACCOUNTGL.map(function(g, i) {
     var r = out[i];
     var hasCostcenter = g.COSTCENTER;
@@ -2304,8 +2549,8 @@ function updateSapPayload() {
       '<td class="mono" style="color:var(--muted)">' + esc(g.ALLOC_NMBR||'') + '</td>' +
       '<td class="mono" style="' + kstCls + '">' + esc(g.COSTCENTER||'–') + '</td>' +
       '<td class="mono" style="' + (g.TAX_CODE ? 'color:#a78bfa;font-weight:700' : 'color:var(--muted)') + '">' + esc(g.TAX_CODE||'–') + '</td>' +
-      '<td>' + (r ? (r.pk===50?'<span class="pk-50">Haben (50)</span>':'<span class="pk-40">Soll (40)</span>') : '') + '</td>' +
-      '<td>' + (needKst && !hasCostcenter ? '<span style="color:#ef4444;font-size:11px">⚠ KST fehlt</span>' : '<span style="color:var(--ok);font-size:11px">✓</span>') + '</td>' +
+      '<td>' + (r ? (r.pk===50?'<span class="pk-50">' + T('Haben (50)') + '</span>':'<span class="pk-40">' + T('Soll (40)') + '</span>') : '') + '</td>' +
+      '<td>' + (needKst && !hasCostcenter ? '<span style="color:#ef4444;font-size:11px">' + T('⚠ KST fehlt') + '</span>' : '<span style="color:var(--ok);font-size:11px">✓</span>') + '</td>' +
       '</tr>';
   }).join('');
 
@@ -2314,8 +2559,8 @@ function updateSapPayload() {
   var taxSection = document.getElementById('acctTaxSection');
   if (taxSection) taxSection.style.display = taxItems.length ? '' : 'none';
   if (taxItems.length) {
-    var MWST_LABEL = { 'V1': '19% Vorsteuer → Kto. 260001', 'V4': '7% Vorsteuer → Kto. 260000' };
-    document.getElementById('acctTaxCount').textContent = '— ' + taxItems.length + ' Steuerpositionen';
+    var MWST_LABEL = { 'V1': T('19% Vorsteuer → Kto. 260001'), 'V4': T('7% Vorsteuer → Kto. 260000') };
+    document.getElementById('acctTaxCount').textContent = '— ' + taxItems.length + ' ' + T('Steuerpositionen');
     document.getElementById('acctTaxBody').innerHTML = taxItems.map(function(t) {
       var c = t.TAX_CODE === 'V1' ? '#34d399' : t.TAX_CODE === 'V4' ? '#60a5fa' : '#8b949e';
       return '<tr>' +
@@ -2330,7 +2575,7 @@ function updateSapPayload() {
 
   // CURRENCYAMOUNT Table
   var totalAmt = 0;
-  document.getElementById('currAmtCount').textContent = '— ' + payload.CURRENCYAMOUNT.length + ' Beträge';
+  document.getElementById('currAmtCount').textContent = '— ' + payload.CURRENCYAMOUNT.length + ' ' + T('Beträge');
   document.getElementById('currAmtBody').innerHTML = payload.CURRENCYAMOUNT.map(function(c, i) {
     var r   = out[i];
     var pos = c.AMT_DOCCUR >= 0;
@@ -2339,17 +2584,17 @@ function updateSapPayload() {
       '<td class="mono">' + c.ITEMNO_ACC + '</td>' +
       '<td class="mono">' + c.CURRENCY + '</td>' +
       '<td class="num ' + (pos?'amt-pos':'amt-neg') + '">' + fmtAmt(Math.abs(c.AMT_DOCCUR)) + '</td>' +
-      '<td>' + (pos ? '<span class="pk-40">+ Soll</span>' : '<span class="pk-50">– Haben</span>') + '</td>' +
-      '<td>' + (r ? (r.pk===50?'<span class="pk-50">50 – Haben</span>':'<span class="pk-40">40 – Soll</span>') : '') + '</td>' +
+      '<td>' + (pos ? '<span class="pk-40">' + T('+ Soll') + '</span>' : '<span class="pk-50">' + T('– Haben') + '</span>') + '</td>' +
+      '<td>' + (r ? (r.pk===50?'<span class="pk-50">' + T('50 – Haben') + '</span>':'<span class="pk-40">' + T('40 – Soll') + '</span>') : '') + '</td>' +
       '<td class="mono" style="color:var(--muted);font-size:11px">' + esc(r ? r.reference||'' : '') + '</td>' +
       '<td><span style="color:var(--ok);font-size:11px">✓</span></td>' +
       '</tr>';
   }).join('');
   document.getElementById('currAmtFoot').innerHTML =
-    '<tr class="sum-row"><td colspan="2">Σ Netto</td>' +
+    '<tr class="sum-row"><td colspan="2">' + T('Σ Netto') + '</td>' +
     '<td class="num">' + fmtAmt(Math.abs(totalAmt)) + '</td>' +
     '<td colspan="4" style="font-size:11px;color:var(--muted)">' +
-      (Math.abs(totalAmt) < 0.01 ? '✓ ausgeglichen' : '⚠ Differenz ' + fmtAmt(totalAmt)) + '</td></tr>';
+      (Math.abs(totalAmt) < 0.01 ? T('✓ ausgeglichen') : '⚠ ' + T('Differenz') + ' ' + fmtAmt(totalAmt)) + '</td></tr>';
 
   // JSON Payload Preview
   var safePayload = JSON.parse(JSON.stringify(payload));
@@ -2360,8 +2605,8 @@ function updateSapPayload() {
   var allRulesOk = !document.querySelector('#validRulesGrid .rule-err');
   document.getElementById('sapStatusBanner').className = 'status-banner ' + (allRulesOk ? 'ok' : 'warn');
   document.getElementById('sapStatusText').textContent = allRulesOk
-    ? '✓ Alle Pflichtfelder gesetzt — bereit zur SAP-Buchung'
-    : '⚠ Bitte Pflichtregeln prüfen bevor SAP-Buchung gestartet wird';
+    ? T('✓ Alle Pflichtfelder gesetzt — bereit zur SAP-Buchung')
+    : T('⚠ Bitte Pflichtregeln prüfen bevor SAP-Buchung gestartet wird');
 
   document.getElementById('emptySap').style.display  = 'none';
   document.getElementById('sapContent').style.display = '';
@@ -2370,13 +2615,13 @@ function updateSapPayload() {
 function renderValidRules(payload, out) {
   var hdr   = payload.DOCUMENTHEADER;
   var rules = [
-    { id:'P-1', name:'SAP-System gesperrt (Session)',     ok: !!getUserSapSystemId(),           desc:'System aus Benutzer-Session' },
-    { id:'P-2', name:'Buchungskreis vorhanden',           ok: !!hdr.COMP_CODE,                  desc:'COMP_CODE: ' + hdr.COMP_CODE },
-    { id:'P-3', name:'Buchungsdatum gesetzt',             ok: !!hdr.PSTNG_DATE,                 desc:'PSTNG_DATE: ' + hdr.PSTNG_DATE },
-    { id:'P-4', name:'Mindestens 2 Buchungszeilen',       ok: out.length >= 2,                  desc:out.length + ' Zeilen' },
-    { id:'P-5', name:'KST bei allen 6*/7*-Konten',       ok: !out.some(function(r){ var a=String(r.account||''); return (a[0]==='6'||a[0]==='7')&&!r.costcenter; }), desc:'Kostenstellen-Pflicht' },
-    { id:'P-6', name:'Belegtyp SA (App-Regel)',           ok: hdr.DOC_TYPE === 'SA',            desc:'DOC_TYPE = SA (gesperrt)' },
-    { id:'P-7', name:'Ohne Ledger-Gruppe (App-Regel)',    ok: !hdr.LDGRP,                       desc:'LDGRP wird nicht gesendet (systemabhängig)' },
+    { id:'P-1', name:T('SAP-System gesperrt (Session)'),     ok: !!getUserSapSystemId(),           desc:T('System aus Benutzer-Session') },
+    { id:'P-2', name:T('Buchungskreis vorhanden'),           ok: !!hdr.COMP_CODE,                  desc:'COMP_CODE: ' + hdr.COMP_CODE },
+    { id:'P-3', name:T('Buchungsdatum gesetzt'),             ok: !!hdr.PSTNG_DATE,                 desc:'PSTNG_DATE: ' + hdr.PSTNG_DATE },
+    { id:'P-4', name:T('Mindestens 2 Buchungszeilen'),       ok: out.length >= 2,                  desc:out.length + ' ' + T('Zeilen') },
+    { id:'P-5', name:T('KST bei allen 6*/7*-Konten'),       ok: !out.some(function(r){ var a=String(r.account||''); return (a[0]==='6'||a[0]==='7')&&!r.costcenter; }), desc:T('Kostenstellen-Pflicht') },
+    { id:'P-6', name:T('Belegtyp SA (App-Regel)'),           ok: hdr.DOC_TYPE === 'SA',            desc:T('DOC_TYPE = SA (gesperrt)') },
+    { id:'P-7', name:T('Ohne Ledger-Gruppe (App-Regel)'),    ok: !hdr.LDGRP,                       desc:T('LDGRP wird nicht gesendet (systemabhängig)') },
   ];
   document.getElementById('validRulesGrid').innerHTML = rules.map(function(r) {
     return '<div style="display:flex;align-items:center;gap:10px;padding:8px 12px;' +
@@ -2405,14 +2650,14 @@ function syntaxHighlightJSON(json) {
 // ─── Posting ──────────────────────────────────────────────
 async function postToSap() {
   if (!state.output || !state.output.length) {
-    alert('Bitte zuerst eine CSV-Datei laden.'); return;
+    alert(T('Bitte zuerst eine CSV-Datei laden.')); return;
   }
   var kstMissing = state.output.filter(function(r) {
     var a = String(r.account||'');
     return (a[0]==='6'||a[0]==='7') && !r.costcenter;
   });
   if (kstMissing.length) {
-    alert('⚠ ' + kstMissing.length + ' Zeilen haben keine Kostenstelle. Bitte zuerst KST ergänzen.'); return;
+    alert('⚠ ' + kstMissing.length + ' ' + T('Zeilen haben keine Kostenstelle. Bitte zuerst KST ergänzen.')); return;
   }
 
   // App-Regel P-8: Nur 1 Buchung pro Monat erlaubt
@@ -2424,27 +2669,28 @@ async function postToSap() {
           && imp.comp_code === ((state.meta || {}).cocode || '');
     });
     if (alreadyBooked) {
-      alert('⛔ App-Regel: Für den Monat ' + thisMonthKey + ' existiert bereits eine Buchung.\n\n' +
-            'Belegnr.: ' + (alreadyBooked.booking_doc_nr || '–') + '\n' +
-            'Datei: ' + (alreadyBooked.file_name || '–') + '\n\n' +
-            'Bitte zuerst die bestehende Buchung stornieren, bevor eine neue erstellt werden kann.');
+      alert('⛔ ' + T('App-Regel: Für den Monat') + ' ' + thisMonthKey + ' ' + T('existiert bereits eine Buchung.') + '\n\n' +
+            T('Belegnr.:') + ' ' + (alreadyBooked.booking_doc_nr || '–') + '\n' +
+            T('Datei:') + ' ' + (alreadyBooked.file_name || '–') + '\n\n' +
+            T('Bitte zuerst die bestehende Buchung stornieren, bevor eine neue erstellt werden kann.'));
       return;
     }
   }
 
   var creds = AUTH.user || {};
   if (!creds.passwd) {
-    var pw = prompt('SAP-Passwort für ' + (creds.sap_username||'?') + ' eingeben:');
+    var pw = prompt(T('SAP-Passwort für') + ' ' + (creds.sap_username||'?') + ' ' + T('eingeben:'));
     if (!pw) return;
     creds.passwd = pw;
   }
 
   var payload = buildPayload();
+  var sysId   = getUserSapSystemId();
   payload._sap_auth.passwd = creds.passwd;
 
   document.getElementById('postModal').style.display = 'flex';
   document.getElementById('postProgress').innerHTML =
-    '<div class="status-banner warn"><span>⏳</span> Buchung läuft… BAPI_ACC_DOCUMENT_POST</div>';
+    '<div class="status-banner warn"><span>⏳</span> ' + T('Buchung läuft… BAPI_ACC_DOCUMENT_POST') + '</div>';
   document.getElementById('postResult').innerHTML = '';
 
   try {
@@ -2473,15 +2719,15 @@ async function postToSap() {
       var isBridgeDown = preview.toLowerCase().includes('<!doctype') || preview.toLowerCase().includes('<html') || !resp.ok;
       throw new Error(
         isBridgeDown
-          ? 'Bridge auf localhost:8765 nicht erreichbar oder nicht gestartet.\n\nServer-Antwort: ' + preview
-          : 'Ungültige JSON-Antwort von Bridge: ' + preview
+          ? T('Bridge auf localhost:8765 nicht erreichbar oder nicht gestartet.') + '\n\n' + T('Server-Antwort:') + ' ' + preview
+          : T('Ungültige JSON-Antwort von Bridge:') + ' ' + preview
       );
     }
 
     if (!resp.ok || data.error) {
       var errMsg = data.error || data.detail || JSON.stringify(data);
       document.getElementById('postProgress').innerHTML =
-        '<div class="status-banner err"><span>✗</span> Buchung fehlgeschlagen</div>';
+        '<div class="status-banner err"><span>✗</span> ' + T('Buchung fehlgeschlagen') + '</div>';
       document.getElementById('postResult').innerHTML =
         '<div class="tbl-wrap" style="padding:16px">' +
         '<pre style="font-size:11px;overflow-x:auto;color:var(--err)">' + esc(errMsg) + '</pre>' +
@@ -2518,8 +2764,8 @@ async function postToSap() {
       // Anzeige: nur BELNR (erste 10 Stellen), in DB vollen OBJ_KEY speichern
       var docNrDisplay = docNr.length === 18 ? docNr.substring(0, 10) : docNr;
       document.getElementById('postProgress').innerHTML =
-        '<div class="status-banner ok"><span>✓</span> Buchung erfolgreich! Belegnummer: <strong>' + esc(docNrDisplay || '(siehe Meldungen)') + '</strong>' +
-        (docNr.length === 18 ? ' <span style="color:var(--muted);font-size:11px">(OBJ_KEY: ' + esc(docNr) + ')</span>' : '') +
+        '<div class="status-banner ok"><span>✓</span> ' + T('Buchung erfolgreich! Belegnummer:') + ' <strong>' + esc(docNrDisplay || T('(siehe Meldungen)')) + '</strong>' +
+        (docNr.length === 18 ? ' <span style="color:var(--muted);font-size:11px">' + T('(OBJ_KEY:') + ' ' + esc(docNr) + ')</span>' : '') +
         '</div>';
       // Status in DB aktualisieren
       if (state.dbImportId) {
@@ -2549,13 +2795,23 @@ async function postToSap() {
         description: 'PayRoll ' + (payload.DOCUMENTHEADER.REF_DOC_NO || payload.DOCUMENTHEADER.HEADER_TXT || ''),
         status:      'booked',
       });
+      // MAB Auto-Hook: Monatsabschluss Payroll (fire-and-forget)
+      (function(){
+        var _per = String(payload.DOCUMENTHEADER.FIS_PERIOD||'').padStart(2,'0') + '/' + (payload.DOCUMENTHEADER.FISC_YEAR||'');
+        var _ent = payload.DOCUMENTHEADER.COMP_CODE || '0435';
+        var _usr = sessionStorage.getItem('username')||'';
+        fetch(window.location.origin+'/monatsabschluss/mark',{
+          method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({entity:_ent,modul:'Payroll',period:_per,status:'done',user:_usr,notes:'Auto: SAP '+docNrDisplay})
+        }).catch(function(){});
+      })();
     } else {
       var errDetail = data.error || data.message ||
         (hasErr ? msgs.filter(function(m){return m.TYPE==='E'||m.TYPE==='A';})
                       .map(function(m){return m.MESSAGE;}).join(' | ') : '');
       document.getElementById('postProgress').innerHTML =
         '<div class="status-banner ' + (isErr||hasErr ? 'err' : 'warn') + '"><span>' + (isErr||hasErr ? '✗' : '⚠') + '</span> ' +
-        esc(isErr||hasErr ? 'BAPI-Fehler — Buchung nicht durchgeführt' : 'Buchung mit Warnung') + '</div>' +
+        esc(isErr||hasErr ? T('BAPI-Fehler — Buchung nicht durchgeführt') : T('Buchung mit Warnung')) + '</div>' +
         (errDetail ? '<div style="margin-top:8px;padding:8px 12px;background:rgba(239,68,68,.06);border:1px solid rgba(239,68,68,.3);border-radius:8px;font-size:12px;color:var(--err)">' + esc(errDetail) + '</div>' : '');
     }
 
@@ -2574,9 +2830,9 @@ async function postToSap() {
   } catch(e) {
     var isTimeout  = e.name === 'AbortError';
     var isBridgeDown = String(e.message).includes('nicht erreichbar') || String(e.message).includes('Failed to fetch') || isTimeout;
-    var headline   = isTimeout        ? '⏱ Timeout — Bridge antwortet nicht (>60s)'
-                   : isBridgeDown     ? '🔌 Bridge nicht gestartet oder Port 8765 nicht erreichbar'
-                   : '✗ Fehler bei SAP-Buchung';
+    var headline   = isTimeout        ? '⏱ ' + T('Timeout — Bridge antwortet nicht (>60s)')
+                   : isBridgeDown     ? '🔌 ' + T('Bridge nicht gestartet oder Port 8765 nicht erreichbar')
+                   : '✗ ' + T('Fehler bei SAP-Buchung');
     document.getElementById('postProgress').innerHTML =
       '<div class="status-banner err"><span>✗</span> ' + esc(headline) + '</div>';
     document.getElementById('postResult').innerHTML  =
@@ -2586,9 +2842,9 @@ async function postToSap() {
       '</pre>' +
       (isBridgeDown
         ? '<div style="margin-top:12px;padding:10px 14px;background:rgba(245,158,11,.06);border:1px solid rgba(245,158,11,.3);border-radius:8px;font-size:12px;color:var(--muted)">' +
-            '<strong style="color:#f59e0b">Bridge starten:</strong><br>' +
+            '<strong style="color:#f59e0b">' + T('Bridge starten:') + '</strong><br>' +
             '<code style="font-size:11px">cd C:\\WF\\sap-robots\\bridge &amp;&amp; python main.py</code><br>' +
-            'Danach muss der Bridge-Server auf <code>http://localhost:8765</code> erreichbar sein.' +
+            T('Danach muss der Bridge-Server auf') + ' <code>http://localhost:8765</code> ' + T('erreichbar sein.') +
           '</div>'
         : '') +
       '</div>';
@@ -2672,7 +2928,7 @@ function runDateToMonthKey(runDate) {
 }
 
 async function checkMonthDuplicateAndSave(meta, output) {
-  showDbBadge('warn', '⏳ Prüfe Monatsregel…');
+  showDbBadge('warn', '⏳ ' + T('Prüfe Monatsregel…'));
   var thisKey    = runDateToMonthKey(meta.runDate);
   var thisCocode = meta.cocode || '';
   try {
@@ -2685,7 +2941,7 @@ async function checkMonthDuplicateAndSave(meta, output) {
           && imp.status !== 'error';
     });
     if (duplicate) {
-      showDbBadge('warn', '⚠ Bereits importiert: Monat ' + thisKey);
+      showDbBadge('warn', '⚠ ' + T('Bereits importiert: Monat') + ' ' + thisKey);
       showMonthDuplicateModal(duplicate, meta, output);
       return;
     }
@@ -2697,21 +2953,21 @@ async function checkMonthDuplicateAndSave(meta, output) {
 
 function showMonthDuplicateModal(existing, newMeta, newOutput) {
   document.getElementById('mdExistingInfo').innerHTML =
-    '<b>Datei:</b> ' + esc(existing.file_name || '–') + '<br>' +
-    '<b>Laufdatum:</b> ' + esc(existing.run_date || '–') + '<br>' +
-    '<b>Buchungskreis:</b> ' + esc(existing.comp_code || '–') + '<br>' +
-    '<b>Status:</b> ' + esc(existing.status || '–') + '<br>' +
-    '<b>DB-ID:</b> #' + existing.id;
+    '<b>' + T('Datei:') + '</b> ' + esc(existing.file_name || '–') + '<br>' +
+    '<b>' + T('Laufdatum:') + '</b> ' + esc(existing.run_date || '–') + '<br>' +
+    '<b>' + T('Buchungskreis:') + '</b> ' + esc(existing.comp_code || '–') + '<br>' +
+    '<b>' + T('Status:') + '</b> ' + esc(existing.status || '–') + '<br>' +
+    '<b>' + T('DB-ID:') + '</b> #' + existing.id;
   document.getElementById('mdNewInfo').innerHTML =
-    '<b>Datei:</b> ' + esc(newMeta.fileName || '–') + '<br>' +
-    '<b>Laufdatum:</b> ' + esc(newMeta.runDate || '–') + '<br>' +
-    '<b>Buchungskreis:</b> ' + esc(newMeta.cocode || '–') + '<br>' +
-    '<b>Zeilen:</b> ' + (newOutput.length);
+    '<b>' + T('Datei:') + '</b> ' + esc(newMeta.fileName || '–') + '<br>' +
+    '<b>' + T('Laufdatum:') + '</b> ' + esc(newMeta.runDate || '–') + '<br>' +
+    '<b>' + T('Buchungskreis:') + '</b> ' + esc(newMeta.cocode || '–') + '<br>' +
+    '<b>' + T('Zeilen:') + '</b> ' + (newOutput.length);
   var modal = document.getElementById('monthDupModal');
   modal.style.display = 'flex';
   document.getElementById('mdBtnCancel').onclick = function() {
     modal.style.display = 'none';
-    showDbBadge('warn', '⚠ Import nicht gespeichert (Monat bereits vorhanden)');
+    showDbBadge('warn', '⚠ ' + T('Import nicht gespeichert (Monat bereits vorhanden)'));
   };
   document.getElementById('mdBtnOverwrite').onclick = function() {
     modal.style.display = 'none';
@@ -2750,7 +3006,7 @@ async function saveToDb(meta, output) {
       };
     })
   };
-  showDbBadge('warn', '⏳ Speichern…');
+  showDbBadge('warn', '⏳ ' + T('Speichern…'));
   try {
     var ctrl  = new AbortController();
     var timer = setTimeout(function(){ ctrl.abort(); }, 10000);
@@ -2772,18 +3028,18 @@ async function saveToDb(meta, output) {
     }
     if (data.id) {
       state.dbImportId = data.id;
-      showDbBadge('ok', '✓ DB #' + data.id + ' gespeichert');
+      showDbBadge('ok', '✓ DB #' + data.id + ' ' + T('gespeichert'));
       if (document.getElementById('pane-history').classList.contains('active')) {
         loadImportHistory();
       }
     } else {
-      showDbBadge('warn', '⚠ DB-Antwort ohne id');
+      showDbBadge('warn', '⚠ ' + T('DB-Antwort ohne id'));
     }
   } catch(e) {
     if (e.name === 'AbortError') {
-      showDbBadge('err', '✗ Timeout — Orchestrator antwortet nicht (Port 8000)');
+      showDbBadge('err', '✗ ' + T('Timeout — Orchestrator antwortet nicht (Port 8000)'));
     } else {
-      showDbBadge('err', '✗ Netzwerkfehler: ' + e.message);
+      showDbBadge('err', '✗ ' + T('Netzwerkfehler:') + ' ' + e.message);
     }
   }
 }
@@ -2791,7 +3047,7 @@ async function saveToDb(meta, output) {
 // ─── Import aus DB in alle Tabs laden ─────────────────────
 async function loadImportIntoTabs(id) {
   var btn = document.querySelector('[data-loadbtn="' + id + '"]');
-  if (btn) { btn.textContent = '⏳ Lade…'; btn.disabled = true; }
+  if (btn) { btn.textContent = '⏳ ' + T('Lade…'); btn.disabled = true; }
   try {
     var resp = await fetch(_ORCH+'/payroll/imports/' + id);
     if (!resp.ok) throw new Error('HTTP ' + resp.status);
@@ -2850,7 +3106,7 @@ async function loadImportIntoTabs(id) {
     state.dbImportId = data.id;
 
     // Meta-Bar aktualisieren
-    document.getElementById('mFile').textContent     = meta.fileName || '(aus DB)';
+    document.getElementById('mFile').textContent     = meta.fileName || T('(aus DB)');
     document.getElementById('mDocId').textContent    = meta.docId;
     document.getElementById('mRunDate').textContent  = meta.runDate;
     document.getElementById('mCocode').textContent   = meta.cocode;
@@ -2862,23 +3118,25 @@ async function loadImportIntoTabs(id) {
     // Input-Tab: Hinweis dass Rohdaten nicht in DB gespeichert sind
     document.getElementById('emptyInput').innerHTML =
       '<div class="empty-icon">🗄</div>' +
-      '<h3>Import aus Datenbank geladen</h3>' +
-      '<p style="max-width:400px">Raw-Eingabedaten werden nicht in der DB gespeichert.<br>' +
-      'Buchungsliste, Plausibilität und SAP-Übergabe sind vollständig verfügbar.</p>';
+      '<h3>' + T('Import aus Datenbank geladen') + '</h3>' +
+      '<p style="max-width:400px">' + T('Raw-Eingabedaten werden nicht in der DB gespeichert.') + '<br>' +
+      T('Buchungsliste, Plausibilität und SAP-Übergabe sind vollständig verfügbar.') + '</p>';
     document.getElementById('emptyInput').style.display  = '';
     document.getElementById('inputTable').style.display  = 'none';
 
     renderBuchung(output);
     renderPlaus(output);
     initSapTab(meta);
+    // Reisekosten-Tab: Datum + RESY-Beträge aus DB-Datensatz übernehmen
+    autoUpdateRkFromPayroll();
 
-    var sc = { imported:'Importiert', validated:'Validiert', booked:'Gebucht ✓', error:'Fehler' };
+    var sc = { imported:T('Importiert'), validated:T('Validiert'), booked:T('Gebucht') + ' ✓', error:T('Fehler') };
     showDbBadge('ok', '🗄 DB #' + data.id + ' – ' + (sc[data.status] || data.status));
     switchTabById('buchung', document.getElementById('tabBtn-buchung'));
-    if (btn) { btn.textContent = '✓ Geladen'; btn.style.color = '#34d399'; }
+    if (btn) { btn.textContent = '✓ ' + T('Geladen'); btn.style.color = '#34d399'; }
   } catch(e) {
-    if (btn) { btn.textContent = '✗ Fehler'; btn.disabled = false; }
-    alert('Fehler beim Laden: ' + e.message);
+    if (btn) { btn.textContent = '✗ ' + T('Fehler'); btn.disabled = false; }
+    alert(T('Fehler beim Laden:') + ' ' + e.message);
   }
 }
 
@@ -2903,7 +3161,7 @@ async function loadImportHistory() {
     var data = await resp.json();
     _histAll = Array.isArray(data) ? data : [];
     document.getElementById('histLoading').style.display = 'none';
-    document.getElementById('histCount').textContent = _histAll.length + ' Import(e)';
+    document.getElementById('histCount').textContent = _histAll.length + ' ' + T('Import(e)');
     filterHistory();
   } catch(e) {
     document.getElementById('histLoading').style.display = 'none';
@@ -2912,26 +3170,26 @@ async function loadImportHistory() {
     document.getElementById('histEmpty').innerHTML =
       '<div style="font-size:36px;margin-bottom:10px">' + (isTimeout ? '⏱' : '⚠') + '</div>' +
       '<div style="font-size:14px;font-weight:600;color:var(--err);margin-bottom:6px">' +
-        (isTimeout ? 'Orchestrator antwortet nicht (Timeout nach 8s)' : 'Importhistorie konnte nicht geladen werden') +
+        (isTimeout ? T('Orchestrator antwortet nicht (Timeout nach 8s)') : T('Importhistorie konnte nicht geladen werden')) +
       '</div>' +
       '<div style="font-size:12px;color:var(--muted);margin-bottom:8px">' + esc(e.message) + '</div>' +
       '<div style="font-size:12px;color:var(--muted);margin-bottom:14px;padding:8px 12px;' +
         'background:rgba(239,68,68,.06);border:1px solid rgba(239,68,68,.2);border-radius:8px">' +
-        '💡 Orchestrator starten: Doppelklick auf <strong>Orchestrator starten.bat</strong><br>' +
-        'Warten bis <em>"Uvicorn running on http://0.0.0.0:8000"</em> erscheint, dann hier klicken:' +
+        T('💡 Orchestrator starten: Doppelklick auf') + ' <strong>Orchestrator starten.bat</strong><br>' +
+        T('Warten bis') + ' <em>"Uvicorn running on http://0.0.0.0:8000"</em> ' + T('erscheint, dann hier klicken:') +
       '</div>' +
       '<div style="font-size:11px;color:var(--muted);padding:10px 16px;background:var(--bg3);' +
         'border:1px solid var(--border);border-radius:8px;max-width:420px;margin:0 auto;text-align:left">' +
-        '<strong>Checkliste:</strong><br>' +
-        '1. Orchestrator läuft? → <code>python orchestrator/main.py</code><br>' +
-        '2. Port 8000 erreichbar? → <code>'+_ORCH+'/health</code><br>' +
-        '3. DB-Tabelle vorhanden? → nach Neustart des Orchestrators prüfen' +
+        '<strong>' + T('Checkliste:') + '</strong><br>' +
+        T('1. Orchestrator läuft? →') + ' <code>python orchestrator/main.py</code><br>' +
+        T('2. Port 8000 erreichbar? →') + ' <code>'+_ORCH+'/health</code><br>' +
+        T('3. DB-Tabelle vorhanden? → nach Neustart des Orchestrators prüfen') +
       '</div>' +
       '<div style="margin-top:14px">' +
         '<button onclick="loadImportHistory()" ' +
           'style="padding:8px 20px;background:rgba(31,111,235,.15);border:1px solid rgba(31,111,235,.4);' +
           'border-radius:8px;color:#60a5fa;font-size:13px;font-weight:700;cursor:pointer">' +
-          '🔄 Erneut versuchen</button>' +
+          T('🔄 Erneut versuchen') + '</button>' +
       '</div>';
   }
 }
@@ -2979,18 +3237,18 @@ async function stornoImport(importId, bookingDocNr, compCode) {
     gjahr = parsed.gjahr;
   } else {
     if (!bookingDocNr) {
-      bookingDocNr = prompt('Belegnummer (BELNR, 10-stellig) für Storno:', '');
+      bookingDocNr = prompt(T('Belegnummer (BELNR, 10-stellig) für Storno:'), '');
       if (!bookingDocNr) return;
     }
     belnr = String(bookingDocNr).trim().padStart(10, '0');
     bukrs = compCode || '';
-    gjahr = prompt('Geschäftsjahr (GJAHR):', new Date().getFullYear().toString());
+    gjahr = prompt(T('Geschäftsjahr (GJAHR):'), new Date().getFullYear().toString());
     if (!gjahr) return;
   }
 
   var creds = AUTH.user || {};
   if (!creds.passwd) {
-    var pw = prompt('SAP-Passwort für ' + (creds.sap_username||'?') + ':');
+    var pw = prompt(T('SAP-Passwort für') + ' ' + (creds.sap_username||'?') + ':');
     if (!pw) return;
     creds.passwd = pw;
   }
@@ -3018,11 +3276,11 @@ async function stornoImport(importId, bookingDocNr, compCode) {
       if (rp.length >= 3) gjahr = rp[2];
     }
   } catch(e) {
-    alert('Fehler beim Laden der Original-Buchungszeilen:\n' + e.message);
+    alert(T('Fehler beim Laden der Original-Buchungszeilen:') + '\n' + e.message);
     return;
   }
   if (!origLines.length) {
-    alert('Keine Buchungszeilen für Import #' + importId + ' gefunden.');
+    alert(T('Keine Buchungszeilen für Import #') + importId + ' ' + T('gefunden.'));
     return;
   }
 
@@ -3077,9 +3335,9 @@ async function stornoImport(importId, bookingDocNr, compCode) {
 
   document.getElementById('stornoReversalGrid').innerHTML =
     _stornoField('Original BELNR', belnr, true, '#60a5fa') +
-    _stornoField('Original BUKRS (Buchungskreis)', bukrs, true, '#34d399') +
-    _stornoField('Original GJAHR (Geschäftsjahr)', gjahr, true, '#f59e0b') +
-    _stornoField('REF_DOC_NO (im Stornobeleg-Kopf)', belnr, true) +
+    _stornoField(T('Original BUKRS (Buchungskreis)'), bukrs, true, '#34d399') +
+    _stornoField(T('Original GJAHR (Geschäftsjahr)'), gjahr, true, '#f59e0b') +
+    _stornoField(T('REF_DOC_NO (im Stornobeleg-Kopf)'), belnr, true) +
     _stornoField('HEADER_TXT', 'STORNO ' + belnr, false);
 
   document.getElementById('stornoDocHeaderGrid').innerHTML =
@@ -3096,7 +3354,7 @@ async function stornoImport(importId, bookingDocNr, compCode) {
     '<thead><tr style="background:var(--bg3)">' +
       '<th style="padding:6px 8px;text-align:left;color:var(--muted);font-size:10px;font-weight:700;text-transform:uppercase">ITEMNO</th>' +
       '<th style="padding:6px 8px;text-align:left;color:var(--muted);font-size:10px;font-weight:700;text-transform:uppercase">GL_ACCOUNT</th>' +
-      '<th style="padding:6px 8px;text-align:left;color:var(--muted);font-size:10px;font-weight:700;text-transform:uppercase">PK orig→Storno</th>' +
+      '<th style="padding:6px 8px;text-align:left;color:var(--muted);font-size:10px;font-weight:700;text-transform:uppercase">' + T('PK orig→Storno') + '</th>' +
       '<th style="padding:6px 8px;text-align:right;color:var(--muted);font-size:10px;font-weight:700;text-transform:uppercase">AMT_DOCCUR</th>' +
       '<th style="padding:6px 8px;text-align:left;color:var(--muted);font-size:10px;font-weight:700;text-transform:uppercase">COSTCENTER</th>' +
       '<th style="padding:6px 8px;text-align:left;color:var(--muted);font-size:10px;font-weight:700;text-transform:uppercase">TEXT</th>' +
@@ -3113,7 +3371,7 @@ async function stornoImport(importId, bookingDocNr, compCode) {
       '<td style="padding:4px 8px">' +
         '<span style="color:#8b949e">' + origPk + '</span>' +
         ' <span style="color:var(--muted)">→</span> ' +
-        '<span class="' + (newPk===50 ? 'pk-50' : 'pk-40') + '">' + newPk + (newPk===50 ? ' Haben' : ' Soll') + '</span>' +
+        '<span class="' + (newPk===50 ? 'pk-50' : 'pk-40') + '">' + newPk + ' ' + (newPk===50 ? T('Haben') : T('Soll')) + '</span>' +
       '</td>' +
       '<td style="padding:4px 8px;text-align:right;font-family:monospace" class="' + amtCls + '">' +
         (newAmt >= 0 ? '+' : '') + fmtAmt(newAmt) +
@@ -3155,12 +3413,12 @@ async function executeStorno() {
   var { importId, payload } = _stornoCtx;
 
   document.getElementById('stornoExecBtn').disabled = true;
-  document.getElementById('stornoExecBtn').textContent = '⏳ Storno läuft…';
+  document.getElementById('stornoExecBtn').textContent = '⏳ ' + T('Storno läuft…');
   document.getElementById('stornoCancelBtn').disabled = true;
   var prog = document.getElementById('stornoProgress');
   prog.style.display = '';
   prog.innerHTML = '<div class="status-banner warn" style="margin:0"><span>⏳</span> ' +
-    'BAPI_ACC_DOCUMENT_POST (Gegenbuchung) wird ausgeführt…</div>';
+    T('BAPI_ACC_DOCUMENT_POST (Gegenbuchung) wird ausgeführt…') + '</div>';
 
   try {
     var ctrl  = new AbortController();
@@ -3179,11 +3437,11 @@ async function executeStorno() {
     catch(_) {
       var preview = rawText.substring(0, 200).trim();
       throw new Error(preview.toLowerCase().includes('<!doctype') || preview.toLowerCase().includes('<html')
-        ? 'Bridge nicht gestartet oder Port 8765 nicht erreichbar.'
-        : 'Ungültige Bridge-Antwort: ' + preview);
+        ? T('Bridge nicht gestartet oder Port 8765 nicht erreichbar.')
+        : T('Ungültige Bridge-Antwort:') + ' ' + preview);
     }
 
-    if (data.status !== 'ok') throw new Error(data.message || data.error || 'Storno fehlgeschlagen.');
+    if (data.status !== 'ok') throw new Error(data.message || data.error || T('Storno fehlgeschlagen.'));
 
     var stornoNr = data.doc_number || '';
     if (!stornoNr && data.result && data.result.OBJ_KEY) {
@@ -3239,14 +3497,14 @@ async function executeStorno() {
     filterHistory();
 
     prog.innerHTML = '<div class="status-banner ok" style="margin:0"><span>✓</span> ' +
-      'Storno-Gegenbuchung erfolgreich! Stornobeleg: <strong>' + esc(stornoNrDisplay || '(kein Beleg)') + '</strong>' +
+      T('Storno-Gegenbuchung erfolgreich! Stornobeleg:') + ' <strong>' + esc(stornoNrDisplay || T('(kein Beleg)')) + '</strong>' +
       (stornoNr && stornoNr.length === 18
-        ? ' <span style="color:var(--muted);font-size:11px">(OBJ_KEY: ' + esc(stornoNr) + ')</span>'
+        ? ' <span style="color:var(--muted);font-size:11px">' + T('(OBJ_KEY:') + ' ' + esc(stornoNr) + ')</span>'
         : '') +
       '</div>';
     document.getElementById('stornoExecBtn').style.display = 'none';
     document.getElementById('stornoCancelBtn').disabled = false;
-    document.getElementById('stornoCancelBtn').textContent = '✕ Schließen';
+    document.getElementById('stornoCancelBtn').textContent = '✕ ' + T('Schließen');
 
   } catch(e) {
     var isBridgeDown = String(e.message).includes('nicht erreichbar') ||
@@ -3254,20 +3512,20 @@ async function executeStorno() {
                        e.name === 'AbortError';
     var errHtml = isBridgeDown
       ? '<div class="status-banner err" style="margin:0"><span>🔌</span> ' +
-          'Bridge nicht erreichbar (localhost:8765). Bitte Bridge starten und erneut versuchen.</div>'
+          T('Bridge nicht erreichbar (localhost:8765). Bitte Bridge starten und erneut versuchen.') + '</div>'
       : '<div class="status-banner err" style="margin:0"><span>✗</span> ' +
-          'Storno fehlgeschlagen: ' + esc(e.message) + '</div>';
+          T('Storno fehlgeschlagen:') + ' ' + esc(e.message) + '</div>';
     prog.innerHTML = errHtml;
     document.getElementById('stornoExecBtn').disabled = false;
-    document.getElementById('stornoExecBtn').textContent = '↩ Erneut versuchen';
+    document.getElementById('stornoExecBtn').textContent = '↩ ' + T('Erneut versuchen');
     document.getElementById('stornoCancelBtn').disabled = false;
   }
 }
 
 async function deleteImport(importId, fileName, status) {
   var msg = status === 'reversed'
-    ? 'Import "' + fileName + '" (storniert) wirklich löschen?'
-    : 'Import "' + fileName + '" löschen?\n\nStatus: ' + status;
+    ? T('Import "') + fileName + T('" (storniert) wirklich löschen?')
+    : T('Import "') + fileName + T('" löschen?\n\nStatus:') + ' ' + status;
   if (!confirm(msg)) return;
   try {
     var resp = await fetch(_ORCH+'/payroll/imports/' + importId, { method: 'DELETE' });
@@ -3278,12 +3536,12 @@ async function deleteImport(importId, fileName, status) {
     _histAll = (_histAll || []).filter(function(x){ return x.id !== importId; });
     filterHistory();
   } catch(e) {
-    alert('✗ Löschen fehlgeschlagen:\n' + e.message);
+    alert('✗ ' + T('Löschen fehlgeschlagen:') + '\n' + e.message);
   }
 }
 
 async function patchDocNr(importId) {
-  var nr = prompt('Belegnummer für Import #' + importId + ' eintragen:', '');
+  var nr = prompt(T('Belegnummer für Import #') + importId + ' ' + T('eintragen:'), '');
   if (!nr || !nr.trim()) return;
   nr = nr.trim();
   try {
@@ -3297,14 +3555,14 @@ async function patchDocNr(importId) {
     if (entry) { entry.booking_doc_nr = nr; }
     filterHistory();
   } catch(e) {
-    alert('Fehler beim Speichern: ' + e.message);
+    alert(T('Fehler beim Speichern:') + ' ' + e.message);
   }
 }
 
 // ─── PayRoll Excel-Export ────────────────────────────────
 async function exportPayrollXlsx() {
   var btn = document.getElementById('btnExportXlsx');
-  if (!_histAll || !_histAll.length) { alert('Keine Importdaten vorhanden.'); return; }
+  if (!_histAll || !_histAll.length) { alert(T('Keine Importdaten vorhanden.')); return; }
 
   // Aktuelle Filterauswahl übernehmen
   var search = (document.getElementById('histSearch').value || '').toLowerCase();
@@ -3318,17 +3576,17 @@ async function exportPayrollXlsx() {
       (imp.doc_id    || '').toLowerCase().includes(search);
     return matchStatus && matchSearch;
   });
-  if (!list.length) { alert('Keine Einträge für den Export vorhanden.'); return; }
+  if (!list.length) { alert(T('Keine Einträge für den Export vorhanden.')); return; }
 
   // Ladeindikator
   var origTxt = btn.innerHTML;
-  btn.innerHTML = '⏳ Lädt…';
+  btn.innerHTML = '⏳ ' + T('Lädt…');
   btn.disabled  = true;
 
   try {
     // Buchungszeilen für jeden Import nachladen
     var allRows = [];
-    var statusLabel = { imported:'Importiert', validated:'Validiert', booked:'Gebucht', reversed:'Storniert', error:'Fehler' };
+    var statusLabel = { imported:T('Importiert'), validated:T('Validiert'), booked:T('Gebucht'), reversed:T('Storniert'), error:T('Fehler') };
 
     for (var i = 0; i < list.length; i++) {
       var imp  = list[i];
@@ -3366,7 +3624,7 @@ async function exportPayrollXlsx() {
             imp.storno_doc_nr || '',
             l.nr            || '',
             l.comp_code     || imp.comp_code || '',
-            l.pk === 40 ? 'Soll (40)' : 'Haben (50)',
+            l.pk === 40 ? T('Soll (40)') : T('Haben (50)'),
             String(l.account || ''),
             l.currency      || 'EUR',
             parseFloat(l.amount) || 0,
@@ -3380,10 +3638,10 @@ async function exportPayrollXlsx() {
     }
 
     var headers = [
-      'Import-ID', 'Dateiname', 'Buchungskreis', 'Laufdatum', 'Dok-ID',
-      'Status', 'SAP-Belegnr.', 'Stornobelegnr.',
-      'Pos.', 'CoCode', 'Soll/Haben', 'Konto', 'Währung', 'Betrag',
-      'Kostenstelle', 'Zuordnung', 'Buchungstext', 'Steuerkennzeichen'
+      T('Import-ID'), T('Dateiname'), T('Buchungskreis'), T('Laufdatum'), T('Dok-ID'),
+      T('Status'), T('SAP-Belegnr.'), T('Stornobelegnr.'),
+      T('Pos.'), T('CoCode'), T('Soll/Haben'), T('Konto'), T('Währung'), T('Betrag'),
+      T('Kostenstelle'), T('Zuordnung'), T('Buchungstext'), T('Steuerkennzeichen')
     ];
 
     if (typeof XLSX !== 'undefined') {
@@ -3400,7 +3658,7 @@ async function exportPayrollXlsx() {
         var cell = ws[XLSX.utils.encode_cell({r:r, c:13})];
         if (cell && typeof cell.v === 'number') { cell.t = 'n'; cell.z = '#,##0.00'; }
       }
-      XLSX.utils.book_append_sheet(wb, ws, 'PayRoll Buchungen');
+      XLSX.utils.book_append_sheet(wb, ws, T('PayRoll Buchungen'));
       var fn = 'PayRoll_Export_' + new Date().toISOString().slice(0,10) + '.xlsx';
       XLSX.writeFile(wb, fn);
     } else {
@@ -3418,7 +3676,7 @@ async function exportPayrollXlsx() {
       a.click();
     }
   } catch(e) {
-    alert('Export fehlgeschlagen:\n' + e.message);
+    alert(T('Export fehlgeschlagen:') + '\n' + e.message);
   } finally {
     btn.innerHTML = origTxt;
     btn.disabled  = false;
@@ -3449,7 +3707,7 @@ function renderHistory(list) {
   }
   document.getElementById('histEmpty').style.display = 'none';
   var statusColor = { imported:'#60a5fa', validated:'#f59e0b', booked:'#34d399', reversed:'#a78bfa', error:'#ef4444' };
-  var statusLabel = { imported:'Importiert', validated:'Validiert', booked:'Gebucht ✓', reversed:'Storniert ↩', error:'Fehler' };
+  var statusLabel = { imported:T('Importiert'), validated:T('Validiert'), booked:T('Gebucht') + ' ✓', reversed:T('Storniert') + ' ↩', error:T('Fehler') };
 
   cont.innerHTML = list.map(function(imp) {
     var sc  = statusColor[imp.status] || '#8b949e';
@@ -3463,11 +3721,11 @@ function renderHistory(list) {
           '<div style="font-size:28px">📄</div>' +
           '<div style="min-width:0">' +
             '<div style="font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' +
-              esc(imp.file_name || '(unbekannt)') + '</div>' +
+              esc(imp.file_name || T('(unbekannt)')) + '</div>' +
             '<div style="font-size:11px;color:var(--muted);margin-top:2px">' +
               'DB #' + imp.id + ' · ' + esc(imp.comp_code||'') + ' · ' + esc(imp.run_date||'') +
-              ' · ' + (imp.row_count||0) + ' Zeilen' +
-              (monthKey ? ' · Monat: <strong>' + monthKey + '</strong>' : '') +
+              ' · ' + (imp.row_count||0) + ' ' + T('Zeilen') +
+              (monthKey ? ' · ' + T('Monat:') + ' <strong>' + monthKey + '</strong>' : '') +
             '</div>' +
           '</div>' +
         '</div>' +
@@ -3480,7 +3738,7 @@ function renderHistory(list) {
             '<button onclick="patchDocNr(' + imp.id + ')" ' +
             'style="padding:4px 10px;background:rgba(52,211,153,.1);border:1px solid rgba(52,211,153,.4);' +
             'border-radius:8px;color:#34d399;font-size:11px;cursor:pointer" ' +
-            'title="Belegnummer manuell nachtragen">✎ Belegnr.</button>' : '') +
+            'title="' + T('Belegnummer manuell nachtragen') + '">✎ ' + T('Belegnr.') + '</button>' : '') +
           (imp.status === 'reversed' && imp.storno_doc_nr ?
             '<span style="padding:3px 8px;border-radius:6px;background:rgba(167,139,250,.1);' +
             'border:1px solid rgba(167,139,250,.35);color:#a78bfa;font-size:11px">↩ ' +
@@ -3489,25 +3747,25 @@ function renderHistory(list) {
             '<button onclick="stornoImport(' + imp.id + ',\'' + esc(imp.booking_doc_nr||'') + '\',\'' + esc(imp.comp_code||'') + '\')" ' +
             'style="padding:6px 12px;background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.35);' +
             'border-radius:8px;color:#fbbf24;font-size:12px;font-weight:700;cursor:pointer" ' +
-            'title="Buchung in SAP stornieren">↩ Stornieren</button>' : '') +
+            'title="' + T('Buchung in SAP stornieren') + '">↩ ' + T('Stornieren') + '</button>' : '') +
           (imp.status !== 'booked' ?
             '<button onclick="deleteImport(' + imp.id + ',\'' + esc(imp.file_name||'') + '\',\'' + imp.status + '\')" ' +
             'style="padding:6px 12px;background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.3);' +
             'border-radius:8px;color:#ef4444;font-size:12px;cursor:pointer" ' +
-            'title="Import löschen">🗑 Löschen</button>' : '') +
+            'title="' + T('Import löschen') + '">🗑 ' + T('Löschen') + '</button>' : '') +
           '<button data-loadbtn="' + imp.id + '" onclick="loadImportIntoTabs(' + imp.id + ')" ' +
             'style="padding:6px 14px;background:rgba(31,111,235,.15);border:1px solid rgba(31,111,235,.4);' +
             'border-radius:8px;color:#60a5fa;font-size:12px;font-weight:700;cursor:pointer">' +
-            '📂 In Tabs öffnen</button>' +
+            '📂 ' + T('In Tabs öffnen') + '</button>' +
           '<button onclick="toggleHistPreview(' + imp.id + ')" ' +
             'style="padding:6px 12px;background:var(--bg3);border:1px solid var(--border);' +
             'border-radius:8px;color:var(--muted);font-size:12px;cursor:pointer" ' +
-            'id="prevBtn_' + imp.id + '">▶ Vorschau</button>' +
+            'id="prevBtn_' + imp.id + '">▶ ' + T('Vorschau') + '</button>' +
         '</div>' +
       '</div>' +
       '<div id="histPreview_' + imp.id + '" style="display:none;border-top:1px solid var(--border);' +
         'padding:12px 16px;font-size:12px">' +
-        '<div style="color:var(--muted);padding:12px;text-align:center">⏳ Lade Vorschau…</div>' +
+        '<div style="color:var(--muted);padding:12px;text-align:center">⏳ ' + T('Lade Vorschau…') + '</div>' +
       '</div>' +
     '</div>';
   }).join('');
@@ -3518,11 +3776,11 @@ async function toggleHistPreview(id) {
   var btn = document.getElementById('prevBtn_' + id);
   if (el.style.display !== 'none') {
     el.style.display = 'none';
-    btn.textContent = '▶ Vorschau';
+    btn.textContent = '▶ ' + T('Vorschau');
     return;
   }
   el.style.display = '';
-  btn.textContent  = '▼ Vorschau';
+  btn.textContent  = '▼ ' + T('Vorschau');
   if (el.dataset.loaded) return;
   try {
     var resp = await fetch(_ORCH+'/payroll/imports/' + id);
@@ -3552,10 +3810,10 @@ async function toggleHistPreview(id) {
           '</tr>';
       }).join('') +
       '</tbody></table>' +
-      (lines.length > 30 ? '<div style="padding:6px 8px;color:var(--muted);font-size:11px">… und ' + (lines.length-30) + ' weitere Zeilen</div>' : '') +
+      (lines.length > 30 ? '<div style="padding:6px 8px;color:var(--muted);font-size:11px">… ' + T('und') + ' ' + (lines.length-30) + ' ' + T('weitere Zeilen') + '</div>' : '') +
       '</div>';
   } catch(e) {
-    el.innerHTML = '<div style="color:var(--err);padding:8px">Fehler: ' + esc(e.message) + '</div>';
+    el.innerHTML = '<div style="color:var(--err);padding:8px">' + T('Fehler:') + ' ' + esc(e.message) + '</div>';
   }
 }
 
@@ -3570,7 +3828,7 @@ function fmtAmt(n) {
 
 function exportCSV() {
   if (!state.output || !state.output.length) return;
-  var rows = [['Nr','Company','Referenz','Belegkopftext','Buchungsdatum','Belegdatum','Währung','PK','Sachkonto','Betrag','Zuordnung','Text','Kostenstelle']];
+  var rows = [[T('Nr'),'Company',T('Referenz'),T('Belegkopftext'),T('Buchungsdatum'),T('Belegdatum'),T('Währung'),'PK',T('Sachkonto'),T('Betrag'),T('Zuordnung'),T('Text'),T('Kostenstelle')]];
   state.output.forEach(function(r) {
     rows.push([r.nr,r.cocode,r.reference,r.headerText,r.postDate,r.docDate,r.currency,r.pk,r.account,r.amount,r.assignment,r.text,r.costcenter||'']);
   });
@@ -3608,7 +3866,7 @@ function triggerResyUpload(lineNr) {
 function handleResyFile(lineNr, file) {
   if (!file) return;
   if (!file.name.toLowerCase().endsWith('.pdf')) {
-    alert('Bitte eine PDF-Datei (RESY-Abrechnung) auswählen.\nGewählte Datei: ' + file.name);
+    alert(T('Bitte eine PDF-Datei (RESY-Abrechnung) auswählen.') + '\n' + T('Gewählte Datei:') + ' ' + file.name);
     return;
   }
   handleResyPdf(lineNr, file);
@@ -3625,12 +3883,22 @@ function handleResyPdf(lineNr, file) {
       return r.json();
     })
     .then(function(totals) {
+      // Debug-Info wenn kein Betrag gefunden → Rohzeilen anzeigen für Regex-Diagnose
+      if (totals._debug_lines) {
+        var dbgLines = totals._debug_lines;
+        var msg = T('Keine Beträge in der RESY-PDF gefunden.') + '\n\n' +
+          T('PDF-Rohtext (') + (totals._debug_total_lines||'?') + T(' Zeilen total).') + '\n' +
+          (dbgLines.length ? T('Zeilen mit "0435" bzw. erste Zeilen:') + '\n\n' + dbgLines.join('\n') :
+           T('Keine Zeile mit "0435" gefunden — falsches PDF?'));
+        alert(msg);
+        return;
+      }
       // totals: { NONE, V0, V1, V7 } — applyResySplit mappt V7 → SAP V4
       applyResySplit(lineNr, totals);
     })
     .catch(function(err) {
-      alert('Fehler beim Parsen der RESY-PDF:\n' + err.message +
-            '\n\nOrchestratorStatus prüfen ('+_ORCH+'/health).');
+      alert(T('Fehler beim Parsen der RESY-PDF:') + '\n' + err.message +
+            '\n\n' + T('OrchestratorStatus prüfen') + ' ('+_ORCH+'/health).');
     });
 }
 
@@ -3661,24 +3929,24 @@ function parseResyTxt(text) {
 
 function applyResySplit(lineNr, resyTotals) {
   var idx = state.output.findIndex(function(r) { return r.nr === lineNr; });
-  if (idx === -1) { alert('Zeile ' + lineNr + ' nicht gefunden.'); return; }
+  if (idx === -1) { alert(T('Zeile') + ' ' + lineNr + ' ' + T('nicht gefunden.')); return; }
   var orig      = state.output[idx];
   var totalResy = parseFloat(orig.amount);
 
   // App-Regel P-10: RESY → SAP Steuerkennzeichen-Mapping (Buchungskreis 0435)
-  // NONE + V0 → beide SAP V0 → zusammenfassen
-  var sapV0 = Math.round((resyTotals.NONE + resyTotals.V0) * 100) / 100;
+  // NONE + V0 → beide SAP V0 → zusammenfassen (NONE für Rückwärtskompatibilität mit TXT-Format)
+  var sapV0 = Math.round(((resyTotals.NONE || 0) + (resyTotals.V0 || 0)) * 100) / 100;
   var sapV1 = resyTotals.V1;
   var sapV4 = resyTotals.V7;  // RESY V7 → SAP V4
 
   var splits = [
-    { sap: 'V0', amt: sapV0, label: 'RESY V0 (steuerfrei/o.VSt)' },
-    { sap: 'V1', amt: sapV1, label: 'RESY V1 (19% VSt)'          },
-    { sap: 'V4', amt: sapV4, label: 'RESY V4 (7% VSt)'           },
+    { sap: 'V0', amt: sapV0, label: T('RESY V0 (steuerfrei/o.VSt)') },
+    { sap: 'V1', amt: sapV1, label: T('RESY V1 (19% VSt)')          },
+    { sap: 'V4', amt: sapV4, label: T('RESY V4 (7% VSt)')           },
   ].filter(function(s) { return s.amt > 0.004; });
 
   if (!splits.length) {
-    alert('Keine positiven Beträge in der RESY-Datei gefunden.');
+    alert(T('Keine positiven Beträge in der RESY-Datei gefunden.'));
     return;
   }
 
@@ -3686,9 +3954,9 @@ function applyResySplit(lineNr, resyTotals) {
   splitSum = Math.round(splitSum * 100) / 100;
   if (Math.abs(splitSum - totalResy) > 0.05) {
     if (!confirm(
-      'Summe der Aufteilung (' + fmtAmt(splitSum) + ' EUR) weicht von\n' +
-      'Zeile ' + lineNr + ' (' + fmtAmt(totalResy) + ' EUR) ab.\n\n' +
-      'Trotzdem aufteilen?'
+      T('Summe der Aufteilung (') + fmtAmt(splitSum) + T(' EUR) weicht von') + '\n' +
+      T('Zeile') + ' ' + lineNr + ' (' + fmtAmt(totalResy) + T(' EUR) ab.') + '\n\n' +
+      T('Trotzdem aufteilen?')
     )) return;
   }
 
@@ -3732,7 +4000,7 @@ function _showResySplitBanner(splits, total, splitSum) {
     'gap:10px;flex-wrap:wrap';
   el.innerHTML =
     '<span style="font-size:15px">✓</span>' +
-    '<strong style="color:#10b981">RESY aufgeteilt (SAP-Steuerkennzeichen)</strong>' +
+    '<strong style="color:#10b981">' + T('RESY aufgeteilt (SAP-Steuerkennzeichen)') + '</strong>' +
     '<span style="color:var(--muted)">Σ = ' + fmtAmt(total) + ' EUR</span>' +
     splits.map(function(s) {
       var c = SAP_TAX_COLORS[s.sap] || '#8b949e';
@@ -3740,23 +4008,23 @@ function _showResySplitBanner(splits, total, splitSum) {
         'border:1px solid ' + c + ';color:' + c + ';font-weight:700">' +
         'SAP ' + s.sap + ': ' + fmtAmt(s.amt) + ' EUR</span>';
     }).join('') +
-    (!ok ? '<span style="color:#f59e0b">⚠ Differenz ' + fmtAmt(splitSum - total) + '</span>' : '') +
+    (!ok ? '<span style="color:#f59e0b">⚠ ' + T('Differenz') + ' ' + fmtAmt(splitSum - total) + '</span>' : '') +
     '<button id="resySavBtn" onclick="saveResySplit()" ' +
     'style="margin-left:auto;padding:3px 12px;border-radius:6px;cursor:pointer;font-size:11px;font-weight:700;' +
     'background:rgba(16,185,129,.15);border:1px solid rgba(16,185,129,.5);color:#10b981">' +
-    '💾 In DB speichern</button>' +
+    '💾 ' + T('In DB speichern') + '</button>' +
     '<button onclick="document.getElementById(\'resySplitBanner\').remove()" ' +
     'style="background:none;border:none;color:var(--muted);cursor:pointer;' +
-    'font-size:16px;line-height:1" title="Schließen">✕</button>';
+    'font-size:16px;line-height:1" title="' + T('Schließen') + '">✕</button>';
 }
 
 async function saveResySplit() {
   var btn = document.getElementById('resySavBtn');
   if (!state.dbImportId) {
-    alert('Kein DB-Eintrag vorhanden.\nBitte zuerst die CSV importieren und warten bis sie automatisch gespeichert wurde.');
+    alert(T('Kein DB-Eintrag vorhanden.\nBitte zuerst die CSV importieren und warten bis sie automatisch gespeichert wurde.'));
     return;
   }
-  if (btn) { btn.disabled = true; btn.textContent = '⏳ Speichern…'; }
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ ' + T('Speichern…'); }
   var meta  = state.meta || {};
   var creds = AUTH.user  || {};
   var body = {
@@ -3791,11 +4059,11 @@ async function saveResySplit() {
     });
     var data = await resp.json();
     if (!resp.ok) throw new Error(data.detail || ('HTTP ' + resp.status));
-    showDbBadge('ok', '🗄 RESY-Aufteilung in DB #' + state.dbImportId + ' gespeichert');
-    if (btn) { btn.textContent = '✓ Gespeichert'; btn.style.color = '#34d399'; }
+    showDbBadge('ok', '🗄 ' + T('RESY-Aufteilung in DB #') + state.dbImportId + ' ' + T('gespeichert'));
+    if (btn) { btn.textContent = '✓ ' + T('Gespeichert'); btn.style.color = '#34d399'; }
   } catch(e) {
-    if (btn) { btn.disabled = false; btn.textContent = '💾 In DB speichern'; }
-    alert('Fehler beim Speichern der RESY-Aufteilung:\n' + e.message);
+    if (btn) { btn.disabled = false; btn.textContent = '💾 ' + T('In DB speichern'); }
+    alert(T('Fehler beim Speichern der RESY-Aufteilung:') + '\n' + e.message);
   }
 }
 
@@ -3807,11 +4075,69 @@ var RK_MWST    = { 'V1': 0.19, 'V7': 0.07, 'V4': 0.07 };
 // Steuerkennzeichen-Normalisierung für BAPI (BuKr 0435: V7 → V4)
 var RK_TAX_NORM = { 'V7': 'V4' };
 
+// _rkRows: Standardzeilen (werden bei CSV-Import automatisch überschrieben → autoUpdateRkFromPayroll)
 var _rkRows = [
-  { soll:'685100', haben:'485000', brutto:1282.48, tax:'V0', text:'Reisekosten V0 (steuerfrei)' },
-  { soll:'685100', haben:'485000', brutto:95.54,   tax:'V7', text:'Reisekosten V7 (7% VSt)' },
-  { soll:'685100', haben:'485000', brutto:296.94,  tax:'V1', text:'Reisekosten V1 (19% VSt)' },
+  { soll:'685100', haben:'485000', brutto:0, tax:'V0', text:'Reisekosten V0 (steuerfrei)' },
+  { soll:'685100', haben:'485000', brutto:0, tax:'V1', text:'Reisekosten V1 (19% VSt)' },
+  { soll:'685100', haben:'485000', brutto:0, tax:'V4', text:'Reisekosten V4 (7% VSt)' },
 ];
+
+// ─── Auto-Befüllung der Reisekosten-Felder aus der geladenen Gehaltsabrechnung ──
+// Wird nach jedem CSV-Import (renderAll) und bei Tab-Wechsel aufgerufen.
+// Liest RESY-Zeilen (pk=40, _resynTaxCode gesetzt) aus state.output und
+// übernimmt Datum/Periode/Beträge automatisch in die Buchungsparameter des RK-Tabs.
+function autoUpdateRkFromPayroll() {
+  var meta = state.meta || {};
+  var out  = state.output || [];
+  var d    = meta.runDate || '';   // DD.MM.YYYY
+  var parts = d.split('.');
+  if (parts.length < 3) return;   // kein gültiges Datum → nichts tun
+
+  var mm   = parseInt(parts[1], 10);
+  var yyyy = parseInt(parts[2], 10);
+  if (!mm || !yyyy) return;
+
+  // Letzter Tag des Monats als Buchungsdatum
+  var lastDay     = new Date(yyyy, mm, 0).getDate();
+  var mmStr       = String(mm).padStart(2, '0');
+  var lastDayStr  = String(lastDay).padStart(2, '0');
+  var postDateIso = yyyy + '-' + mmStr + '-' + lastDayStr;
+  var yyStr       = String(yyyy).slice(-2);
+
+  // Datum-/Text-Felder aktualisieren
+  var el;
+  el = document.getElementById('rkPostDate');  if (el) el.value = postDateIso;
+  el = document.getElementById('rkRefDoc');    if (el) el.value = 'REISEKOSTEN_' + mm + '.' + yyStr;
+  el = document.getElementById('rkHeaderTxt'); if (el) el.value = 'RK PayRoll ' + mmStr + '/' + yyyy;
+  el = document.getElementById('rkFiscYear');  if (el) el.value = String(yyyy);
+  el = document.getElementById('rkPeriod');    if (el) el.value = String(mm);
+
+  // RESY-Zeilen aus Buchungsliste lesen (nach RESY-Aufteilung: _resynTaxCode gesetzt, pk=40)
+  var resyRows = out.filter(function(r) { return r._resynTaxCode && r.pk === 40; });
+  if (!resyRows.length) return;   // noch kein RESY-Split → Beträge nicht überschreiben
+
+  // Beträge nach Steuerkennzeichen summieren
+  var totals = {};
+  resyRows.forEach(function(r) {
+    var tc = r._resynTaxCode;
+    totals[tc] = Math.round(((totals[tc] || 0) + parseFloat(r.amount || 0)) * 100) / 100;
+  });
+
+  // _rkRows neu befüllen (Reihenfolge: V0, V1, V4)
+  var TAX_LABEL = {
+    'V0': 'Reisekosten V0 (steuerfrei)',
+    'V1': 'Reisekosten V1 (19% VSt)',
+    'V4': 'Reisekosten V4 (7% VSt)',
+  };
+  var newRows = [];
+  ['V0', 'V1', 'V4'].forEach(function(tc) {
+    if (!totals[tc]) return;
+    newRows.push({ soll:'685100', haben:'485000', brutto: totals[tc], tax: tc, text: TAX_LABEL[tc] || ('Reisekosten ' + tc) });
+  });
+  if (!newRows.length) return;
+  _rkRows.length = 0;
+  newRows.forEach(function(r) { _rkRows.push(r); });
+}
 
 function rkInitRows() {
   var tbody = document.getElementById('rkRowsTbody');
@@ -3839,7 +4165,7 @@ function rkRenderRow(i) {
     '<td style="padding:5px 8px;"><input type="text" value="'+row.haben+'" '+inp+' onchange="_rkRows['+i+'].haben=this.value;updateRkPreview()"></td>'+
     '<td style="padding:5px 8px;text-align:right;"><input type="number" value="'+row.brutto+'" step="0.01" style="width:110px;padding:4px 7px;border-radius:5px;border:1px solid var(--border);background:var(--bg3);color:var(--text);font-size:12px;text-align:right;" onchange="_rkRows['+i+'].brutto=parseFloat(this.value)||0;updateRkPreview()"></td>'+
     '<td style="padding:5px 8px;text-align:center;"><select '+sel+' onchange="_rkRows['+i+'].tax=this.value;updateRkPreview()">'+opts+'</select></td>'+
-    '<td style="padding:5px 8px;"><input type="text" value="'+esc(row.text)+'" style="width:200px;padding:4px 7px;border-radius:5px;border:1px solid var(--border);background:var(--bg3);color:var(--text);font-size:12px;" onchange="_rkRows['+i+'].text=this.value"></td>'+
+    '<td style="padding:5px 8px;"><input type="text" value="'+esc(T(row.text))+'" style="width:200px;padding:4px 7px;border-radius:5px;border:1px solid var(--border);background:var(--bg3);color:var(--text);font-size:12px;" onchange="_rkRows['+i+'].text=this.value"></td>'+
     '<td style="padding:5px 8px;"><button onclick="rkRemoveRow('+i+')" style="padding:2px 8px;font-size:11px;border-radius:5px;border:1px solid rgba(239,68,68,.4);background:rgba(239,68,68,.08);color:#ef4444;cursor:pointer;">x</button></td>';
   tbody.appendChild(tr);
 }
@@ -3882,12 +4208,12 @@ function updateRkPreview() {
 
   var th = '<th style="padding:5px 8px;font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;';
   var html = '<table style="width:100%;border-collapse:collapse;font-size:11.5px;"><thead><tr style="border-bottom:1px solid var(--border);">';
-  html += th+'text-align:left;">Pos</th>';
-  html += th+'text-align:left;">Schluessel</th>';
+  html += th+'text-align:left;">'+T('Pos')+'</th>';
+  html += th+'text-align:left;">'+T('Schluessel')+'</th>';
   html += th+'text-align:left;">Konto</th>';
-  html += th+'text-align:right;">Betrag EUR</th>';
-  html += th+'text-align:center;">SAP-Steuerkz</th>';
-  html += th+'text-align:left;">KST</th>';
+  html += th+'text-align:right;">'+T('Betrag EUR')+'</th>';
+  html += th+'text-align:center;">'+T('SAP-Steuerkz')+'</th>';
+  html += th+'text-align:left;">'+T('KST')+'</th>';
   html += th+'text-align:left;">Text</th>';
   html += '</tr></thead><tbody>';
 
@@ -3898,7 +4224,7 @@ function updateRkPreview() {
       : '';
     html += '<tr style="border-bottom:1px solid rgba(48,54,61,.4);">';
     html += '<td style="padding:5px 8px;color:var(--muted);">'+r.nr+'</td>';
-    html += '<td style="padding:5px 8px;color:var(--accent);">40 - Soll</td>';
+    html += '<td style="padding:5px 8px;color:var(--accent);">'+T('40 - Soll')+'</td>';
     html += '<td style="padding:5px 8px;font-family:monospace;">'+String(r.kto).padStart(10,'0')+'</td>';
     html += '<td style="padding:5px 8px;text-align:right;font-family:monospace;color:var(--ok);">'+fmt2(r.amt)+'</td>';
     html += '<td style="padding:5px 8px;text-align:center;">'+taxBadge+'</td>';
@@ -3910,27 +4236,27 @@ function updateRkPreview() {
   // Kombinierte Haben-Zeile: 485000 Gesamtbrutto
   html += '<tr style="border-bottom:2px solid var(--border);background:rgba(239,68,68,.04);">';
   html += '<td style="padding:5px 8px;color:var(--muted);">'+habenNr+'</td>';
-  html += '<td style="padding:5px 8px;color:#f87171;">50 - Haben</td>';
+  html += '<td style="padding:5px 8px;color:#f87171;">'+T('50 - Haben')+'</td>';
   html += '<td style="padding:5px 8px;font-family:monospace;">0000485000</td>';
   html += '<td style="padding:5px 8px;text-align:right;font-family:monospace;color:var(--err);">'+fmt2(-totalGross)+'</td>';
   html += '<td style="padding:5px 8px;text-align:center;font-size:10px;color:var(--muted);">—</td>';
   html += '<td style="padding:5px 8px;font-size:10px;color:var(--muted);">—</td>';
-  html += '<td style="padding:5px 8px;color:var(--muted);font-size:11px;">'+esc(headerTxt||'Reisekosten')+'</td>';
+  html += '<td style="padding:5px 8px;color:var(--muted);font-size:11px;">'+esc(headerTxt||T('Reisekosten'))+'</td>';
   html += '</tr>';
 
   // ACCOUNTTAX
   if(taxRows.length){
     html += '<tr><td colspan="7" style="padding:4px 8px;font-size:10px;color:var(--muted);background:rgba(0,0,0,.2);">'
-          + 'Steuerposten (ACCOUNTTAX) — SAP bucht automatisch auf Vorsteuerkonten (260000/260001):</td></tr>';
+          + T('Steuerposten (ACCOUNTTAX) — SAP bucht automatisch auf Vorsteuerkonten (260000/260001):') + '</td></tr>';
     taxRows.forEach(function(t,i){
       var badge = '<span style="padding:1px 6px;border-radius:4px;background:rgba(245,158,11,.2);color:#f59e0b;font-weight:700;font-size:10px;">'+t.code+'</span>';
       html += '<tr style="background:rgba(0,0,0,.15);">';
       html += '<td style="padding:4px 8px;color:var(--muted);font-size:10px;">TAX'+(i+1)+'</td>';
       html += '<td style="padding:4px 8px;font-size:10px;color:var(--muted);">ACCOUNTTAX</td>';
-      html += '<td style="padding:4px 8px;font-size:10px;color:var(--muted);">— (SAP-intern: 260000/260001)</td>';
+      html += '<td style="padding:4px 8px;font-size:10px;color:var(--muted);">' + T('— (SAP-intern: 260000/260001)') + '</td>';
       html += '<td style="padding:4px 8px;text-align:right;font-size:10px;font-family:monospace;color:#f59e0b;">'+fmt2(t.tax)+'</td>';
       html += '<td style="padding:4px 8px;text-align:center;">'+badge+'</td>';
-      html += '<td colspan="2" style="padding:4px 8px;font-size:10px;color:var(--muted);">Nettobasis: '+fmt2(t.net)+' EUR</td>';
+      html += '<td colspan="2" style="padding:4px 8px;font-size:10px;color:var(--muted);">' + T('Nettobasis:') + ' '+fmt2(t.net)+' EUR</td>';
       html += '</tr>';
     });
   }
@@ -3939,10 +4265,10 @@ function updateRkPreview() {
   var saldo = Math.round((totalNet + totalTax - totalGross)*100)/100;
   var dc    = Math.abs(saldo)<0.01 ? 'color:var(--ok)' : 'color:var(--err)';
   html += '<tr style="border-top:2px solid var(--border);font-weight:700;">';
-  html += '<td colspan="3" style="padding:7px 8px;">Netto Soll + Steuer = Brutto Haben</td>';
+  html += '<td colspan="3" style="padding:7px 8px;">' + T('Netto Soll + Steuer = Brutto Haben') + '</td>';
   html += '<td style="padding:7px 8px;text-align:right;font-family:monospace;color:var(--ok);">'+fmt2(totalNet)+' + '+fmt2(totalTax)+'</td>';
   html += '<td colspan="3" style="padding:7px 8px;font-size:12px;">= '+fmt2(totalGross)+' | <span style="'+dc+'">'
-        + (Math.abs(saldo)<0.01 ? '✓ Belegsaldo ausgeglichen' : 'Diff: '+fmt2(saldo))
+        + (Math.abs(saldo)<0.01 ? T('✓ Belegsaldo ausgeglichen') : T('Diff:')+' '+fmt2(saldo))
         +'</span></td>';
   html += '</tr></tbody></table>';
   el.innerHTML = html;
@@ -3993,7 +4319,7 @@ function buildRkPayload() {
   var nrH = String(nr).padStart(10,'0');
   var habenGross = Math.round(totalGross*100)/100;
   accountgl.push({ITEMNO_ACC:nrH, GL_ACCOUNT:'0000485000', COMP_CODE:bukrs,
-                  ITEM_TEXT:headerTxt||'Reisekosten', ALLOC_NMBR:zuord});
+                  ITEM_TEXT:headerTxt||T('Reisekosten'), ALLOC_NMBR:zuord});
   currencyamount.push({ITEMNO_ACC:nrH, CURRENCY:'EUR', AMT_DOCCUR:-habenGross});
   return {
     _sap_auth:{ashost:creds.ashost||cfg.ashost, sysnr:creds.sysnr||cfg.sysnr,
@@ -4005,17 +4331,17 @@ function buildRkPayload() {
 }
 
 async function postRkToSap() {
-  if(!_rkRows.length){alert('Keine Buchungspositionen.'); return;}
+  if(!_rkRows.length){alert(T('Keine Buchungspositionen.')); return;}
   var creds = AUTH.user||{};
   if(!creds.passwd){
-    var pw = prompt('SAP-Passwort fuer '+(creds.sap_username||'?')+' eingeben:');
+    var pw = prompt(T('SAP-Passwort fuer')+' '+(creds.sap_username||'?')+' '+T('eingeben:'));
     if(!pw) return;
     creds.passwd = pw;
   }
   var btn = document.getElementById('btnRkPost');
   btn.disabled = true;
   document.getElementById('rkStatus').innerHTML =
-    '<span style="color:var(--warn);font-size:12px;">Buchung laeuft... BAPI_ACC_DOCUMENT_POST</span>';
+    '<span style="color:var(--warn);font-size:12px;">'+T('Buchung laeuft... BAPI_ACC_DOCUMENT_POST')+'</span>';
   var payload = buildRkPayload();
   payload._sap_auth.passwd = creds.passwd;
   try {
@@ -4030,7 +4356,7 @@ async function postRkToSap() {
     var rawText = await resp.text();
     var data;
     try{data=JSON.parse(rawText);}
-    catch(_){throw new Error('Bridge nicht erreichbar: '+rawText.slice(0,200));}
+    catch(_){throw new Error(T('Bridge nicht erreichbar:')+' '+rawText.slice(0,200));}
     if(!resp.ok||data.error) throw new Error(data.error||data.detail||JSON.stringify(data));
     var docNr = data.doc_number || '';
     if (!docNr && data.result && data.result.OBJ_KEY)
@@ -4050,14 +4376,14 @@ async function postRkToSap() {
     var sysUsed = (document.getElementById('rkSysId')||{value:'?'}).value;
     if (hasErr && !isOk) {
       var em = msgs.filter(function(m){return m.TYPE==='E'||m.TYPE==='A';}).map(function(m){return m.MESSAGE;}).join(' | ');
-      document.getElementById('rkStatus').innerHTML='<span style="color:var(--err);font-size:12px;">BAPI-Fehler ['+esc(sysUsed)+']: '+esc(em)+'</span>';
+      document.getElementById('rkStatus').innerHTML='<span style="color:var(--err);font-size:12px;">'+T('BAPI-Fehler')+' ['+esc(sysUsed)+']: '+esc(em)+'</span>';
       btn.disabled=false;
     } else {
       var docDisp = docNr.length===18 ? docNr.substring(0,10) : docNr;
       document.getElementById('rkStatus').innerHTML=
         '<span style="color:var(--ok);font-size:13px;font-weight:700;">'+
-        'Buchung erfolgreich ['+esc(sysUsed)+'] — Belegnr.: '+esc(docDisp||'(siehe SAP)')+
-        (docNr.length===18?' <span style="color:var(--muted);font-size:11px">(OBJ_KEY: '+esc(docNr)+')</span>':'')+
+        T('Buchung erfolgreich')+' ['+esc(sysUsed)+'] — '+T('Belegnr.:')+' '+esc(docDisp||T('(siehe SAP)'))+
+        (docNr.length===18?' <span style="color:var(--muted);font-size:11px">'+T('(OBJ_KEY:')+' '+esc(docNr)+')</span>':'')+
         '</span>';
       if(AUTH.user) AUTH.user.passwd=creds.passwd;
       var rkBukrs = (document.getElementById('rkBukrs')||{value:'0435'}).value;
@@ -4075,10 +4401,72 @@ async function postRkToSap() {
         description:'Reisekosten ' + (rkRef || rkHdr || ''),
         status:'booked',
       });
+      // MAB Auto-Hook: Reisekosten (PayRoll) (fire-and-forget) - Nutzer-
+      // Wunsch 2026-10-28 "Reisekosten ueber PayRoll - bitte ergaenzen in
+      // Status Monatsabschluss"
+      (function(){
+        var _per = String(rkPer||'').padStart(2,'0') + '/' + (rkFy||'');
+        var _usr = (window.AUTH&&AUTH.user&&AUTH.user.sap_username)||sessionStorage.getItem('username')||'';
+        fetch(window.location.origin+'/monatsabschluss/mark',{
+          method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({entity:rkBukrs||'0435',modul:'Reisekosten (PayRoll)',period:_per,status:'done',user:_usr,notes:'Auto: SAP '+docDisp})
+        }).catch(function(){});
+      })();
     }
   } catch(err) {
-    document.getElementById('rkStatus').innerHTML='<span style="color:var(--err);font-size:12px;">Fehler: '+esc(err.message)+'</span>';
+    document.getElementById('rkStatus').innerHTML='<span style="color:var(--err);font-size:12px;">'+T('Fehler:')+' '+esc(err.message)+'</span>';
     btn.disabled=false;
+  }
+}
+
+// ─── Reisekosten: Buchungshistorie aus DB laden ────────────
+async function rkLoadHistory() {
+  var list = document.getElementById('rkHistList');
+  if (!list) return;
+  list.innerHTML = '<div style="text-align:center;padding:12px;color:var(--muted);font-size:12px">⏳ '+T('Lade…')+'</div>';
+  try {
+    var data = await loadGlobalBookingHistory({ module: 'reisekosten', limit: 100 });
+    if (!Array.isArray(data) || !data.length) {
+      list.innerHTML = '<div style="text-align:center;padding:16px;color:var(--muted);font-size:12px">'+T('Keine gebuchten Monate vorhanden')+'</div>';
+      return;
+    }
+    // Gruppieren nach yr + period (absteigend)
+    var grouped = {};
+    data.forEach(function(d) {
+      var key = (d.yr||'?') + '/' + String(d.period||'?').padStart(2,'0');
+      if (!grouped[key]) grouped[key] = [];
+      grouped[key].push(d);
+    });
+    var sortedKeys = Object.keys(grouped).sort().reverse();
+    var html = '<table style="width:100%;border-collapse:collapse;font-size:12px">'
+      + '<thead><tr style="border-bottom:1px solid var(--border);color:var(--muted)">'
+      + '<th style="text-align:left;padding:6px 10px;font-weight:600">'+T('Periode')+'</th>'
+      + '<th style="text-align:left;padding:6px 10px;font-weight:600">'+T('Referenz')+'</th>'
+      + '<th style="text-align:left;padding:6px 10px;font-weight:600">Text</th>'
+      + '<th style="text-align:right;padding:6px 10px;font-weight:600">'+T('Betrag EUR')+'</th>'
+      + '<th style="text-align:left;padding:6px 10px;font-weight:600">'+T('Beleg')+'</th>'
+      + '<th style="text-align:left;padding:6px 10px;font-weight:600">'+T('Gebucht am')+'</th>'
+      + '</tr></thead><tbody>';
+    sortedKeys.forEach(function(key) {
+      var entries = grouped[key];
+      entries.forEach(function(d, idx) {
+        var dt = d.booked_at ? new Date(d.booked_at).toLocaleDateString('de-DE') : '–';
+        var amt = d.amount ? new Intl.NumberFormat('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2}).format(d.amount) : '–';
+        var belnr = d.belnr || d.obj_key || '–';
+        html += '<tr style="border-bottom:1px solid var(--border)' + (idx===0?';background:rgba(91,141,238,.04)':'') + '">'
+          + '<td style="padding:7px 10px;font-weight:700;color:var(--accent)">' + (idx===0 ? key : '') + '</td>'
+          + '<td style="padding:7px 10px;font-family:monospace;color:var(--muted)">' + esc(d.ref_doc_no||'') + '</td>'
+          + '<td style="padding:7px 10px;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + esc(d.header_txt||d.description||'') + '">' + esc(d.header_txt||d.description||'') + '</td>'
+          + '<td style="padding:7px 10px;text-align:right;font-family:monospace;color:#60a5fa;font-weight:700">' + amt + '</td>'
+          + '<td style="padding:7px 10px;font-family:monospace;color:#34d399">' + esc(belnr) + '</td>'
+          + '<td style="padding:7px 10px;color:var(--muted)">' + dt + '</td>'
+          + '</tr>';
+      });
+    });
+    html += '</tbody></table>';
+    list.innerHTML = html;
+  } catch(e) {
+    list.innerHTML = '<div style="padding:12px;color:#ef4444;font-size:12px">' + T('Fehler:') + ' ' + e.message + '</div>';
   }
 }
 
@@ -4091,9 +4479,10 @@ async function postRkToSap() {
       setTimeout(function(){
         var sel=document.getElementById('rkSysId');
         if(sel&&!sel._rk_init){sel.value=getUserSapSystemId();sel._rk_init=true;}
-        var tbody=document.getElementById('rkRowsTbody');
-        if(tbody&&!tbody.children.length) rkInitRows();
-        else updateRkPreview();
+        // Beträge und Datum immer aus der aktuell geladenen Gehaltsabrechnung übernehmen
+        autoUpdateRkFromPayroll();
+        rkInitRows();
+        rkLoadHistory();  // Buchungshistorie laden
       },50);
     }
   };
@@ -4118,8 +4507,20 @@ function rkSaveManualHistory() {
     description:'Reisekosten (manuell) ' + (rkRef || rkHdr || ''),
     status:'booked', source:'manual',
   });
-  statusEl.innerHTML = '<span style="color:var(--ok);">✓ Eintrag gespeichert' + (belnr ? ' (Belegnr. ' + esc(belnr) + ')' : ' (ohne Belegnr.)') + '</span>';
+  // MAB Auto-Hook: Reisekosten (PayRoll) (fire-and-forget) - Nutzer-Wunsch
+  // 2026-10-28 "Reisekosten ueber PayRoll - bitte ergaenzen in Status
+  // Monatsabschluss"
+  (function(){
+    var _per = String(rkPer||'').padStart(2,'0') + '/' + (rkFy||'');
+    var _usr = (window.AUTH&&AUTH.user&&AUTH.user.sap_username)||sessionStorage.getItem('username')||'';
+    fetch(window.location.origin+'/monatsabschluss/mark',{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({entity:bukrs||'0435',modul:'Reisekosten (PayRoll)',period:_per,status:'done',user:_usr,notes:'Auto: SAP (manuell) '+belnr})
+    }).catch(function(){});
+  })();
+  statusEl.innerHTML = '<span style="color:var(--ok);">' + T('✓ Eintrag gespeichert') + (belnr ? ' (' + T('Belegnr.') + ' ' + esc(belnr) + ')' : ' ' + T('(ohne Belegnr.)')) + '</span>';
   setTimeout(function(){ if(statusEl) statusEl.innerHTML=''; }, 5000);
+  setTimeout(rkLoadHistory, 800);  // Historie nach Speichern aktualisieren
 }
 
 
@@ -4177,8 +4578,8 @@ function uwApplyAbrechnungsmonat(month, year){
   var infoEl=document.getElementById('uwParamInfo');
   if(infoEl){
     var mNames=['Jan','Feb','Mär','Apr','Mai','Jun','Jul','Aug','Sep','Okt','Nov','Dez'];
-    infoEl.textContent='① Periode '+sapPeriod+' = '+mNames[month-1]+' '+year
-      +' (Kalenderjahr); Soll: 639000 | Haben: 540000 | Dtyp: SA | je 1 Beleg pro Person';
+    infoEl.textContent=T('① Periode')+' '+sapPeriod+' = '+T(mNames[month-1])+' '+year
+      +T(' (Kalenderjahr); Soll: 639000 | Haben: 540000 | Dtyp: SA | je 1 Beleg pro Person');
   }
   return{postDate:postDate,sapPeriod:sapPeriod,fiscYear:fiscYear,
          refDoc:refDoc,headerTxt:headerTxt,month:month,year:year};
@@ -4210,19 +4611,19 @@ function uwLoadDefault06(){
   _uwRunId=null;
   uwRenderTable();
   var missing=_uwRows.filter(function(r){return !r.kostenstelle;});
-  var warn=missing.length?' | ⚠ Kostenstelle fehlt: '+missing.map(function(r){return r.nachname;}).join(', '):'';
+  var warn=missing.length?' | ⚠ '+T('Kostenstelle fehlt:')+' '+missing.map(function(r){return r.nachname;}).join(', '):'';
   document.getElementById('uwImportStatus').innerHTML=
-    '<span style="color:var(--ok);">✓ 06/2026 Vorbelegung — '+_uwRows.length+' Personen'+warn+'</span>';
+    '<span style="color:var(--ok);">✓ 06/2026 '+T('Vorbelegung')+' — '+_uwRows.length+' '+T('Personen')+warn+'</span>';
 }
 
 function uwHandleFile(file){
   if(!file) return;
   var st=document.getElementById('uwImportStatus');
-  st.innerHTML='⧗ Lese '+esc(file.name)+'…';
+  st.innerHTML='⧗ '+T('Lese')+' '+esc(file.name)+'…';
   var reader=new FileReader();
   reader.onload=function(e){
     try{uwImportExcel(new Uint8Array(e.target.result),file.name);}
-    catch(ex){st.innerHTML='<span style="color:var(--err);">Fehler: '+esc(ex.message)+'</span>';}
+    catch(ex){st.innerHTML='<span style="color:var(--err);">'+T('Fehler:')+' '+esc(ex.message)+'</span>';}
   };
   reader.readAsArrayBuffer(file);
 }
@@ -4237,11 +4638,11 @@ function uwHandleDrop(e){
 
 function uwImportExcel(ab,filename){
   var st=document.getElementById('uwImportStatus');
-  if(typeof XLSX==='undefined'){st.innerHTML='<span style="color:var(--err);">SheetJS nicht geladen.</span>';return;}
+  if(typeof XLSX==='undefined'){st.innerHTML='<span style="color:var(--err);">'+T('SheetJS nicht geladen.')+'</span>';return;}
   var wb=XLSX.read(ab,{type:'array',cellDates:false});
   var ws=wb.Sheets[wb.SheetNames[0]];
   var data=XLSX.utils.sheet_to_json(ws,{raw:true,defval:null});
-  if(!data.length){st.innerHTML='<span style="color:var(--err);">Keine Daten.</span>';return;}
+  if(!data.length){st.innerHTML='<span style="color:var(--err);">'+T('Keine Daten.')+'</span>';return;}
   var keys=Object.keys(data[0]);
   function col(pats){
     for(var i=0;i<pats.length;i++){var p=pats[i].toLowerCase();
@@ -4251,7 +4652,7 @@ function uwImportExcel(ab,filename){
   var cPnr=col(['personalnummer','persnr']),cNn=col(['nachname','name']);
   var cGvw=col(['507','listenpreis','gwv']),cFt=col(['509','fahrten']);
   var cAbr=col(['abrechnungsmonat','abr']);
-  if(!cPnr||!cNn){st.innerHTML='<span style="color:var(--err);">Spalten Personalnummer/Nachname nicht gefunden.</span>';return;}
+  if(!cPnr||!cNn){st.innerHTML='<span style="color:var(--err);">'+T('Spalten Personalnummer/Nachname nicht gefunden.')+'</span>';return;}
   // Auto-detect Abrechnungsmonat from first parseable row
   var parsedAbr=null;
   if(cAbr){
@@ -4273,7 +4674,7 @@ function uwImportExcel(ab,filename){
         fahrten:cFt?(parseFloat(row[cFt])||0):0,abr:abr};
   });
   var persons=Object.values(byP);
-  if(!persons.length){st.innerHTML='<span style="color:var(--err);">Keine Personen gefunden.</span>';return;}
+  if(!persons.length){st.innerHTML='<span style="color:var(--err);">'+T('Keine Personen gefunden.')+'</span>';return;}
   persons.sort(function(a,b){return a.nachname.localeCompare(b.nachname,'de');});
   _uwRows=persons.map(function(p){
     var md=uwGetMitarbeiter(p.persnr);
@@ -4286,15 +4687,15 @@ function uwImportExcel(ab,filename){
   _uwRunId=null;
   uwRenderTable();
   var missing=_uwRows.filter(function(r){return !r.kostenstelle;});
-  var warn=missing.length?' | ⚠ Kostenstelle fehlt: '+missing.map(function(r){return r.nachname;}).join(', '):'';
-  var abrStr=parsedAbr?' — Periode: '+String(parsedAbr.month).padStart(2,'0')+'/'+parsedAbr.year:'';
-  st.innerHTML='<span style="color:var(--ok);">✓ '+esc(filename)+' — '+_uwRows.length+' Personen'+abrStr+warn+'</span>';
+  var warn=missing.length?' | ⚠ '+T('Kostenstelle fehlt:')+' '+missing.map(function(r){return r.nachname;}).join(', '):'';
+  var abrStr=parsedAbr?' — '+T('Periode')+': '+String(parsedAbr.month).padStart(2,'0')+'/'+parsedAbr.year:'';
+  st.innerHTML='<span style="color:var(--ok);">✓ '+esc(filename)+' — '+_uwRows.length+' '+T('Personen')+abrStr+warn+'</span>';
 }
 
 function uwRenderTable(){
   var tbody=document.getElementById('uwTbody');if(!tbody) return;
   if(!_uwRows.length){
-    tbody.innerHTML='<tr><td colspan="9" style="text-align:center;color:var(--muted);padding:24px;">Keine Daten</td></tr>';
+    tbody.innerHTML='<tr><td colspan="9" style="text-align:center;color:var(--muted);padding:24px;">'+T('Keine Daten')+'</td></tr>';
     var s=document.getElementById('uwSummary');if(s)s.style.display='none';
     var c=document.getElementById('uwRowCount');if(c)c.textContent='';
     var bw=document.getElementById('uwBuchungslisteWrap');if(bw)bw.style.display='none';
@@ -4304,10 +4705,10 @@ function uwRenderTable(){
   _uwRows.forEach(function(row,idx){
     total+=row.amount||0;
     var stHtml;
-    if(row.status==='booked')   stHtml='<span style="color:var(--ok);font-weight:700;">✅ Gebucht</span>';
-    else if(row.status==='error')  stHtml='<span style="color:var(--err);">❌ Fehler</span>';
+    if(row.status==='booked')   stHtml='<span style="color:var(--ok);font-weight:700;">✅ '+T('Gebucht')+'</span>';
+    else if(row.status==='error')  stHtml='<span style="color:var(--err);">❌ '+T('Fehler')+'</span>';
     else if(row.status==='booking') stHtml='<span style="color:var(--warn);">⧗</span>';
-    else stHtml='<span style="color:var(--muted);">⬜ Offen</span>';
+    else stHtml='<span style="color:var(--muted);">⬜ '+T('Offen')+'</span>';
     var kb=!row.kostenstelle?'border-color:var(--err);':'';
     var tr=document.createElement('tr');
     tr.id='uw-row-'+idx;tr.style.borderBottom='1px solid var(--border)';
@@ -4345,7 +4746,7 @@ function uwRenderTable(){
     var bEl=document.getElementById('uwBukrs');
     document.getElementById('uwTotalBukrs').textContent=bEl?bEl.value:'0435';
   }
-  var cEl=document.getElementById('uwRowCount');if(cEl)cEl.textContent='('+_uwRows.length+' Personen)';
+  var cEl=document.getElementById('uwRowCount');if(cEl)cEl.textContent='('+_uwRows.length+' '+T('Personen')+')';
   uwRenderBuchungsliste();
 }
 
@@ -4354,7 +4755,7 @@ function uwRenderTable(){
 function _uwBelnrEdit(idx){
   var row=_uwRows[idx];
   var cur=row.belnr||'';
-  var val=prompt('SAP-Belegnummer für '+esc(row.nachname||'Zeile '+idx)+' eingeben\n(leer lassen zum Löschen):',cur);
+  var val=prompt(T('SAP-Belegnummer für')+' '+esc(row.nachname||T('Zeile')+' '+idx)+' '+T('eingeben\n(leer lassen zum Löschen):'),cur);
   if(val===null) return; // Abbrechen
   val=val.trim();
   row.belnr=val;
@@ -4384,7 +4785,7 @@ function uwRenderBuchungsliste(){
   _uwRows.forEach(function(row,idx){
     var kst=row.kostenstelle||'—';
     var person=row.nachname+(row.vorname?', '+row.vorname:'');
-    var rowText=(yyyymm?yyyymm+' ':'')+'Ust-Firmenwagen. '+row.nachname;
+    var rowText=(yyyymm?yyyymm+' ':'')+T('Ust-Firmenwagen.')+' '+row.nachname;
     var amt=(row.amount||0).toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2});
     var belnr=row.belnr||'';
     var belnrDisp=belnr?('<span style="color:var(--ok);font-weight:700;">'+esc(belnr)+'</span>'):'<span style="color:var(--muted);">–</span>';
@@ -4405,7 +4806,7 @@ function uwRenderBuchungsliste(){
       '<td style="padding:4px 8px;text-align:right;font-weight:700;font-size:11px;white-space:nowrap;">'+amt+' €</td>'+
       '<td style="padding:4px 8px;font-family:monospace;font-size:11px;">' +
         '<span id="uwbl-disp-'+idx+'">' + belnrDisp + '</span>' +
-        '<button onclick="_uwBelnrEdit('+idx+')" title="Belegnr. manuell nachtragen" ' +
+        '<button onclick="_uwBelnrEdit('+idx+')" title="'+T('Belegnr. manuell nachtragen')+'" ' +
         'style="margin-left:5px;padding:1px 5px;font-size:10px;border-radius:3px;border:1px solid var(--border);' +
         'background:var(--bg3);color:var(--muted);cursor:pointer;line-height:1.4;">✎</button>' +
         '</td>';
@@ -4422,7 +4823,7 @@ function uwRenderBuchungsliste(){
     '<td></td>';
   tbody.appendChild(totRow);
   var cEl=document.getElementById('uwBlCount');
-  if(cEl)cEl.textContent='('+_uwRows.length+' Buchungen)';
+  if(cEl)cEl.textContent='('+_uwRows.length+' '+T('Buchungen')+')';
 }
 
 function uwRecalcAmt(idx){
@@ -4465,19 +4866,19 @@ function uwShowUbergabe(idx){
   // DOCUMENTHEADER
   html+=tH('DOCUMENTHEADER');
   html+=tR('BUS_ACT',dh.BUS_ACT,true)+tR('DOC_TYPE',dh.DOC_TYPE,true)
-    +tR('COMP_CODE (BuKr)',dh.COMP_CODE,true)+tR('USERNAME',dh.USERNAME,true)
-    +tR('DOC_DATE',dh.DOC_DATE,true)+tR('PSTNG_DATE (Buchungsdatum)',dh.PSTNG_DATE,true)
-    +tR('FISC_YEAR (GJ)',dh.FISC_YEAR,true)+tR('FIS_PERIOD (Periode)',dh.FIS_PERIOD,true,'#facc15')
+    +tR(T('COMP_CODE (BuKr)'),dh.COMP_CODE,true)+tR('USERNAME',dh.USERNAME,true)
+    +tR('DOC_DATE',dh.DOC_DATE,true)+tR(T('PSTNG_DATE (Buchungsdatum)'),dh.PSTNG_DATE,true)
+    +tR(T('FISC_YEAR (GJ)'),dh.FISC_YEAR,true)+tR(T('FIS_PERIOD (Periode)'),dh.FIS_PERIOD,true,'#facc15')
     +tR('REF_DOC_NO',dh.REF_DOC_NO,true)+tR('HEADER_TXT',dh.HEADER_TXT,false);
   // ACCOUNTGL
-  html+=tH('ACCOUNTGL (Sachkonten)');
+  html+=tH(T('ACCOUNTGL (Sachkonten)'));
   gl.forEach(function(g){
     var isDebit=g.GL_ACCOUNT==='0000639000';
     html+=tR('Pos '+g.ITEMNO_ACC+' — '+g.GL_ACCOUNT,
-      (isDebit?'Soll — 639000 Aufwand (Brutto)':'Haben — 540000 Erlöse (Netto)'),
+      (isDebit?T('Soll — 639000 Aufwand (Brutto)'):T('Haben — 540000 Erlöse (Netto)')),
       false,isDebit?'#4ade80':'#f87171');
-    if(g.COSTCENTER) html+=tR('  Kostenstelle',g.COSTCENTER,true);
-    html+=tR('  Profit Center',g.PROFIT_CTR,true)+tR('  Positionstext',g.ITEM_TEXT,false);
+    if(g.COSTCENTER) html+=tR(T('  Kostenstelle'),g.COSTCENTER,true);
+    html+=tR('  Profit Center',g.PROFIT_CTR,true)+tR(T('  Positionstext'),g.ITEM_TEXT,false);
   });
   // CURRENCYAMOUNT
   var netAmt=Math.round((row.gvw+row.fahrten)*100)/100;
@@ -4494,17 +4895,17 @@ function uwShowUbergabe(idx){
     html+=tR(label,
       (amt>=0?'+':'')+amt.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})+' EUR',
       true,isDebit?'#4ade80':'#f87171');
-    html+=tR('  AMT_BASE (Steuerbasis)',
+    html+=tR(T('  AMT_BASE (Steuerbasis)'),
       (baseAmt>=0?'+':'')+baseAmt.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})+' EUR',
       true);
   });
   // ACCOUNTTAX
-  html+=tH('ACCOUNTTAX (Steuerkennzeichen — Pos 003)');
+  html+=tH(T('ACCOUNTTAX (Steuerkennzeichen — Pos 003)'));
   tax.forEach(function(t){
     html+=tR('Pos '+t.ITEMNO_ACC+' Tax Code',t.TAX_CODE,true)
-      +tR('  Steuerbetrag (AMT_DOCCUR)','−'+taxAmt.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})+' EUR',true,'#f87171')
-      +tR('  AMT_BASE (Steuerbasis)','−'+netAmt.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})+' EUR',true)
-      +tR('  → 480000 Output tax','wird von SAP gebucht',false);
+      +tR(T('  Steuerbetrag (AMT_DOCCUR)'),'−'+taxAmt.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})+' EUR',true,'#f87171')
+      +tR(T('  AMT_BASE (Steuerbasis)'),'−'+netAmt.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})+' EUR',true)
+      +tR('  → 480000 Output tax',T('wird von SAP gebucht'),false);
   });
   // SAP System
   var sysId=(document.getElementById('uwSysId')||{value:'SEP'}).value;
@@ -4516,7 +4917,7 @@ function uwShowUbergabe(idx){
   // Betrag-Zusammenfassung
   var amt=row.amount||0;
   html+='<div style="margin-top:14px;padding:12px 16px;background:var(--bg3);border-radius:8px;display:flex;justify-content:space-between;align-items:center;">'
-    +'<span style="font-size:12px;color:var(--muted);">Buchungsbetrag</span>'
+    +'<span style="font-size:12px;color:var(--muted);">'+T('Buchungsbetrag')+'</span>'
     +'<span style="font-size:16px;font-weight:700;color:var(--accent);">'+amt.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})+' EUR</span>'
     +'</div>';
   html+='<div style="margin-top:18px;display:flex;gap:10px;justify-content:flex-end;">'
@@ -4595,7 +4996,7 @@ function uwBuildPayload(idx){
 async function uwBookOne(idx){
   var row=_uwRows[idx],creds=AUTH.user||{};
   if(!creds.passwd){
-    var pw=prompt('SAP-Passwort für '+(creds.sap_username||'?')+':');
+    var pw=prompt(T('SAP-Passwort für')+' '+(creds.sap_username||'?')+':');
     if(!pw) return;
     creds.passwd=pw;if(AUTH.user)AUTH.user.passwd=pw;
   }
@@ -4631,7 +5032,7 @@ async function uwBookOne(idx){
       row.status='error';
       row.belnr=(data.message||data.error||JSON.stringify(data)).slice(0,120);
     } else {
-      row.status='booked'; row.belnr=docDisp||'(SAP prüfen)';
+      row.status='booked'; row.belnr=docDisp||T('(SAP prüfen)');
       var sysU=(document.getElementById('uwSysId')||{value:'SEP'}).value;
       var bukU=(document.getElementById('uwBukrs')||{value:'0435'}).value;
       var datV=(document.getElementById('uwPostDate')||{value:''}).value;
@@ -4645,6 +5046,15 @@ async function uwBookOne(idx){
         amount:row.amount,currency:'EUR',
         description:'USt-Firmenwagen '+row.nachname+' '+(refV||hdrV||''),status:'booked',
       });
+      // MAB Auto-Hook: Ust KFZ-Firmenwagen (fire-and-forget)
+      (function(){
+        var _per = String(perV||'').padStart(2,'0') + '/' + (fyV||'');
+        var _usr = (window.AUTH&&AUTH.user&&AUTH.user.sap_username)||sessionStorage.getItem('username')||'';
+        fetch(window.location.origin+'/monatsabschluss/mark',{
+          method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({entity:bukU||'0435',modul:'Ust KFZ-Firmenwagen',period:_per,status:'done',user:_usr,notes:'Auto: SAP '+docDisp})
+        }).catch(function(){});
+      })();
     }
   }catch(err){row.status='error';row.belnr=err.message.slice(0,100);}
   uwRenderTable();
@@ -4654,9 +5064,9 @@ async function uwBookOne(idx){
 
 // ── DB-Persistenz ─────────────────────────────────────────────────────────
 async function uwSaveToDb(silent){
-  if(!_uwRows.length){if(!silent)alert('Keine Zeilen zum Speichern.');return;}
+  if(!_uwRows.length){if(!silent)alert(T('Keine Zeilen zum Speichern.'));return;}
   var stEl=document.getElementById('uwStatus');
-  if(stEl)stEl.innerHTML='<span style="color:#facc15">⧗ Speichere…</span>';
+  if(stEl)stEl.innerHTML='<span style="color:#facc15">⧗ '+T('Speichere…')+'</span>';
   var sysId=(document.getElementById('uwSysId')||{value:'SEP'}).value;
   var bukrs=(document.getElementById('uwBukrs')||{value:'0435'}).value;
   var postDate=(document.getElementById('uwPostDate')||{value:''}).value;
@@ -4688,7 +5098,7 @@ async function uwSaveToDb(silent){
     if(!silent&&stEl) stEl.innerHTML='<span style="color:#4ade80">✅ Gespeichert (ID '+_uwRunId+')</span>';
     uwLoadHistory();
   }catch(err){
-    if(stEl) stEl.innerHTML='<span style="color:#f87171">⚠ Speichern fehlgeschlagen: '+esc(err.message)+'</span>';
+    if(stEl) stEl.innerHTML='<span style="color:#f87171">⚠ '+T('Speichern fehlgeschlagen:')+' '+esc(err.message)+'</span>';
   }
 }
 
@@ -4699,16 +5109,16 @@ async function uwLoadHistory(){
     var resp=await fetch(_ORCH+'/ust-firmenwagen?limit=30');
     if(!resp.ok) throw new Error('HTTP '+resp.status);
     var list=await resp.json();
-    if(!list.length){el.innerHTML='<span style="color:var(--muted)">Keine gespeicherten Läufe.</span>';return;}
+    if(!list.length){el.innerHTML='<span style="color:var(--muted)">'+T('Keine gespeicherten Läufe.')+'</span>';return;}
     var html='<table style="width:100%;border-collapse:collapse;font-size:11px;">'
       +'<tr style="color:var(--muted);border-bottom:1px solid var(--border);">'
       +'<th style="text-align:left;padding:3px 6px">ID</th>'
-      +'<th style="text-align:left;padding:3px 6px">Periode</th>'
-      +'<th style="text-align:left;padding:3px 6px">Datum</th>'
+      +'<th style="text-align:left;padding:3px 6px">'+T('Periode')+'</th>'
+      +'<th style="text-align:left;padding:3px 6px">'+T('Datum')+'</th>'
       +'<th style="text-align:left;padding:3px 6px">System</th>'
-      +'<th style="text-align:right;padding:3px 6px">Zeilen</th>'
-      +'<th style="text-align:right;padding:3px 6px">Gesamt</th>'
-      +'<th style="text-align:left;padding:3px 6px">Status</th>'
+      +'<th style="text-align:right;padding:3px 6px">'+T('Zeilen')+'</th>'
+      +'<th style="text-align:right;padding:3px 6px">'+T('Gesamt')+'</th>'
+      +'<th style="text-align:left;padding:3px 6px">'+T('Status')+'</th>'
       +'<th style="padding:3px 6px"></th>'
       +'</tr>';
     list.forEach(function(r){
@@ -4736,13 +5146,13 @@ async function uwLoadHistory(){
       if(autoRun) uwLoadRun(autoRun.id);
     }
   }catch(err){
-    el.innerHTML='<span style="color:#f87171">Fehler: '+esc(err.message)+'</span>';
+    el.innerHTML='<span style="color:#f87171">'+T('Fehler:')+' '+esc(err.message)+'</span>';
   }
 }
 
 async function uwLoadRun(runId){
   var stEl=document.getElementById('uwStatus');
-  if(stEl)stEl.innerHTML='<span style="color:#facc15">⧓ Lade Lauf #'+runId+'...</span>';
+  if(stEl)stEl.innerHTML='<span style="color:#facc15">⧓ '+T('Lade Lauf #')+runId+'...</span>';
   try{
     var resp=await fetch(_ORCH+'/ust-firmenwagen/'+runId);
     if(!resp.ok) throw new Error('HTTP '+resp.status);
@@ -4759,9 +5169,9 @@ async function uwLoadRun(runId){
     var sysEl=document.getElementById('uwSysId');if(sysEl&&data.sap_system)sysEl.value=data.sap_system;
     uwRenderTable();
     uwLoadHistory();
-    if(stEl)stEl.innerHTML='<span style="color:#4ade80">✅ Lauf #'+runId+' geladen ('+_uwRows.length+' Zeilen)</span>';
+    if(stEl)stEl.innerHTML='<span style="color:#4ade80">✅ '+T('Lauf #')+runId+' '+T('geladen')+' ('+_uwRows.length+' '+T('Zeilen')+')</span>';
   }catch(err){
-    if(stEl)stEl.innerHTML='<span style="color:#f87171">Fehler: '+esc(err.message)+'</span>';
+    if(stEl)stEl.innerHTML='<span style="color:#f87171">'+T('Fehler:')+' '+esc(err.message)+'</span>';
   }
 }
 
@@ -4775,17 +5185,17 @@ async function uwLoadRun(runId){
 
 function copyPayload(){
   var el=document.getElementById('jsonPreview');
-  if(!el){alert('Kein Payload vorhanden.');return;}
+  if(!el){alert(T('Kein Payload vorhanden.'));return;}
   var txt=el.innerText||el.textContent||'';
   navigator.clipboard.writeText(txt).then(function(){
     var btn=event&&event.target;
-    if(btn){var orig=btn.textContent;btn.textContent='✓ Kopiert!';setTimeout(function(){btn.textContent=orig;},1500);}
-  }).catch(function(){alert('Kopieren fehlgeschlagen.');});
+    if(btn){var orig=btn.textContent;btn.textContent='✓ '+T('Kopiert!');setTimeout(function(){btn.textContent=orig;},1500);}
+  }).catch(function(){alert(T('Kopieren fehlgeschlagen.'));});
 }
 
 function downloadPayload(){
   var el=document.getElementById('jsonPreview');
-  if(!el){alert('Kein Payload vorhanden.');return;}
+  if(!el){alert(T('Kein Payload vorhanden.'));return;}
   var txt=el.innerText||el.textContent||'';
   var blob=new Blob([txt],{type:'application/json'});
   var url=URL.createObjectURL(blob);
@@ -4795,12 +5205,12 @@ function downloadPayload(){
 }
 
 async function uwBookAll(){
-  if(!_uwRows.length){alert('Keine Buchungszeilen.');return;}
+  if(!_uwRows.length){alert(T('Keine Buchungszeilen.'));return;}
   var pending=_uwRows.filter(function(r){return r.status!=='booked';});
-  if(!pending.length){alert('Alle Positionen bereits gebucht.');return;}
+  if(!pending.length){alert(T('Alle Positionen bereits gebucht.'));return;}
   var creds=AUTH.user||{};
   if(!creds.passwd){
-    var pw=prompt('SAP-Passwort für '+(creds.sap_username||'?')+' (für alle '+pending.length+' Buchungen):');
+    var pw=prompt(T('SAP-Passwort für')+' '+(creds.sap_username||'?')+' '+T('(für alle')+' '+pending.length+' '+T('Buchungen')+'):');
     if(!pw)return;creds.passwd=pw;if(AUTH.user)AUTH.user.passwd=pw;
   }
   var btn=document.getElementById('btnUwBookAll');
@@ -4809,16 +5219,1351 @@ async function uwBookAll(){
   var done=0,errors=0,total=pending.length;
   for(var i=0;i<_uwRows.length;i++){
     if(_uwRows[i].status==='booked') continue;
-    stEl.innerHTML='<span style="color:#facc15">⧓ Buchung '+(i+1)+'/'+total+': '+(_uwRows[i].nachname||'?')+'...</span>';
+    stEl.innerHTML='<span style="color:#facc15">⧓ '+T('Buchung')+' '+(i+1)+'/'+total+': '+(_uwRows[i].nachname||'?')+'...</span>';
     await uwBookOne(i);
     if(_uwRows[i].status==='booked') done++; else errors++;
   }
   btn.disabled=false;
   stEl.innerHTML=errors===0
-    ?'<span style="color:#4ade80">✅ Alle '+done+' Buchungen erfolgreich</span>'
-    :'<span style="color:#f87171">⚠ '+done+' OK / '+errors+' Fehler — bitte Tabelle prüfen</span>';
+    ?'<span style="color:#4ade80">✅ '+T('Alle')+' '+done+' '+T('Buchungen erfolgreich')+'</span>'
+    :'<span style="color:#f87171">⚠ '+done+' OK / '+errors+' '+T('Fehler — bitte Tabelle prüfen')+'</span>';
   uwRenderTable();
   if(_uwRows.length) uwSaveToDb(true);
+}
+
+// ══════════════════════════════════════════════════════════════
+//  PERSONAL-RÜCKSTELLUNG – Excel-Import + SAP-Buchung
+// ══════════════════════════════════════════════════════════════
+
+var _rstRows = [];   // generierte Buchungszeilen
+var _rstMeta = {};   // { datei, periode, postDate, fiscYear, fiscPer }
+var _rstDbId = null; // DB-ID des gespeicherten Imports (PersRstImport.id)
+
+// Kontierungsmatrix aus ZuOrd-Sheet der XLSM-Datei
+// lk=Lohn-Konto, lgk=Lohn-GKto, lvk=Lohn-Verbrauch-Konto, lvgk=Lohn-Verbrauch-GKto
+// sk=SV-Konto,   sgk=SV-GKto,   svk=SV-Verbrauch-Konto,   svgk=SV-Verbrauch-GKto
+var RST_ZUORD = {
+  'a. offene Urlaubstage':               {lk:'631010',lgk:'390011',lvk:'631010',lvgk:'631010',sk:'640000',sgk:'390011',svk:'640000',svgk:'631010'},
+  'b. Gleitzeit-RST [390005]':           {lk:'631012',lgk:'390005',lvk:'631012',lvgk:'631012',sk:'640000',sgk:'390005',svk:'640000',svgk:'631012'},
+  'c. Erfolgsbeteiligung 2023 [390004]': {lk:'630010',lgk:'390004',lvk:'630010',lvgk:'630010',sk:'640000',sgk:'390004',svk:'640000',svgk:'630010'},
+  'd. Tantieme Management 2023 [390004]':{lk:'630010',lgk:'390004',lvk:'630010',lvgk:'630010',sk:'640000',sgk:'390004',svk:'640000',svgk:'630010'},
+  'e. Urlaubgeld-RST [390011]':          {lk:'631010',lgk:'390011',lvk:'631010',lvgk:'631010',sk:'640000',sgk:'390011',svk:'640000',svgk:'631010'},
+  'f. Weihnachtsgeld [390012]':          {lk:'630010',lgk:'390012',lvk:'630010',lvgk:'630010',sk:'640000',sgk:'390012',svk:'640000',svgk:'630010'},
+  'g. T-ZUG  [399012]':                  {lk:'639000',lgk:'399012',lvk:'639000',lvgk:'399012',sk:'640000',sgk:'399012',svk:'640000',svgk:'399012'},
+  'h. Transformationsgeld per 31.03.2023':{lk:'630000',lgk:'485000',lvk:'630000',lvgk:'630000',sk:'640000',sgk:'485000',svk:'640001',svgk:'630000'},
+};
+
+// ══════════════════════════════════════════════════════════════
+// G-75 (2026-10-26, Nutzer-Wunsch): "Übernahme-Buchung" - uebernimmt das
+// Ergebnis der App-eigenen Rueckstellungs-Berechnung (personal-kalkulation.html
+// / output-buchungsliste.html) direkt in diese Buchungs-Pipeline, ohne den
+// bisherigen Umweg "Buchung_FI exportieren (.xlsx)" -> manueller Re-Upload
+// hier im Tab. Das Berechnungsergebnis liegt NICHT im Backend, sondern
+// ausschliesslich in der browserseitigen IndexedDB 'YCONN_PersonalRST_0435'
+// (gleiche Origin wie output-buchungsliste.html, daher von hier aus direkt
+// lesbar). Baut daraus dieselbe Zeilenstruktur wie rstParseExcel() oben und
+// uebergibt sie an die bestehende Anzeige-/Speicher-Pipeline
+// (rstShowResults()/rstSaveToDb()) - identisches Verhalten wie ein
+// Excel-Import. Funktioniert automatisch fuer jede kuenftige Periode (nicht
+// nur 10/2026): zeigt immer die zuletzt in personal-kalkulation.html
+// berechnete Periode an.
+// ══════════════════════════════════════════════════════════════
+var RST_CALC_DB_NAME    = 'YCONN_PersonalRST_0435';
+var RST_CALC_DB_VERSION = 2;
+
+// Zuordnung Kategorie-Buchstabe (a-h, siehe RST_ZUORD-Keys oben) -> ZuOrd-
+// Eintrag. personal-kalkulation.html/output-buchungsliste.html verwenden
+// teils andere Kategorie-Bezeichnungen als die Input_PayRoll-Exceldatei
+// (z.B. "a. Urlaub [390011]" vs. "a. offene Urlaubstage"), aber beide Seiten
+// halten sich an dieselbe Buchstaben-Taxonomie a-h - daher Zuordnung ueber
+// den Buchstaben, nicht ueber den vollen Text.
+var RST_ZUORD_BY_LETTER = {};
+Object.keys(RST_ZUORD).forEach(function(k) {
+  var m = k.match(/^([a-h])\./);
+  if (m) RST_ZUORD_BY_LETTER[m[1]] = { key: k, map: RST_ZUORD[k] };
+});
+
+function _rstCalcOpenDb() {
+  return new Promise(function(resolve, reject) {
+    var req = indexedDB.open(RST_CALC_DB_NAME, RST_CALC_DB_VERSION);
+    req.onupgradeneeded = function(e) {
+      // Nur lesend genutzt - falls die DB hier noch nicht existiert, wird sie
+      // leer angelegt; rstUebernahmeCheck() erkennt das fehlende Ergebnis
+      // danach ganz normal ueber "kein Datensatz vorhanden".
+      var d = e.target.result;
+      ['stammdaten','ueberstunden_raw','resturlaub','vormonat','calculations','bestandsdaten','bewegungsdaten'].forEach(function(s) {
+        if (!d.objectStoreNames.contains(s)) d.createObjectStore(s);
+      });
+    };
+    req.onsuccess = function(e) { resolve(e.target.result); };
+    req.onerror   = function(e) { reject(e.target.error); };
+    req.onblocked = function()  { reject(new Error('IndexedDB blockiert.')); };
+  });
+}
+function _rstCalcGetResult(db) {
+  return new Promise(function(resolve, reject) {
+    if (!db.objectStoreNames.contains('calculations')) { resolve(null); return; }
+    var tx  = db.transaction('calculations', 'readonly');
+    var req = tx.objectStore('calculations').get('result');
+    req.onsuccess = function(e) { resolve(e.target.result || null); };
+    req.onerror   = function(e) { reject(e.target.error); };
+  });
+}
+// Lokales Datum ohne UTC-Umweg (gleiche toISOString()/UTC-Falle wie in
+// mgmt-invoice.html, G-74, wird hier bewusst vermieden).
+function _rstLocalDateDMY(d) {
+  return String(d.getDate()).padStart(2,'0') + '.' + String(d.getMonth()+1).padStart(2,'0') + '.' + d.getFullYear();
+}
+
+var _rstCalcCache = null;  // { rows, periodeDate, ts } - zuletzt gelesenes Berechnungsergebnis
+
+async function rstUebernahmeCheck() {
+  var statusEl = document.getElementById('rstUebernahmeStatus');
+  var btn      = document.getElementById('btnRstUebernahme');
+  if (!statusEl || !btn) return;
+  _rstCalcCache = null;
+  btn.disabled = true;
+  btn.style.opacity = '.5';
+  statusEl.textContent = '⏳ ' + T('Prüfe Berechnung aus') + ' „Personal-Rückstellungen" …';
+  try {
+    var db  = await _rstCalcOpenDb();
+    var rec = await _rstCalcGetResult(db);
+    db.close();
+    if (!rec || !rec.rows || !rec.rows.length) {
+      statusEl.textContent = '⚠ ' + T('Keine Berechnung in') + ' „Personal-Rückstellungen" ' + T('gefunden.');
+      return;
+    }
+    var periodeDate = new Date(rec.periodeDate);
+    var periodeStr  = String(periodeDate.getMonth()+1).padStart(2,'0') + '/' + periodeDate.getFullYear();
+    var ts          = rec.ts ? new Date(rec.ts).toLocaleString('de-DE') : '–';
+    _rstCalcCache = { rows: rec.rows, periodeDate: periodeDate, ts: rec.ts };
+    statusEl.innerHTML = '✅ ' + T('Berechnung verfügbar:') + ' ' + T('Periode') + ' <b>' + periodeStr + '</b> ('
+      + T('berechnet') + ' ' + ts + ', ' + rec.rows.length + ' ' + T('Positionen') + ')';
+    btn.disabled = false;
+    btn.style.opacity = '1';
+  } catch (e) {
+    console.warn('rstUebernahmeCheck fehlgeschlagen:', e);
+    statusEl.textContent = '⚠ ' + T('Berechnung konnte nicht geprüft werden:') + ' ' + e.message;
+  }
+}
+
+async function rstUebernahme() {
+  if (!_rstCalcCache || !_rstCalcCache.rows || !_rstCalcCache.rows.length) {
+    alert(T('Keine Berechnung verfügbar. Bitte zuerst neu prüfen.'));
+    return;
+  }
+  var periodeDate = _rstCalcCache.periodeDate;
+  var yr  = periodeDate.getFullYear();
+  var mo  = periodeDate.getMonth();              // 0-indexiert
+  var moS = String(mo+1).padStart(2,'0');
+  var lastDay   = new Date(yr, mo+1, 0).getDate();
+  var postDate  = '' + yr + moS + String(lastDay).padStart(2,'0');
+  var periLabel = moS + '/' + yr;
+  var periTxt   = yr + '-' + moS;
+
+  var rows = [];
+  var skipped = [];
+  _rstCalcCache.rows.forEach(function(row) {
+    var label  = (row.label || '').trim();
+    var letter = label.charAt(0).toLowerCase();
+    var entry  = RST_ZUORD_BY_LETTER[letter];
+    if (!entry) { if (label) skipped.push(label); return; }
+
+    var kst     = row.kst || '';
+    var lohnYTD = parseFloat(row.ytdLg) || 0;
+    var svYTD   = parseFloat(row.ytdSv) || 0;
+    if (lohnYTD === 0 && svYTD === 0) return;
+
+    var z        = entry.map;
+    var bezShort = entry.key.replace(/^[a-h]\. /,'');
+    var txtBase  = periTxt + ' ' + bezShort;
+
+    if (lohnYTD !== 0) {
+      rows.push({
+        nr: rows.length + 1, bez: bezShort, kst: kst,
+        konto: lohnYTD > 0 ? z.lk : z.lvk, gkto: lohnYTD > 0 ? z.lgk : z.lvgk,
+        betrag: Math.round(lohnYTD * 100) / 100,
+        typ: 'Lohn', text: txtBase, status: '', docNr: ''
+      });
+    }
+    if (svYTD !== 0) {
+      rows.push({
+        nr: rows.length + 1, bez: bezShort, kst: kst,
+        konto: svYTD > 0 ? z.sk : z.svk, gkto: svYTD > 0 ? z.sgk : z.svgk,
+        betrag: Math.round(svYTD * 100) / 100,
+        typ: 'SV', text: txtBase, status: '', docNr: ''
+      });
+    }
+  });
+
+  if (!rows.length) {
+    alert(T('Keine buchbaren Zeilen in der Berechnung gefunden (alle Beträge 0 oder keine Kategorie zuordenbar).'));
+    return;
+  }
+  if (skipped.length) {
+    console.warn('rstUebernahme: Kategorien ohne Zuordnung übersprungen:', skipped);
+  }
+
+  var total = rows.reduce(function(s,r){ return s + r.betrag; }, 0);
+  var confirmMsg = T('Personal-Rückstellung aus Berechnung übernehmen?')
+    + '\n\n' + T('Periode:') + ' ' + periLabel
+    + '\n' + T('Positionen:') + ' ' + rows.length
+    + '\n' + T('Gesamt:') + ' ' + fmtAmt(total) + ' EUR'
+    + (skipped.length ? '\n\n⚠ ' + skipped.length + ' ' + T('Kategorie(n) ohne Konto-Zuordnung übersprungen:') + ' ' + skipped.join(', ') : '');
+  if (!confirm(confirmMsg)) return;
+
+  _rstRows = rows;
+  _rstMeta = {
+    datei: 'App-Berechnung ohne Excel-Export (personal-kalkulation.html, ' + _rstLocalDateDMY(new Date()) + ')',
+    periode: periLabel, postDate: postDate, fiscYear: '' + yr, fiscPer: '' + (mo+1), periTxt: periTxt
+  };
+
+  rstShowResults();
+  await rstSaveToDb();
+}
+
+// ─── Drag & Drop ───────────────────────────────────────────
+function rstHandleDrop(ev) {
+  ev.preventDefault();
+  ev.currentTarget.classList.remove('drag');
+  var f = ev.dataTransfer.files[0];
+  if (f) rstHandleFile(f);
+}
+
+function rstHandleFile(f) {
+  if (!f) return;
+  var rdr = new FileReader();
+  rdr.onload = function(e) {
+    try {
+      var wb = XLSX.read(e.target.result, {type:'binary', cellDates:true});
+      rstParseExcel(wb, f.name);
+    } catch(err) {
+      alert(T('Fehler beim Lesen der Excel-Datei:') + '\n' + err.message);
+    }
+  };
+  rdr.readAsBinaryString(f);
+}
+
+// ─── Excel → Buchungsliste ─────────────────────────────────
+function rstParseExcel(wb, filename) {
+  var ws = wb.Sheets['Input_PayRoll'];
+  if (!ws) {
+    // Fallback: Quelldatei hat das Sheet ggf. anders benannt (z.B. nach Monat, "August").
+    // Wenn genau ein Sheet vorhanden ist, dieses automatisch verwenden.
+    var _sheetNames = wb.SheetNames || [];
+    if (_sheetNames.length === 1) {
+      ws = wb.Sheets[_sheetNames[0]];
+      console.warn('Sheet "Input_PayRoll" nicht gefunden - verwende einziges vorhandenes Sheet "' + _sheetNames[0] + '".');
+    }
+  }
+  if (!ws) {
+    var _names = (wb.SheetNames || []).join(', ') || T('(keine)');
+    alert(T('Sheet "Input_PayRoll" nicht gefunden.') + '\n\n' + T('Vorhandene Sheets in der Datei:') + ' ' + _names + '\n\n' + T('Bitte das Sheet in Excel in "Input_PayRoll" umbenennen oder - falls nur ein Sheet vorhanden ist - erneut hochladen.'));
+    return;
+  }
+
+  // header:1 = erste Spalte als Array-Index; cellDates schon beim read gesetzt
+  var raw = XLSX.utils.sheet_to_json(ws, {header:1, defval:null, raw:true, cellDates:true});
+
+  // Kopfzeile finden (Zeile mit "Monat" / "Bezeichnung")
+  var dataStart = 0;
+  for (var i = 0; i < raw.length; i++) {
+    if (raw[i] && raw[i][1] === 'Bezeichnung') { dataStart = i + 1; break; }
+  }
+
+  // Buchungsmonat aus erster Datenzeile ermitteln
+  var postDate = '', fiscYear = '2026', fiscPer = '1', periLabel = '', periTxt = '';
+  for (var i = dataStart; i < raw.length; i++) {
+    var v = raw[i][0];
+    if (!v) continue;
+    var d = (v instanceof Date) ? v : new Date(v);
+    if (!isNaN(d.getTime())) {
+      var mo  = d.getMonth();                       // 0-indexed (6=Juli)
+      var moS = ('0'+(mo+1)).slice(-2);             // "07"
+      var yr  = d.getFullYear();                    // 2026
+      var lastDay = new Date(yr, mo+1, 0).getDate();// 31
+      postDate  = '' + yr + moS + ('0'+lastDay).slice(-2);  // "20260731"
+      fiscYear  = '' + yr;
+      fiscPer   = '' + (mo+1);
+      periLabel = moS + '/' + yr;                  // "07/2026"
+      periTxt   = yr + '-' + moS;                  // "2026-07"
+      break;
+    }
+  }
+
+  _rstMeta = { datei: filename, periode: periLabel, postDate: postDate,
+               fiscYear: fiscYear, fiscPer: fiscPer, periTxt: periTxt };
+  _rstRows = [];
+
+  for (var i = dataStart; i < raw.length; i++) {
+    var r   = raw[i];
+    var bez = r[1];
+    if (!bez || !RST_ZUORD[bez]) continue;
+
+    var kst     = (r[2]  || '').toString().trim();
+    var lohnYTD = parseFloat(r[5]) || 0;
+    var svYTD   = parseFloat(r[6]) || 0;
+    if (lohnYTD === 0 && svYTD === 0) continue;
+
+    var z        = RST_ZUORD[bez];
+    var bezShort = bez.replace(/^[a-h]\. /,'');  // "a. " entfernen
+    var txtBase  = periTxt + ' ' + bezShort;
+
+    if (lohnYTD !== 0) {
+      _rstRows.push({
+        nr:  _rstRows.length + 1,
+        bez: bezShort,
+        kst: kst,
+        konto: lohnYTD > 0 ? z.lk  : z.lvk,
+        gkto:  lohnYTD > 0 ? z.lgk : z.lvgk,
+        betrag: Math.round(lohnYTD * 100) / 100,
+        typ: 'Lohn', text: txtBase, status: '', docNr: ''
+      });
+    }
+    if (svYTD !== 0) {
+      _rstRows.push({
+        nr:  _rstRows.length + 1,
+        bez: bezShort,
+        kst: kst,
+        konto: svYTD > 0 ? z.sk  : z.svk,
+        gkto:  svYTD > 0 ? z.sgk : z.svgk,
+        betrag: Math.round(svYTD * 100) / 100,
+        typ: 'SV', text: txtBase, status: '', docNr: ''
+      });
+    }
+  }
+
+  rstShowResults();
+  rstSaveToDb();    // sofort nach dem Parsen in DB speichern
+}
+
+// ─── UI: Ergebnisse anzeigen ───────────────────────────────
+function rstShowResults() {
+  var m = _rstMeta;
+  document.getElementById('rstUploadZone').style.display = 'none';
+  document.getElementById('rstEmpty').style.display      = 'none';
+  var _ueBox = document.getElementById('rstUebernahmeBox');
+  if (_ueBox) _ueBox.style.display = 'none';
+  document.getElementById('rstMetaBar').style.display    = 'flex';
+  document.getElementById('rstTableArea').style.display  = 'block';
+  document.getElementById('rstActBar').style.display     = 'flex';
+
+  document.getElementById('rstMFile').textContent  = m.datei || '–';
+  document.getElementById('rstMPer').textContent   = m.periode || '–';
+  document.getElementById('rstMRows').textContent  = _rstRows.length;
+
+  var totalNet = _rstRows.reduce(function(s,r){ return s + r.betrag; }, 0);
+  var totalAbs = _rstRows.reduce(function(s,r){ return s + Math.abs(r.betrag); }, 0);
+  document.getElementById('rstMTotal').innerHTML =
+    '<span title="Netto (mit Vorzeichen)">' + fmtAmt(totalNet) + ' EUR</span>'
+    + ' <span style="color:var(--muted);font-size:10px;font-weight:400" title="Absolut-Summe (alle Beträge positiv)">'
+    + T('/ abs: ') + fmtAmt(totalAbs) + '</span>';
+  document.getElementById('rstTblCount').textContent = _rstRows.length + ' ' + T('Buchungszeilen');
+
+  // KPI-Karten pro Bezeichnung
+  var byBez = {};
+  _rstRows.forEach(function(r) {
+    if (!byBez[r.bez]) byBez[r.bez] = 0;
+    byBez[r.bez] += Math.abs(r.betrag);
+  });
+  var kpiHtml = Object.keys(byBez).map(function(b) {
+    return '<div class="plaus-card" style="--c1:#1f6feb;--c2:#8b5cf6">'
+      + '<div class="plaus-label">' + esc(b) + '</div>'
+      + '<div class="plaus-value" style="font-size:18px">' + fmtAmt(byBez[b]) + ' EUR</div>'
+      + '</div>';
+  }).join('');
+  document.getElementById('rstKpiGrid').innerHTML = kpiHtml;
+
+  rstRenderTable();
+}
+
+function rstRenderTable() {
+  var tbody = document.getElementById('rstTbody');
+  if (!_rstRows.length) {
+    tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:24px">' + T('Keine Buchungszeilen generiert') + '</td></tr>';
+    return;
+  }
+  var html = _rstRows.map(function(r) {
+    var stCss = r.status === 'ok'    ? 'color:#34d399'
+              : r.status === 'storno' ? 'color:#8b5cf6'
+              : r.status && r.status !== 'ok' ? 'color:#ef4444' : 'color:var(--muted)';
+    var stTxt = r.status === 'storno' ? '↩ ' + T('storniert') + (r.stornoDocNr ? ' (' + r.stornoDocNr + ')' : '')
+              : r.docNr ? '✅ ' + r.docNr
+              : r.status === 'ok' ? '✅ ' + T('gebucht')
+              : r.status && r.status !== 'ok' ? '❌ ' + r.status : '–';
+    var amtCss = r.betrag < 0 ? 'color:#f59e0b' : 'color:#60a5fa';
+    return '<tr>'
+      + '<td style="font-family:monospace;color:var(--muted);font-size:11px">' + r.nr + '</td>'
+      + '<td style="font-size:11px">' + esc(r.bez) + ' <span style="font-size:10px;color:var(--muted)">[' + r.typ + ']</span></td>'
+      + '<td style="font-family:monospace;font-size:11px">' + esc(r.kst) + '</td>'
+      + '<td style="font-family:monospace;font-weight:700">' + r.konto + '</td>'
+      + '<td style="font-family:monospace;font-weight:700">' + r.gkto + '</td>'
+      + '<td class="num" style="font-weight:700;' + amtCss + '">' + fmtAmt(r.betrag) + '</td>'
+      + '<td style="font-size:11px;color:var(--muted);max-width:200px;overflow:hidden;text-overflow:ellipsis">' + esc(r.text) + '</td>'
+      + '<td id="rstSt_' + r.nr + '" style="text-align:center;font-size:11px;' + stCss + '">' + stTxt + '</td>'
+    + '</tr>';
+  }).join('');
+  tbody.innerHTML = html;
+}
+
+// ─── Buchungsprotokoll (alle Daten inkl. SAP-Belegnummer, Status, Storno) ──
+// als Excel-Datei für die Buchhaltung exportieren. Baut die Datei aus einem
+// DB-Datensatz im Format von GET /pers-rst/imports/{id} (siehe rstLoadImport).
+function _rstBuildProtocolExcel(data) {
+  if (typeof XLSX === 'undefined') { alert(T('Excel-Export nicht verfügbar (XLSX-Bibliothek fehlt).')); return; }
+  var lines = (data.lines || []).slice().sort(function(a,b){ return a.nr - b.nr; });
+  if (!lines.length) { alert(T('Keine Buchungszeilen in diesem Import vorhanden.')); return; }
+
+  var creds      = AUTH.user || {};
+  var periLabel  = (data.fisc_per || '') + '/' + (data.fisc_year || '');
+  var totalNetto = lines.reduce(function(s,l){ return s + (l.betrag||0); }, 0);
+  var totalAbs   = lines.reduce(function(s,l){ return s + Math.abs(l.betrag||0); }, 0);
+  var nBooked    = lines.filter(function(l){ return l.status === 'booked';    }).length;
+  var nStorniert = lines.filter(function(l){ return l.status === 'storniert'; }).length;
+  var nError     = lines.filter(function(l){ return l.status === 'error';     }).length;
+  var nOffen     = lines.length - nBooked - nStorniert - nError;
+
+  var statusGesamt = data.status === 'booked'    ? T('Vollständig gebucht')
+                    : data.status === 'storniert' ? T('Vollständig storniert')
+                    : data.status === 'partial'   ? T('Teilweise gebucht / storniert')
+                    : data.status === 'error'     ? T('Fehlerhaft')
+                    : T('Importiert (nicht gebucht)');
+
+  // ── Blatt 1: Protokoll-Kopf ──────────────────────────────────────────────
+  var wsKopf = XLSX.utils.aoa_to_sheet([
+    [T('Buchungsprotokoll Personal-Rückstellung')],
+    [],
+    [T('Buchungskreis'),         data.comp_code   || '0435'],
+    [T('Periode'),               data.periode     || ''],
+    [T('Geschäftsjahr/Periode'), periLabel],
+    [T('Buchungsdatum'),         data.post_date   || ''],
+    [T('Währung'),               data.currency    || 'EUR'],
+    [T('Quelldatei'),            data.file_name   || ''],
+    [T('Importiert von'),        data.imported_by || ''],
+    [T('DB-Import-ID'),          data.id          || ''],
+    [T('Gesamtstatus'),          statusGesamt],
+    [],
+    [T('Buchungszeilen gesamt'), lines.length],
+    [T('davon gebucht'),         nBooked],
+    [T('davon storniert'),       nStorniert],
+    [T('davon Fehler'),          nError],
+    [T('davon offen'),           nOffen],
+    [T('Netto-Summe (EUR)'),     totalNetto],
+    [T('Absolut-Summe (EUR)'),   totalAbs],
+    [],
+    [T('Exportiert am'),  new Date().toLocaleString('de-DE')],
+    [T('Exportiert von'), creds.display_name || creds.sap_username || ''],
+  ]);
+  wsKopf['!cols'] = [{wch:26},{wch:36}];
+
+  // ── Blatt 2: alle Buchungszeilen inkl. Storno-Referenz ──────────────────
+  var headers = [
+    'Nr', T('Bezeichnung'), T('Typ'), T('Kostenstelle'), T('Konto'), T('Gegenkonto'),
+    T('Betrag EUR'), T('Buchungstext'), T('Status'), T('SAP-Belegnummer'),
+    T('Storno-Belegnummer'), T('Fehlermeldung')
+  ];
+  var rows = lines.map(function(l) {
+    var statusLabel = l.status === 'booked'    ? T('Gebucht')
+                     : l.status === 'storniert' ? T('Storniert')
+                     : l.status === 'error'     ? T('Fehler')
+                     : T('Offen');
+    return [
+      l.nr, l.bezeichnung, l.typ, l.kst, l.konto, l.gkto,
+      l.betrag, l.item_text, statusLabel, l.doc_nr || '',
+      l.storno_doc_nr || '', l.error_msg || ''
+    ];
+  });
+  var ws = XLSX.utils.aoa_to_sheet([headers].concat(rows));
+  ws['!cols'] = [
+    {wch:5},{wch:28},{wch:7},{wch:14},{wch:10},{wch:10},
+    {wch:14},{wch:26},{wch:12},{wch:16},{wch:18},{wch:30}
+  ];
+  for (var i = 1; i <= rows.length; i++) {
+    var cell = ws[XLSX.utils.encode_cell({r:i, c:6})];
+    if (cell && typeof cell.v === 'number') { cell.t = 'n'; cell.z = '#,##0.00'; }
+  }
+  // Summenzeile
+  var sumRowIdx = rows.length + 1;
+  XLSX.utils.sheet_add_aoa(ws, [['', '', '', '', '', T('Summe:'), totalNetto]], {origin: sumRowIdx});
+  var sumCell = ws[XLSX.utils.encode_cell({r:sumRowIdx, c:6})];
+  if (sumCell && typeof sumCell.v === 'number') { sumCell.t = 'n'; sumCell.z = '#,##0.00'; }
+
+  var wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, wsKopf, T('Protokoll'));
+  XLSX.utils.book_append_sheet(wb, ws, T('Buchungszeilen'));
+
+  var fn = 'PersRST_Protokoll_' + (data.periode || 'Export').replace(/[\/\\]/g,'-') + '_' + new Date().toISOString().slice(0,10) + '.xlsx';
+  XLSX.writeFile(wb, fn);
+}
+
+// Export des aktuell angezeigten Imports — holt die Daten frisch aus der DB
+// (inkl. evtl. zwischenzeitlich erfolgtem Storno), fällt sonst auf die lokal
+// im Browser gehaltenen Zeilen zurück (z.B. noch nicht gespeicherter Import).
+async function rstExportExcel() {
+  if (_rstDbId) {
+    try {
+      var r = await fetch(_ORCH + '/pers-rst/imports/' + _rstDbId);
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      var data = await r.json();
+      _rstBuildProtocolExcel(data);
+      return;
+    } catch(e) {
+      console.warn('Protokoll-Export: DB-Abruf fehlgeschlagen, nutze lokale Daten.', e);
+    }
+  }
+  if (!_rstRows.length) { alert(T('Keine Buchungszeilen vorhanden.')); return; }
+  var m = _rstMeta || {};
+  var fakeData = {
+    id: _rstDbId || '', periode: m.periode || '', post_date: m.postDate || '',
+    fisc_year: m.fiscYear || '', fisc_per: m.fiscPer || '', comp_code: m.compCode || '0435',
+    currency: m.currency || 'EUR', file_name: m.datei || '', imported_by: m.importedBy || '',
+    status: _rstRows.every(function(r){ return r.status === 'ok'; }) ? 'booked' : 'imported',
+    lines: _rstRows.map(function(r) {
+      return {
+        nr: r.nr, bezeichnung: r.bez, typ: r.typ, kst: r.kst, konto: r.konto, gkto: r.gkto,
+        betrag: r.betrag, item_text: r.text,
+        status: r.status === 'ok' ? 'booked' : r.status === 'storno' ? 'storniert' : r.status ? 'error' : 'pending',
+        doc_nr: r.docNr || '', storno_doc_nr: r.stornoDocNr || '',
+        error_msg: (r.status && r.status !== 'ok' && r.status !== 'storno') ? r.status : '',
+      };
+    }),
+  };
+  _rstBuildProtocolExcel(fakeData);
+}
+
+// Protokoll-Export für einen beliebigen vergangenen Import aus der Historie,
+// ohne ihn erst in die aktuelle Ansicht zu laden.
+async function rstExportProtocolFor(importId) {
+  try {
+    var r = await fetch(_ORCH + '/pers-rst/imports/' + importId);
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    var data = await r.json();
+    _rstBuildProtocolExcel(data);
+  } catch(e) {
+    alert(T('Fehler beim Laden des Imports #') + importId + T(' für den Protokoll-Export:\n') + e.message);
+  }
+}
+
+// G-79 (2026-10-26, Nutzer-Wunsch): Gesamt-Export aller Personal-Rückstellung-
+// Buchungen (alle Perioden/Importe) in EINE Excel-Datei — Übersichtsblatt je
+// Periode + kombiniertes Blatt mit allen Buchungszeilen (inkl. SAP-Belegnummer,
+// Storno-Referenz, Status), analog zum bestehenden Einzel-Protokoll-Export.
+async function rstExportAllExcel() {
+  var btn = document.getElementById('btnRstExportAll');
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ ' + T('Exportiere…'); }
+  try {
+    var r = await fetch(_ORCH + '/pers-rst/imports?limit=500');
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    var list = await r.json();
+    if (!Array.isArray(list) || !list.length) {
+      alert(T('Keine Importe vorhanden.'));
+      return;
+    }
+    // Chronologisch nach Periode (MM/YYYY) sortieren
+    list.sort(function(a, b) {
+      var pa = (a.periode || '').split('/'), pb = (b.periode || '').split('/');
+      var ka = pa.length === 2 ? (parseInt(pa[1], 10) * 100 + parseInt(pa[0], 10)) : 0;
+      var kb = pb.length === 2 ? (parseInt(pb[1], 10) * 100 + parseInt(pb[0], 10)) : 0;
+      return ka - kb;
+    });
+
+    var details = [];
+    for (var i = 0; i < list.length; i++) {
+      try {
+        var dr = await fetch(_ORCH + '/pers-rst/imports/' + list[i].id);
+        if (dr.ok) details.push(await dr.json());
+      } catch (e) {
+        console.warn('Gesamt-Export: Import #' + list[i].id + ' übersprungen.', e);
+      }
+    }
+    if (!details.length) { alert(T('Keine Buchungsdaten gefunden.')); return; }
+    _rstBuildProtocolExcelAll(details);
+  } catch (e) {
+    alert(T('Gesamt-Export fehlgeschlagen:') + '\n' + e.message);
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = '⬇ ' + T('Alle exportieren'); }
+  }
+}
+
+function _rstBuildProtocolExcelAll(detailsList) {
+  if (typeof XLSX === 'undefined') { alert(T('Excel-Export nicht verfügbar (XLSX-Bibliothek fehlt).')); return; }
+
+  var _statusLabel = function(s) {
+    return s === 'booked'    ? T('Gebucht')
+         : s === 'storniert' ? T('Storniert')
+         : s === 'error'     ? T('Fehler')
+         : T('Offen');
+  };
+  var _statusGesamtLabel = function(s) {
+    return s === 'booked'    ? T('Vollständig gebucht')
+         : s === 'storniert' ? T('Vollständig storniert')
+         : s === 'partial'   ? T('Teilweise gebucht / storniert')
+         : s === 'error'     ? T('Fehlerhaft')
+         : T('Importiert (nicht gebucht)');
+  };
+
+  // ── Blatt 1: Übersicht je Periode ───────────────────────────────────────
+  var ovHeaders = [T('Periode'), T('Buchungskreis'), T('Status'), T('Zeilen'),
+                   T('Netto-Summe (EUR)'), T('Quelldatei'), T('Importiert von'), T('DB-Import-ID')];
+  var ovRows = [];
+  var grandNetto = 0, grandLines = 0;
+  detailsList.forEach(function(data) {
+    var lines = data.lines || [];
+    var netto = lines.reduce(function(s, l) { return s + (l.betrag || 0); }, 0);
+    grandNetto += netto;
+    grandLines += lines.length;
+    ovRows.push([
+      data.periode || '', data.comp_code || '0435', _statusGesamtLabel(data.status),
+      lines.length, netto, data.file_name || '', data.imported_by || '', data.id || ''
+    ]);
+  });
+  var wsOv = XLSX.utils.aoa_to_sheet(
+    [[T('Gesamtübersicht Personal-Rückstellung – alle Perioden')], []]
+      .concat([ovHeaders])
+      .concat(ovRows)
+      .concat([[], [T('Gesamt'), '', '', grandLines, grandNetto, '', '', '']])
+  );
+  wsOv['!cols'] = [{wch:10},{wch:14},{wch:24},{wch:9},{wch:16},{wch:28},{wch:18},{wch:12}];
+
+  // ── Blatt 2: alle Buchungszeilen aller Perioden ─────────────────────────
+  var headers = [
+    T('Periode'), T('Import-ID'), 'Nr', T('Bezeichnung'), T('Typ'), T('Kostenstelle'),
+    T('Konto'), T('Gegenkonto'), T('Betrag EUR'), T('Buchungstext'), T('Status'),
+    T('SAP-Belegnummer'), T('Storno-Belegnummer'), T('Fehlermeldung')
+  ];
+  var rows = [];
+  detailsList.forEach(function(data) {
+    (data.lines || []).slice().sort(function(a, b) { return a.nr - b.nr; }).forEach(function(l) {
+      rows.push([
+        data.periode || '', data.id || '', l.nr, l.bezeichnung, l.typ, l.kst, l.konto, l.gkto,
+        l.betrag, l.item_text, _statusLabel(l.status), l.doc_nr || '', l.storno_doc_nr || '', l.error_msg || ''
+      ]);
+    });
+  });
+  var ws = XLSX.utils.aoa_to_sheet([headers].concat(rows));
+  ws['!cols'] = [
+    {wch:10},{wch:10},{wch:5},{wch:28},{wch:7},{wch:14},{wch:10},{wch:10},
+    {wch:14},{wch:26},{wch:12},{wch:16},{wch:18},{wch:30}
+  ];
+  for (var i = 1; i <= rows.length; i++) {
+    var cell = ws[XLSX.utils.encode_cell({r:i, c:8})];
+    if (cell && typeof cell.v === 'number') { cell.t = 'n'; cell.z = '#,##0.00'; }
+  }
+  var sumRowIdx = rows.length + 1;
+  XLSX.utils.sheet_add_aoa(ws, [['', '', '', '', '', '', '', T('Summe:'), grandNetto]], {origin: sumRowIdx});
+  var sumCell = ws[XLSX.utils.encode_cell({r:sumRowIdx, c:8})];
+  if (sumCell && typeof sumCell.v === 'number') { sumCell.t = 'n'; sumCell.z = '#,##0.00'; }
+
+  var wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, wsOv, T('Übersicht'));
+  XLSX.utils.book_append_sheet(wb, ws, T('Alle Buchungszeilen'));
+
+  var fn = 'PersRST_Gesamt_Export_' + new Date().toISOString().slice(0, 10) + '.xlsx';
+  XLSX.writeFile(wb, fn);
+}
+
+function rstReset() {
+  _rstRows = [];
+  _rstMeta = {};
+  _rstDbId  = null;
+  document.getElementById('rstUploadZone').style.display = 'block';
+  document.getElementById('rstEmpty').style.display      = 'block';
+  var _ueBox = document.getElementById('rstUebernahmeBox');
+  if (_ueBox) _ueBox.style.display = 'flex';
+  document.getElementById('rstMetaBar').style.display    = 'none';
+  document.getElementById('rstTableArea').style.display  = 'none';
+  document.getElementById('rstActBar').style.display     = 'none';
+  document.getElementById('rstFileInput').value          = '';
+  var btn = document.getElementById('btnRstBuch');
+  btn.disabled = false;
+  btn.textContent = '⚡ ' + T('Alle in SEP-600 buchen');
+  btn.style.background = 'linear-gradient(135deg,#1d4ed8,#3b82f6)';
+  rstLoadHistory();      // Historieliste aktualisieren
+  rstUebernahmeCheck();  // G-75: Verfuegbarkeit einer App-Berechnung neu pruefen
+}
+
+// ─── History aus DB laden ──────────────────────────────────
+async function rstLoadHistory() {
+  var list = document.getElementById('rstHistList');
+  if (!list) return;
+  list.innerHTML = '<div style="text-align:center;padding:12px;color:var(--muted);font-size:12px">⏳ ' + T('Lade…') + '</div>';
+  try {
+    var r = await fetch(_ORCH + '/pers-rst/imports?limit=30');
+    var data = await r.json();
+    if (!Array.isArray(data) || !data.length) {
+      list.innerHTML = '<div style="text-align:center;padding:16px;color:var(--muted);font-size:12px">' + T('Keine früheren Importe vorhanden') + '</div>';
+      return;
+    }
+    var _badge = function(s) {
+      var cfg = {
+        booked:   ['#34d399', T('Gebucht') + ' ✓'],
+        imported: ['#f59e0b', T('Importiert')],
+        partial:  ['#f59e0b', T('Teilweise')],
+        storniert:['#8b5cf6', T('Storniert') + ' ↩'],
+        error:    ['#ef4444', T('Fehler')],
+      };
+      var c = cfg[s] || ['#6b7280', s||'–'];
+      return '<span style="font-size:10px;padding:2px 7px;border-radius:10px;background:' + c[0] + '22;color:' + c[0] + ';font-weight:700">' + c[1] + '</span>';
+    };
+    list.innerHTML = data.map(function(d) {
+      var dt = d.created_at ? new Date(d.created_at).toLocaleDateString('de-DE') : '–';
+      var totalFmt = new Intl.NumberFormat('de-DE',{minimumFractionDigits:0,maximumFractionDigits:0}).format(Math.abs(d.total_net||0));
+      var isActive = _rstDbId === d.id;
+      var stornoBtn = (d.status === 'booked' || d.status === 'partial')
+        ? '<button onclick="rstStornoImport(' + d.id + ')" style="padding:5px 12px;border-radius:6px;border:1px solid #8b5cf6;background:rgba(139,92,246,.12);color:#c4b5fd;cursor:pointer;font-size:12px;white-space:nowrap" title="Rückstellung dieses Monats in SAP stornieren (Gegenbuchung je Zeile, BAPI_ACC_DOCUMENT_POST, Soll/Haben vertauscht)">↩ ' + T('Storno') + '</button>'
+        : '';
+      var protoBtn = '<button onclick="rstExportProtocolFor(' + d.id + ')" style="padding:5px 10px;border-radius:6px;border:1px solid var(--border);background:var(--bg3);color:var(--text);cursor:pointer;font-size:12px;white-space:nowrap" title="Buchungsprotokoll dieses Imports als Excel für die Buchhaltung exportieren">📋</button>';
+      return '<div style="display:flex;align-items:center;gap:10px;padding:8px 12px;border:1px solid ' + (isActive?'var(--accent)':'var(--border)') + ';border-radius:8px;margin-bottom:5px;background:' + (isActive?'rgba(91,141,238,.08)':'var(--bg2)') + '">'
+        + '<div style="flex:1;min-width:0">'
+          + '<div style="font-size:12px;font-weight:700;color:var(--text)">'
+            + (d.periode||'–') + ' &nbsp; ' + _badge(d.status)
+          + '</div>'
+          + '<div style="font-size:11px;color:var(--muted);margin-top:2px">'
+            + esc(d.file_name||'') + ' · ' + d.row_count + ' ' + T('Zeilen · EUR ') + totalFmt + ' · ' + dt
+          + '</div>'
+        + '</div>'
+        + '<button onclick="rstLoadImport(' + d.id + ')" style="padding:5px 14px;border-radius:6px;border:1px solid var(--border);background:var(--bg3);color:var(--text);cursor:pointer;font-size:12px;white-space:nowrap">'
+          + (isActive ? '✓ ' + T('Aktiv') : '📂 ' + T('Laden'))
+        + '</button>'
+        + stornoBtn
+        + protoBtn
+      + '</div>';
+    }).join('');
+  } catch(e) {
+    list.innerHTML = '<div style="padding:12px;color:#ef4444;font-size:12px">' + T('Fehler:') + ' ' + e.message + '</div>';
+  }
+}
+
+// ─── Import aus DB in aktuelle Ansicht laden ───────────────
+async function rstLoadImport(importId) {
+  try {
+    var r = await fetch(_ORCH + '/pers-rst/imports/' + importId);
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    var data = await r.json();
+    // DB-Felder auf _rstRows-Format mappen
+    _rstRows = (data.lines||[]).map(function(ln) {
+      return {
+        nr:     ln.nr,
+        bez:    ln.bezeichnung || '',
+        kst:    ln.kst || '',
+        konto:  ln.konto || '',
+        gkto:   ln.gkto || '',
+        betrag: ln.betrag || 0,
+        typ:    ln.typ || '',
+        text:   ln.item_text || '',
+        // status: 'booked' → 'ok' (grün), 'storniert' → 'storno' (lila), 'error' → Fehlermeldung, sonst '' (grau)
+        status: ln.status === 'booked'    ? 'ok'
+               : ln.status === 'storniert' ? 'storno'
+               : ln.status === 'error'     ? (ln.error_msg || 'Fehler')
+               : '',
+        docNr:       ln.doc_nr || '',
+        stornoDocNr: ln.storno_doc_nr || '',
+      };
+    });
+    _rstMeta = {
+      datei:      data.file_name   || '(aus Datenbank)',
+      periode:    data.periode     || '',
+      postDate:   data.post_date   || '',
+      fiscYear:   data.fisc_year   || '',
+      fiscPer:    data.fisc_per    || '',
+      compCode:   data.comp_code   || '0435',
+      currency:   data.currency    || 'EUR',
+      importedBy: data.imported_by || '',
+      periTxt:    data.periode     || '',
+    };
+    _rstDbId = data.id;
+    var dbEl = document.getElementById('rstDbStatus');
+    if (dbEl) { dbEl.textContent = '🗄 DB #' + data.id; dbEl.style.color = 'var(--ok)'; }
+    rstShowResults();
+    // Buchen-Button: falls alle bereits gebucht → deaktivieren
+    var allBooked = _rstRows.length > 0 && _rstRows.every(function(row) { return row.status === 'ok'; });
+    var btn = document.getElementById('btnRstBuch');
+    if (btn) {
+      if (allBooked) {
+        btn.disabled = true;
+        btn.textContent = '✓ ' + T('Alle bereits gebucht');
+        btn.style.background = 'var(--ok)';
+      } else {
+        btn.disabled = false;
+        btn.textContent = '⚡ ' + T('Alle in SEP-600 buchen');
+        btn.style.background = 'linear-gradient(135deg,#1d4ed8,#3b82f6)';
+      }
+    }
+    rstLoadHistory();  // aktiven Eintrag in Liste hervorheben
+  } catch(e) {
+    alert(T('Fehler beim Laden des Imports #') + importId + ':\n' + e.message);
+  }
+}
+
+// ─── Storno (Gegenbuchung) eines bereits gebuchten Imports ──
+// Rollierendes Monatsprinzip: die Rückstellung des Vormonats wird storniert,
+// sobald die neue Rückstellung des aktuellen Monats gebucht ist. Jede Zeile
+// hat ihre eigene SAP-Belegnummer (doc_nr) und wird daher auch einzeln
+// storniert (BAPI_ACC_DOCUMENT_REV, serverseitig im Orchestrator).
+async function rstStornoImport(importId) {
+  var data;
+  try {
+    var r = await fetch(_ORCH + '/pers-rst/imports/' + importId);
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    data = await r.json();
+  } catch(e) {
+    alert(T('Fehler beim Laden des Imports #') + importId + ':\n' + e.message);
+    return;
+  }
+
+  var bookedLines = (data.lines || []).filter(function(l){ return l.status === 'booked' && l.doc_nr; });
+  if (!bookedLines.length) {
+    alert(T('Keine gebuchten Zeilen mit Belegnummer in diesem Import gefunden — nichts zu stornieren.'));
+    return;
+  }
+
+  if (!confirm(
+    T('Rückstellung ') + (data.periode||'') + T(' (Import #') + importId + T(') in SAP stornieren?\n\n') +
+    bookedLines.length + T(' gebuchte Zeile(n) werden einzeln per Gegenbuchung (BAPI_ACC_DOCUMENT_POST, Soll/Haben vertauscht) rückgängig gemacht.\n') +
+    T('Dies ist eine reale SAP-Buchung und nicht automatisch wieder rückgängig zu machen.')
+  )) return;
+
+  var creds = AUTH.user || {};
+  if (!creds.passwd) {
+    var pw = prompt(T('SAP-Passwort für') + ' ' + (creds.sap_username || '?') + ':');
+    if (!pw) return;
+    creds.passwd = pw;
+    if (AUTH.user) AUTH.user.passwd = pw;
+  }
+
+  var sapAuth = {
+    user:   creds.sap_username || '',
+    passwd: creds.passwd,
+    ashost: SAP_SYSTEMS.SEP.ashost,
+    sysnr:  SAP_SYSTEMS.SEP.sysnr,
+    client: SAP_SYSTEMS.SEP.client,
+    lang:   'EN',
+  };
+
+  var statusEl = document.getElementById('rstBuchStatus');
+  if (statusEl) statusEl.innerHTML = '<span style="color:var(--warn)">⏳ ' + T('Storno läuft — ') + bookedLines.length + ' ' + T('Zeile(n)') + '…</span>';
+
+  try {
+    var resp = await fetch(_ORCH + '/pers-rst/imports/' + importId + '/storno', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ _sap_auth: sapAuth }),
+    });
+    var result = await resp.json();
+    if (!resp.ok) throw new Error(result.detail || result.message || ('HTTP ' + resp.status));
+
+    var msg = '↩ ' + result.storniert + ' ' + T('Zeile(n)') + ' ' + T('storniert');
+    if (result.fehler) msg += ', ' + result.fehler + ' ' + T('Fehler');
+    if (statusEl) {
+      statusEl.innerHTML = '<span style="color:' + (result.fehler ? '#f59e0b' : '#34d399') + '">' + esc(msg) + '</span>';
+    }
+    if (result.fehler_detail && result.fehler_detail.length) {
+      console.warn('PersRST Storno-Fehler:', result.fehler_detail);
+      alert(T('Storno teilweise fehlgeschlagen:\n') + result.fehler_detail.map(function(f){ return '#' + f.nr + ' (' + f.belnr + '): ' + f.msg; }).join('\n'));
+    }
+    // Falls der gerade angezeigte Import storniert wurde, Ansicht neu laden
+    if (_rstDbId === importId) rstLoadImport(importId);
+    rstLoadHistory();
+  } catch(e) {
+    if (statusEl) statusEl.innerHTML = '<span style="color:#ef4444">⚠ ' + T('Storno-Fehler:') + ' ' + esc(e.message) + '</span>';
+    alert(T('Storno fehlgeschlagen:') + '\n' + e.message);
+  }
+}
+
+// ─── switchTab-Erweiterung für rst-Tab ────────────────────
+(function(){
+  var _origRst = switchTab;
+  switchTab = function(name, btn) {
+    _origRst(name, btn);
+    if (name === 'rst') { setTimeout(rstLoadHistory, 60); setTimeout(rstUebernahmeCheck, 60); }
+  };
+})();
+
+// ─── DB-Speicherung ────────────────────────────────────────
+async function rstSaveToDb() {
+  var m    = _rstMeta;
+  var creds = AUTH.user || {};
+  var dbEl = document.getElementById('rstDbStatus');
+  if (dbEl) { dbEl.textContent = '💾 ' + T('Wird gespeichert…'); dbEl.style.color = 'var(--warn)'; }
+  try {
+    var resp = await fetch(_ORCH + '/pers-rst/imports', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({
+        periode:     m.periode  || '',
+        post_date:   m.postDate || '',
+        fisc_year:   m.fiscYear || '',
+        fisc_per:    m.fiscPer  || '',
+        comp_code:   '0435',
+        currency:    'EUR',
+        file_name:   m.datei   || '',
+        imported_by: creds.sap_username || '',
+        total_net:   _rstRows.reduce(function(s,r){ return s + r.betrag; }, 0),
+        lines: _rstRows.map(function(r) {
+          return { nr: r.nr, bezeichnung: r.bez, typ: r.typ,
+                   kst: r.kst, konto: String(r.konto), gkto: String(r.gkto),
+                   betrag: r.betrag, item_text: r.text };
+        }),
+      }),
+    });
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    var data = await resp.json();
+    _rstDbId = data.id;
+    if (dbEl) { dbEl.textContent = '✅ ID ' + _rstDbId; dbEl.style.color = '#34d399'; }
+  } catch(e) {
+    if (dbEl) { dbEl.textContent = '⚠ ' + e.message; dbEl.style.color = '#ef4444'; }
+    console.warn('PersRST DB-Save fehlgeschlagen:', e);
+  }
+}
+
+// ─── SAP-Buchung ───────────────────────────────────────────
+// ─── Buchungsvorschau ─────────────────────────────────────────────────────
+function rstZeigeVorschau() {
+  if (!_rstRows.length) { alert(T('Keine Buchungszeilen vorhanden.')); return; }
+  var m = _rstMeta || {};
+
+  // DOCUMENTHEADER-Block füllen
+  var hdr = document.getElementById('rstVHeader');
+  function hItem(label, val) {
+    return '<div><span style="color:var(--muted);display:block;font-size:10px;margin-bottom:1px;">' +
+      label + '</span><span style="font-weight:600;">' + (val || '–') + '</span></div>';
+  }
+  hdr.innerHTML =
+    hItem(T('Buchungskreis'), '0435') +
+    hItem(T('Belegtyp'), 'SA') +
+    hItem(T('Buchungsdatum'), m.postDate || '') +
+    hItem(T('Periode') + '/' + T('Jahr'), (m.fiscPer || '') + '/' + (m.fiscYear || '')) +
+    hItem(T('System'), 'SEP · ' + T('Mandant') + ' 600') +
+    hItem('BAPI', 'BAPI_ACC_DOCUMENT_POST') +
+    hItem('REF_DOC_NO', 'RST-Personal') +
+    hItem(T('Anzahl Buchungen'), _rstRows.length);
+
+  // Meta-Zeile oben
+  document.getElementById('rstVMeta').textContent =
+    T('BuKr') + ' 0435 | ' + (m.postDate || '') + ' | ' + T('Periode') + ' ' + (m.fiscPer || '') + '/' + (m.fiscYear || '') + ' | ' + T('Belegtyp') + ' SA | SEP ' + T('Mandant') + ' 600';
+
+  // Zeilen-Tabelle aufbauen
+  var tbody = document.getElementById('rstVorschauTbody');
+  tbody.innerHTML = '';
+  var total = 0;
+  _rstRows.forEach(function(row, i) {
+    var gkS = String(row.gkto).charAt(0);
+    var gkAttr = '';
+    if (gkS === '3' || gkS === '4') {
+      gkAttr = '<span style="color:#60a5fa;">PROFIT_CTR: A-0101-000</span>';
+    } else if (gkS === '6') {
+      gkAttr = '<span style="color:#a3e635;">KST: ' + (row.kst || '') + '</span>';
+    }
+    var bgColor = i % 2 === 0 ? 'var(--bg2)' : 'var(--bg3)';
+    var betragColor = row.betrag < 0 ? '#f87171' : '#34d399';
+    var tr = document.createElement('tr');
+    tr.style.borderBottom = '1px solid var(--border)';
+    tr.style.background = bgColor;
+    tr.innerHTML =
+      '<td style="padding:4px 8px;text-align:center;color:var(--muted);">' + row.nr + '</td>' +
+      '<td style="padding:4px 8px;white-space:nowrap;">' + (row.bezeichnung || '') + '</td>' +
+      '<td style="padding:4px 8px;font-family:monospace;">' + (row.kst || '') + '</td>' +
+      '<td style="padding:4px 8px;font-family:monospace;font-weight:600;">' + String(row.konto).padStart(10,'0') + '</td>' +
+      '<td style="padding:4px 8px;font-family:monospace;font-weight:600;">' + String(row.gkto).padStart(10,'0') + '</td>' +
+      '<td style="padding:4px 8px;">' + gkAttr + '</td>' +
+      '<td style="padding:4px 8px;text-align:right;font-weight:600;color:' + betragColor + ';">' + row.betrag.toFixed(2) + '</td>' +
+      '<td style="padding:4px 8px;color:var(--muted);font-size:10px;">' + (row.text || '') + '</td>';
+    tbody.appendChild(tr);
+    total += row.betrag;
+  });
+
+  // Summenzeile
+  var sumRow = document.createElement('tr');
+  sumRow.style.fontWeight = '700';
+  sumRow.style.borderTop = '2px solid var(--border)';
+  sumRow.style.background = 'var(--bg3)';
+  sumRow.innerHTML =
+    '<td colspan="6" style="padding:6px 8px;text-align:right;color:var(--muted);">' + T('Summe Soll') + '</td>' +
+    '<td style="padding:6px 8px;text-align:right;color:#34d399;">' + total.toFixed(2) + ' EUR</td>' +
+    '<td></td>';
+  tbody.appendChild(sumRow);
+
+  document.getElementById('rstVSumme').textContent =
+    _rstRows.length + ' ' + T('Buchungen') + ' | ' + T('Soll-Summe:') + ' ' + total.toFixed(2) + ' EUR';
+  document.getElementById('btnRstVorschauBuchen').textContent =
+    '✅ ' + T('Jetzt') + ' ' + T('buchen') + ' (' + _rstRows.length + ' ' + T('Buchungen') + ')';
+
+  document.getElementById('rstVorschauModal').style.display = 'block';
+}
+
+function rstVorschauBestaetigen() {
+  document.getElementById('rstVorschauModal').style.display = 'none';
+  rstBuchAll();
+}
+
+// ─── Buchung (alle Zeilen) ─────────────────────────────────────────────────
+async function rstBuchAll() {
+  if (!_rstRows.length) { alert(T('Keine Buchungszeilen vorhanden.')); return; }
+
+  // Passwort-Abfrage (einmalig, wie im Rest der Seite)
+  var creds = AUTH.user || {};
+  if (!creds.passwd) {
+    var pw = prompt(T('SAP-Passwort für') + ' ' + (creds.sap_username || '?') + ':');
+    if (!pw) return;
+    creds.passwd = pw;
+    if (AUTH.user) AUTH.user.passwd = pw;
+  }
+
+  var sapAuth = {
+    user:   creds.sap_username || '',
+    passwd: creds.passwd,
+    ashost: SAP_SYSTEMS.SEP.ashost,
+    sysnr:  SAP_SYSTEMS.SEP.sysnr,
+    client: SAP_SYSTEMS.SEP.client,
+    lang:   'EN',
+  };
+
+  var btn = document.getElementById('btnRstBuch');
+  btn.disabled = true;
+  document.getElementById('rstBuchStatus').textContent = '';
+
+  var ok = 0, err = 0;
+  for (var i = 0; i < _rstRows.length; i++) {
+    var row = _rstRows[i];
+    var stEl = document.getElementById('rstSt_' + row.nr);
+    if (stEl) { stEl.textContent = '⏳'; stEl.style.color = 'var(--warn)'; }
+    btn.textContent = '⏳ ' + (i+1) + ' / ' + _rstRows.length;
+
+    try {
+      var res = await rstPostRow(row, sapAuth, creds.sap_username || '');
+      row.status = 'ok';
+      row.docNr  = res.docNr || '✓';
+      if (stEl) {
+        stEl.textContent = '✅ ' + row.docNr;
+        stEl.style.color = '#34d399';
+      }
+      if (_rstDbId) {
+        fetch(_ORCH + '/pers-rst/imports/' + _rstDbId + '/lines/' + row.nr, {
+          method: 'PATCH', headers: {'Content-Type':'application/json'},
+          body: JSON.stringify({ status: 'booked', doc_nr: row.docNr, error_msg: '' }),
+        }).catch(function(){});
+      }
+      ok++;
+    } catch(e) {
+      row.status = e.message || T('Fehler');
+      row.docNr  = '';
+      if (stEl) {
+        stEl.textContent = '❌ ' + row.status.slice(0,40);
+        stEl.style.color = '#ef4444';
+      }
+      if (_rstDbId) {
+        fetch(_ORCH + '/pers-rst/imports/' + _rstDbId + '/lines/' + row.nr, {
+          method: 'PATCH', headers: {'Content-Type':'application/json'},
+          body: JSON.stringify({ status: 'error', doc_nr: '', error_msg: row.status.slice(0,512) }),
+        }).catch(function(){});
+      }
+      err++;
+    }
+  }
+
+  var allOk = err === 0;
+  btn.disabled    = false;
+  btn.textContent = allOk ? '✅ ' + T('Alle') + ' ' + ok + ' ' + T('gebucht') : '⚠ ' + ok + ' OK / ' + err + ' ' + T('Fehler');
+  btn.style.background = allOk ? '#065f46' : '#7f1d1d';
+  document.getElementById('rstBuchStatus').innerHTML =
+    allOk ? '<span style="color:#34d399">✅ ' + T('Alle') + ' ' + ok + ' ' + T('Buchungen') + ' ' + T('erfolgreich') + ' — SEP ' + T('Mandant') + ' 600</span>'
+           : '<span style="color:#ef4444">⚠ ' + ok + ' OK, ' + err + ' ' + T('Fehler') + ' — ' + T('Tabelle prüfen') + '</span>';
+
+  // Globale Buchungshistorie (für Übersicht / Import-History)
+  if (allOk && typeof saveGlobalBooking === 'function') {
+    var m2 = _rstMeta || {};
+    saveGlobalBooking({
+      module:     'pers-rst',
+      bukrs:      '0435',
+      sap_system: 'SEP',
+      doc_date:   m2.postDate || '',
+      yr:         m2.fiscYear || '',
+      period:     m2.fiscPer  || '',
+      belnr:      ok + ' Belege',
+      header_txt: 'Personal-Rückstellung ' + (m2.periode || ''),
+      amount:     _rstRows.reduce(function(s,r){ return s + Math.abs(r.betrag); }, 0),
+      currency:   'EUR',
+      status:     'booked',
+    });
+    // MAB Auto-Hook: Rueckstellungen (fire-and-forget) - Nutzer-Wunsch
+    // 2026-10-28 "Personal-Rueckstellung ... bitte hier in der Status
+    // Aufgaben ergaenzen"
+    (function(){
+      var _per = String(m2.fiscPer||'').padStart(2,'0') + '/' + (m2.fiscYear||'');
+      var _usr = (window.AUTH&&AUTH.user&&AUTH.user.sap_username)||sessionStorage.getItem('username')||'';
+      fetch(window.location.origin+'/monatsabschluss/mark',{
+        method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({entity:'0435',modul:'Rückstellungen',period:_per,status:'done',user:_usr,notes:'Auto: SAP Personal-Rückstellung ('+ok+' Belege)'})
+      }).catch(function(){});
+    })();
+  }
+
+  // G-19 (2026-10-07): Automatischer Storno der Vormonats-Rueckstellung.
+  // Auf expliziten Wunsch: ab der Buchung 10/2026 wird nach erfolgreicher
+  // Buchung der aktuellen Periode automatisch die Rueckstellung des Vormonats
+  // (z.B. 09/2026) per Gegenbuchung storniert, mit Buchungsdatum = 1. des
+  // gerade gebuchten Monats (z.B. 01.10.2026 fuer die Stornierung von
+  // 09/2026). Gilt nur, wenn ALLE Zeilen der aktuellen Periode fehlerfrei
+  // gebucht wurden (allOk) und erst ab Periode 10/2026 -- fuer 07/2026 bis
+  // 09/2026 bleibt es beim bisherigen manuellen "Storno"-Button.
+  if (allOk) {
+    await rstAutoStornoPreviousPeriod(sapAuth);
+  }
+
+  rstLoadHistory();
+}
+
+// G-19 (2026-10-07): Automatischer Storno der Vormonats-Rueckstellung,
+// direkt nach erfolgreicher Buchung der aktuellen Periode aus rstBuchAll().
+// Sucht in der Importhistorie den Vormonat (z.B. 09/2026 fuer eine aktuell
+// gebuchte Periode 10/2026) mit Status 'booked' oder 'partial' und
+// storniert ihn ueber den bestehenden Endpunkt /pers-rst/imports/{id}/storno
+// -- mit explizitem Buchungsdatum = 1. des aktuellen Monats (nicht "heute").
+// Aktiv erst ab Periode 10/2026 (vorher: nur der manuelle Storno-Button).
+async function rstAutoStornoPreviousPeriod(sapAuth) {
+  var m = _rstMeta || {};
+  var mm = (m.periode || '').match(/^(\d{1,2})\/(\d{4})$/);
+  if (!mm) return;
+  var curMonth = parseInt(mm[1], 10), curYear = parseInt(mm[2], 10);
+
+  // Feature gilt erst ab Periode 10/2026 (expliziter Nutzerwunsch).
+  if (curYear < 2026 || (curYear === 2026 && curMonth < 10)) return;
+
+  var prevMonth = curMonth - 1, prevYear = curYear;
+  if (prevMonth < 1) { prevMonth = 12; prevYear -= 1; }
+  var prevPeriode = String(prevMonth).padStart(2, '0') + '/' + prevYear;
+  var pstngDate = String(curYear) + String(curMonth).padStart(2, '0') + '01'; // 1. des aktuellen Monats
+
+  var statusEl = document.getElementById('rstBuchStatus');
+
+  var hist;
+  try {
+    hist = await fetch(_ORCH + '/pers-rst/imports?limit=30').then(function(r) { return r.json(); });
+  } catch (e) { return; }
+
+  var prevImp = (hist || []).find(function(d) {
+    return d.periode === prevPeriode && (d.status === 'booked' || d.status === 'partial');
+  });
+  if (!prevImp) {
+    if (statusEl) statusEl.innerHTML += '<br><span style="color:var(--muted)">↩ ' + T('Keine offene Rückstellung ') + prevPeriode + T(' zum automatischen Stornieren gefunden.') + '</span>';
+    return;
+  }
+
+  if (statusEl) statusEl.innerHTML += '<br><span style="color:var(--warn)">⏳ ' + T('Automatischer Storno ') + prevPeriode + T(' (Import #') + prevImp.id + T(') läuft — Buchungsdatum ') + pstngDate.slice(6,8) + '.' + pstngDate.slice(4,6) + '.' + pstngDate.slice(0,4) + '…</span>';
+
+  try {
+    var resp = await fetch(_ORCH + '/pers-rst/imports/' + prevImp.id + '/storno', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ _sap_auth: sapAuth, pstng_date: pstngDate }),
+    });
+    var result = await resp.json();
+    if (!resp.ok) throw new Error(result.detail || result.message || ('HTTP ' + resp.status));
+    var msg = '↩ ' + T('Automatischer Storno ') + prevPeriode + ': ' + result.storniert + ' ' + T('Zeile(n)') + ' ' + T('storniert');
+    if (result.fehler) msg += ', ' + result.fehler + ' ' + T('Fehler');
+    if (statusEl) statusEl.innerHTML += '<br><span style="color:' + (result.fehler ? '#f59e0b' : '#34d399') + '">' + esc(msg) + '</span>';
+    if (result.fehler_detail && result.fehler_detail.length) {
+      console.warn('Automatischer PersRST-Storno-Fehler:', result.fehler_detail);
+      alert(T('Automatischer Storno ') + prevPeriode + T(' teilweise fehlgeschlagen:\n') + result.fehler_detail.map(function(f) { return '#' + f.nr + ' (' + f.belnr + '): ' + f.msg; }).join('\n'));
+    }
+  } catch (e) {
+    if (statusEl) statusEl.innerHTML += '<br><span style="color:#ef4444">⚠ ' + T('Automatischer Storno ') + prevPeriode + T(' fehlgeschlagen: ') + esc(e.message) + '</span>';
+  }
+  rstLoadHistory();
+}
+
+// ─── Retroaktiv als gebucht markieren (Buchung war bereits in SAP) ──────────
+async function rstMarkAlreadyBooked() {
+  if (!_rstRows.length) return;
+  if (!confirm(
+    T('Alle') + ' ' + _rstRows.length + ' ' + T('Zeilen als "bereits in SAP gebucht" markieren?\n\n') +
+    T('Dies setzt den Status in der App auf "gebucht" ohne erneute SAP-Buchung.\n') +
+    T('Nutze dies wenn die Buchung in SAP bereits erfolgt ist (z.B. 07/2026).')
+  )) return;
+
+  var m2 = _rstMeta || {};
+  // DB-Eintrag anlegen falls noch nicht vorhanden
+  if (!_rstDbId) await rstSaveToDb();
+  if (!_rstDbId) { alert(T('DB-Speicherung fehlgeschlagen. Bitte zuerst laden.')); return; }
+
+  var ok = 0, err = 0;
+  for (var i = 0; i < _rstRows.length; i++) {
+    var row = _rstRows[i];
+    row.status = 'ok';
+    var stEl = document.getElementById('rstSt_' + row.nr);
+    if (stEl) { stEl.textContent = '✅ ' + T('gebucht'); stEl.style.color = '#34d399'; }
+    try {
+      await fetch(_ORCH + '/pers-rst/imports/' + _rstDbId + '/lines/' + row.nr, {
+        method: 'PATCH', headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({ status: 'booked', doc_nr: '', error_msg: 'Retroaktiv erfasst' }),
+      });
+      ok++;
+    } catch(e) { err++; }
+  }
+
+  document.getElementById('rstBuchStatus').innerHTML =
+    '<span style="color:#34d399">✅ ' + ok + ' ' + T('Zeilen als "gebucht" markiert (SAP-Buchung war bereits erfolgt)') + '</span>';
+  var btn2 = document.getElementById('btnRstBuch');
+  if (btn2) { btn2.disabled = true; btn2.textContent = '✓ ' + T('Alle erfasst'); btn2.style.background = '#065f46'; }
+  rstLoadHistory();
+}
+
+// ─── Belegnummern per Direkt-SQL-Abfrage aus SAP ermitteln ─────────────────
+async function rstLookupSapDocs() {
+  if (!_rstRows.length) { alert(T('Keine Buchungszeilen vorhanden.')); return; }
+  var m = _rstMeta || {};
+  if (!m.postDate || !m.fiscYear) { alert(T('Kein Buchungsdatum/Geschäftsjahr bekannt.')); return; }
+
+  var btn = document.getElementById('btnRstLookupDocs');
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ ' + T('Suche in SAP…'); }
+  document.getElementById('rstBuchStatus').textContent = '';
+
+  // Suchfenster: Buchungsdatum ± 20 Tage (falls die Buchung manuell an
+  // einem anderen Tag als dem Monatsletzten erfolgt ist)
+  var y = parseInt(m.postDate.slice(0,4),10), mo = parseInt(m.postDate.slice(4,6),10)-1, d = parseInt(m.postDate.slice(6,8),10);
+  var base = new Date(y, mo, d);
+  var dFrom = new Date(base); dFrom.setDate(dFrom.getDate()-20);
+  var dTo   = new Date(base); dTo.setDate(dTo.getDate()+20);
+  var fmtYmd = function(dt){ return '' + dt.getFullYear() + ('0'+(dt.getMonth()+1)).slice(-2) + ('0'+dt.getDate()).slice(-2); };
+
+  try {
+    var resp = await fetch(BRIDGE_URL + '/run', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({
+        method: 'SQL',
+        tcode: 'RST_DOC_LOOKUP',
+        payload: {
+          comp_code: '0435',
+          gjahr: m.fiscYear,
+          budat_from: fmtYmd(dFrom),
+          budat_to: fmtYmd(dTo),
+          rows: _rstRows.map(function(r){ return { nr: r.nr, konto: r.konto, kst: r.kst, betrag: r.betrag }; }),
+        },
+      }),
+    });
+    var data;
+    try { data = await resp.json(); }
+    catch(_) { throw new Error(T('Bridge nicht erreichbar (localhost:8765)')); }
+    if (!resp.ok || data.status === 'error' || data.error) {
+      throw new Error(data.message || data.error || data.detail || JSON.stringify(data).slice(0,150));
+    }
+
+    var lines = data.lines || [];
+    var byNr = {};
+    lines.forEach(function(l){ byNr[l.nr] = l; });
+
+    var nMatched = 0, nNotFound = 0, nAmbiguous = 0;
+    var ambiguousList = [];
+
+    for (var i = 0; i < _rstRows.length; i++) {
+      var row = _rstRows[i];
+      var res = byNr[row.nr];
+      if (!res) continue;
+      var stEl = document.getElementById('rstSt_' + row.nr);
+
+      if (res.status === 'matched') {
+        row.docNr  = res.belnr;
+        row.status = 'ok';
+        if (stEl) { stEl.textContent = '✅ ' + res.belnr; stEl.style.color = '#34d399'; }
+        nMatched++;
+        if (_rstDbId) {
+          fetch(_ORCH + '/pers-rst/imports/' + _rstDbId + '/lines/' + row.nr, {
+            method: 'PATCH', headers: {'Content-Type':'application/json'},
+            body: JSON.stringify({ status: 'booked', doc_nr: res.belnr, error_msg: '' }),
+          }).catch(function(){});
+        }
+      } else if (res.status === 'ambiguous') {
+        nAmbiguous++;
+        ambiguousList.push('#' + row.nr + ' (' + (res.candidates||[]).join(', ') + ')');
+      } else {
+        nNotFound++;
+      }
+    }
+
+    var msg = '🔎 ' + T('SAP-Suche:') + ' ' + nMatched + ' ' + T('Belegnummer(n) gefunden');
+    if (nNotFound)   msg += ', ' + nNotFound + ' ' + T('nicht gefunden');
+    if (nAmbiguous)  msg += ', ' + nAmbiguous + ' ' + T('mehrdeutig — bitte manuell prüfen:') + ' ' + ambiguousList.join('; ');
+    document.getElementById('rstBuchStatus').innerHTML =
+      '<span style="color:' + (nAmbiguous || nNotFound ? '#f59e0b' : '#34d399') + '">' + esc(msg) + '</span>';
+
+  } catch(e) {
+    document.getElementById('rstBuchStatus').innerHTML =
+      '<span style="color:#ef4444">⚠ ' + T('Fehler bei SAP-Suche:') + ' ' + esc(e.message) + '</span>';
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = T('🔎 Belegnummern aus SAP ermitteln'); }
+  }
+}
+
+async function rstPostRow(row, sapAuth, username) {
+  var m      = _rstMeta;
+  var gkS    = String(row.gkto).charAt(0);  // erste Ziffer des Gegenkontos
+  var amt    = row.betrag;
+
+  // G-9: GL_ACCOUNT immer 10-stellig
+  var item1 = {
+    ITEMNO_ACC: '1',
+    GL_ACCOUNT: String(row.konto).padStart(10, '0'),
+    ITEM_TEXT:  row.text.slice(0, 50),
+    ALLOC_NMBR: 'RST-Personal',
+    COSTCENTER: row.kst,   // Aufwandskonto: immer mit Kostenstelle
+  };
+  var item2 = {
+    ITEMNO_ACC: '2',
+    GL_ACCOUNT: String(row.gkto).padStart(10, '0'),
+    ITEM_TEXT:  row.text.slice(0, 50),
+    ALLOC_NMBR: 'RST-Personal',
+  };
+  // Gegenkonto: "3*/4*" → Profitcenter, "6*" → Kostenstelle (VBA-Logik)
+  if (gkS === '3' || gkS === '4') {
+    item2.PROFIT_CTR = 'A-0101-000';
+  } else if (gkS === '6') {
+    item2.COSTCENTER = row.kst;
+  }
+
+  var payload = {
+    method: 'BAPI',
+    tcode:  'BAPI_ACC_DOCUMENT_POST',
+    payload: {
+      _sap_auth: sapAuth,
+      DOCUMENTHEADER: {
+        BUS_ACT:    'RFBU',
+        USERNAME:   username,          // G-7: immer setzen
+        COMP_CODE:  '0435',
+        DOC_TYPE:   'SA',
+        DOC_DATE:   m.postDate,
+        PSTNG_DATE: m.postDate,
+        FISC_YEAR:  m.fiscYear,
+        FIS_PERIOD: m.fiscPer,
+        REF_DOC_NO: 'RST-Personal',
+        HEADER_TXT: row.text.slice(0, 25),
+      },
+      ACCOUNTGL: [item1, item2],
+      CURRENCYAMOUNT: [
+        { ITEMNO_ACC:'1', CURRENCY:'EUR', AMT_DOCCUR:  amt },
+        { ITEMNO_ACC:'2', CURRENCY:'EUR', AMT_DOCCUR: -amt },
+      ],
+    }
+  };
+
+  var resp = await fetch(BRIDGE_URL + '/run', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify(payload),
+  });
+
+  var data;
+  try   { data = await resp.json(); }
+  catch(_) { throw new Error(T('Bridge nicht erreichbar (localhost:8765)')); }
+
+  if (!resp.ok || data.status === 'error' || data.error) {
+    throw new Error(data.error || data.detail || data.message || JSON.stringify(data).slice(0,120));
+  }
+
+  var docNr = data.doc_number
+           || (data.result && data.result.doc_number)
+           || (data.result && data.result.OBJ_KEY && data.result.OBJ_KEY.slice(0,10).trim())
+           || '✓';
+  return { docNr: docNr };
 }
 </script>
 </body>

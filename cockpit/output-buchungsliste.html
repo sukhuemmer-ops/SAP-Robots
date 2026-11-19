@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<script>
+if(location.protocol==='file:'){
+  var _fn=(location.pathname.split('/').pop()||location.pathname.split('\\').pop());
+  location.replace('http://localhost:8000/cockpit/'+_fn+location.search+location.hash);
+}
+</script>
+<title>YCONN | Buchungsliste</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--navy:#17365D;--blue:#2F75B5;--bg:#F4F7FB;--white:#fff;--line:#D9E2F0;--muted:#6B7A99;--ok:#1E7E34;--err:#C0392B;}
+html,body{height:100%;font-family:"Segoe UI",Arial,sans-serif;font-size:14px;background:var(--bg);}
+.sidebar{width:250px;background:linear-gradient(180deg,#17365D 0%,#204C78 100%);color:white;padding:22px 16px;position:fixed;inset:0 auto 0 0;overflow-y:auto;z-index:100;}
+.brand{font-weight:800;font-size:27px;letter-spacing:1px;padding:4px 10px 22px;border-bottom:1px solid rgba(255,255,255,.16);color:#fff;}
+.brand span{color:#7FD7D7;}
+.nav{margin-top:22px;}
+.nav a{display:flex;align-items:center;gap:11px;padding:12px 13px;margin:5px 0;color:#E8F0F8;text-decoration:none;border-radius:9px;font-size:14px;font-weight:500;transition:background .15s,color .15s;}
+.nav a:hover:not(.active){background:rgba(255,255,255,.10);color:#fff;}
+.nav a.active{background:#FFFFFF;color:#17365D;font-weight:700;}
+.nav-grp{display:block;font-size:10px;text-transform:uppercase;color:rgba(255,255,255,.45);padding:10px 13px 3px;letter-spacing:.5px;}
+.content{margin-left:250px;padding:24px 28px;min-height:100vh;}
+.page-header{margin-bottom:24px;}
+.page-header h1{font-size:22px;color:var(--navy);font-weight:800;}
+.page-header p{color:var(--muted);font-size:13px;margin-top:3px;}
+.panel{background:var(--white);border:1px solid var(--line);border-radius:12px;margin-bottom:20px;}
+.panel-head{padding:14px 20px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;}
+.panel-head h2{font-size:14px;color:var(--navy);font-weight:700;}
+.panel-body{padding:20px;}
+.btn{padding:8px 18px;border-radius:7px;border:1px solid var(--line);font-size:13px;font-weight:600;cursor:pointer;font-family:inherit;transition:background .15s;}
+.btn.primary{background:var(--blue);color:#fff;border-color:var(--blue);}
+.btn.primary:hover{background:#1A5FA8;}
+.btn.secondary{background:#fff;color:var(--navy);}
+.btn.secondary:hover{background:#F0F5FA;}
+.btn.success{background:#1E7E34;color:#fff;border-color:#1E7E34;}
+.btn.success:hover{background:#156328;}
+.btn.outline{background:#fff;color:var(--blue);border-color:var(--blue);}
+.btn.outline:hover{background:#EDF4FB;}
+.badge{padding:4px 8px;border-radius:999px;font-size:11px;font-weight:700;display:inline-block;}
+.badge.ok{background:#E8F6EE;color:#267A4D;}
+.badge.warn{background:#FFF3DF;color:#A56313;}
+.badge.info{background:#E7F1FB;color:#2F75B5;}
+table{width:100%;border-collapse:collapse;font-size:12px;}
+th{text-align:left;padding:8px 9px;background:#F0F5FA;color:#45617D;border-bottom:1px solid var(--line);white-space:nowrap;font-size:11px;}
+td{padding:8px 9px;border-bottom:1px solid #EDF1F6;font-size:12px;}
+tr:last-child td{border-bottom:none;}
+.num{text-align:right;font-variant-numeric:tabular-nums;}
+#status-bar{padding:10px 16px;border-radius:8px;font-size:13px;margin-bottom:18px;display:none;font-weight:500;}
+#status-bar.success{background:#E6F4EA;color:var(--ok);}
+#status-bar.info{background:#E7F1FB;color:#2F75B5;}
+#status-bar.error{background:#FDECEA;color:var(--err);}
+.output-summary{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:16px;}
+.mini{background:#F4F7FB;border:1px solid var(--line);border-radius:8px;padding:10px 16px;min-width:140px;}
+.mini span{display:block;font-size:11px;color:var(--muted);margin-bottom:4px;}
+.mini b{font-size:15px;color:var(--navy);}
+.action-row{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap;}
+.footer-note{margin-top:12px;font-size:11px;color:var(--muted);line-height:1.5;}
+.th-group{background:#E8EFF8;color:#45617D;text-align:center;font-size:10px;border-bottom:1px solid var(--line);border-right:1px solid var(--line);}
+@media print{
+  .sidebar,.action-row,#status-bar,.page-header p{display:none!important;}
+  .content{margin-left:0!important;padding:12px!important;}
+  .panel-body{padding:10px!important;}
+}
+</style>
+</head>
+<body>
+
+<aside class="sidebar">
+  <div class="brand">Y<span>CONN</span></div>
+  <div class="nav">
+    <a href="startseite.html">▦ Dashboard</a>
+    <a href="personal-stammdaten.html">◫ Stammdaten</a>
+    <a href="personal-kalkulation.html#import">📁 Dateien &amp; Import</a>
+
+    <a href="personal-resturlaub.html">🏖 Resturlaub</a>
+    <a href="personal-ueberstunden.html">⏱ Überstunden</a>
+    <a href="personal-kalkulation.html">👥 Personal-Rückstellungen</a>
+    <a class="active" href="output-buchungsliste.html">📊 Buchungsliste</a>
+    <a href="#">▤ Controlling</a>
+    <a href="#">⇄ SAP Buchungen</a>
+    <a href="#">✓ Freigaben</a>
+    <a href="einstellungen.html">⚙ Einstellungen</a>
+  </div>
+</aside>
+
+<div class="content">
+  <div class="page-header">
+    <h1>📊 Buchungsliste</h1>
+    <p>YCONN Cockpit · SAP Buchungsliste (Buchung_FI) · Letztes Berechnungsergebnis</p>
+  </div>
+
+  <div id="status-bar"></div>
+
+  <!-- Summary -->
+  <div class="output-summary" id="summary-row" style="display:none">
+    <div class="mini"><span>Buchungskreis</span><b>0435</b></div>
+    <div class="mini"><span>Buchungsdatum</span><b id="os-datum">—</b></div>
+    <div class="mini"><span>Belegart</span><b>SA</b></div>
+    <div class="mini"><span>Buchungssumme (inkl. SV)</span><b id="os-summe">—</b></div>
+    <div class="mini"><span>Berechnet am</span><b id="os-ts">—</b></div>
+  </div>
+
+  <!-- Booking List -->
+  <div class="panel">
+    <div class="panel-head">
+      <h2>SAP Buchungsliste (Buchung_FI)</h2>
+      <span class="badge info" id="output-badge">Lädt…</span>
+    </div>
+    <div class="panel-body">
+
+      <!-- No data message -->
+      <div id="no-data-msg" style="text-align:center;padding:40px 20px;color:var(--muted)">
+        <div style="font-size:40px;margin-bottom:12px">📊</div>
+        <div style="font-size:15px;font-weight:600;color:var(--navy);margin-bottom:8px">Noch keine Berechnungsergebnisse vorhanden</div>
+        <div style="font-size:13px;margin-bottom:20px">Bitte zuerst unter „Personal-Rückstellungen" die Berechnung durchführen.</div>
+        <a href="kalk_personal_rst.html" style="text-decoration:none">
+          <button class="btn primary">▶ Zur Berechnung →</button>
+        </a>
+      </div>
+
+      <!-- Table (hidden until data loaded) -->
+      <div id="table-wrap" style="display:none;overflow-x:auto">
+        <table id="sapBookingTable">
+          <thead>
+            <tr>
+              <th>Stichtag</th>
+              <th>Kategorie</th>
+              <th>CCtr</th>
+              <th class="num">L/G Monat</th>
+              <th class="num">SV Monat</th>
+              <th class="num">L/G YTD</th>
+              <th class="num">SV YTD</th>
+              <th class="num">Verbrauch L/G</th>
+              <th class="num">Verbrauch SV</th>
+              <th></th>
+              <th>CCtr</th>
+              <th class="num">incl SV</th>
+              <th>Kategorie</th>
+              <th></th>
+              <th class="num">excl. SV</th>
+              <th class="num">SV</th>
+            </tr>
+          </thead>
+          <tbody id="sap-tbody"></tbody>
+        </table>
+      </div>
+
+      <div class="action-row" id="export-actions" style="display:none">
+        <button class="btn success" onclick="exportExcel()">⬇ Buchung_FI exportieren (.xlsx)</button>
+        <button class="btn primary" onclick="exportTableAsXls()">⬇ Tabellenexport (.xls)</button>
+        <button class="btn outline" onclick="window.print()">🖨 Buchungsliste drucken</button>
+        <a href="kalk_personal_rst.html" style="text-decoration:none;margin-left:auto">
+          <button class="btn secondary">↩ Neu berechnen</button>
+        </a>
+      </div>
+
+      <div class="footer-note" id="footer-note" style="display:none">
+        Buchung_FI-Format: Stichtag · Kategorie · CCtr · L/G Monat · SV Monat · L/G YTD · SV YTD · Verbrauch L/G · Verbrauch SV · [Summe-Ref] · CCtr · incl SV · Kategorie · [leer] · excl. SV · SV
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ─────────────────────────────────────────
+//  STATE & DB
+// ─────────────────────────────────────────
+const DB_NAME    = 'YCONN_PersonalRST_0435';
+const DB_VERSION = 2;
+let _db = null;
+let RESULT_ROWS = [];
+let PERIODE_DATE = null;
+
+function openDB(){
+  return new Promise((res,rej)=>{
+    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    req.onupgradeneeded = e => {
+      const d = e.target.result;
+      ['stammdaten','ueberstunden_raw','resturlaub','vormonat','calculations','bestandsdaten','bewegungsdaten'].forEach(s=>{
+        if(!d.objectStoreNames.contains(s)) d.createObjectStore(s);
+      });
+    };
+    req.onsuccess = e => { _db = e.target.result; _db.onversionchange=()=>{_db.close();_db=null;}; res(_db); };
+    req.onerror   = e => rej(e.target.error);
+    req.onblocked = ()=>rej(new Error('DB blockiert – bitte alle App-Tabs schließen und Seite neu laden.'));
+  });
+}
+function dbGet(store,key){
+  return new Promise((res,rej)=>{
+    const tx  = _db.transaction(store,'readonly');
+    const req = tx.objectStore(store).get(key);
+    req.onsuccess = e => res(e.target.result ?? null);
+    req.onerror   = e => rej(e.target.error);
+  });
+}
+
+// ─────────────────────────────────────────
+//  STATUS
+// ─────────────────────────────────────────
+function showStatus(msg,type='info'){
+  const el = document.getElementById('status-bar');
+  el.textContent = msg;
+  el.className = type;
+  el.style.display = 'block';
+  clearTimeout(showStatus._t);
+  showStatus._t = setTimeout(()=>{ el.style.display='none'; }, 5000);
+}
+
+// ─────────────────────────────────────────
+//  FORMAT HELPERS
+// ─────────────────────────────────────────
+function fmt(v){
+  if(v===null||v===undefined||v===''||Math.abs(v)<0.001) return '—';
+  return v.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2});
+}
+
+// ─────────────────────────────────────────
+//  LOAD & RENDER RESULTS
+// ─────────────────────────────────────────
+async function loadResults(){
+  const rec = await dbGet('calculations','result');
+  if(!rec || !rec.rows || !rec.rows.length){
+    document.getElementById('output-badge').textContent = 'Kein Ergebnis';
+    document.getElementById('output-badge').className   = 'badge warn';
+    return;
+  }
+
+  // Restore rows (periodeDate was serialized as ISO string)
+  RESULT_ROWS = rec.rows.map(r=>({
+    ...r,
+    periodeDate: new Date(r.periodeDate)
+  }));
+  PERIODE_DATE = new Date(rec.periodeDate);
+
+  // Summary
+  const periodeStr = PERIODE_DATE.toLocaleDateString('de-DE',{month:'long',year:'numeric'});
+  const periodeIso = PERIODE_DATE.toISOString().slice(0,10);
+  const gesamt = RESULT_ROWS.reduce((s,r)=>s+Math.abs(r.lgMonat||0)+Math.abs(r.svMonat||0),0);
+
+  document.getElementById('os-datum').textContent = periodeIso;
+  document.getElementById('os-summe').textContent = gesamt.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})+' €';
+  document.getElementById('os-ts').textContent    = rec.ts ? new Date(rec.ts).toLocaleString('de-DE') : '—';
+  document.getElementById('summary-row').style.display = 'flex';
+
+  // Badge
+  const allKst = [...new Set(RESULT_ROWS.map(r=>r.kst))];
+  document.getElementById('output-badge').textContent = `${RESULT_ROWS.length} Zeilen · ${allKst.length} KST · ${periodeStr}`;
+  document.getElementById('output-badge').className   = 'badge ok';
+
+  // Table
+  const tbody = document.getElementById('sap-tbody');
+  tbody.innerHTML = '';
+  for(const row of RESULT_ROWS){
+    const incl = row.lgMonat + row.svMonat;
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${periodeIso}</td>
+      <td>${row.label||'—'}</td>
+      <td>${row.kst||'—'}</td>
+      <td class="num">${fmt(row.lgMonat)}</td>
+      <td class="num">${fmt(row.svMonat)}</td>
+      <td class="num">${fmt(row.ytdLg)}</td>
+      <td class="num">${fmt(row.ytdSv)}</td>
+      <td class="num">${fmt(row.verbrLg||null)}</td>
+      <td class="num">${fmt(row.verbrSv||0)}</td>
+      <td></td>
+      <td>${row.kst||'—'}</td>
+      <td class="num">${fmt(incl)}</td>
+      <td>${row.label||'—'}</td>
+      <td></td>
+      <td class="num">${fmt(row.lgMonat)}</td>
+      <td class="num">${fmt(row.svMonat)}</td>
+    `;
+    tbody.appendChild(tr);
+  }
+
+  // Show table, hide no-data
+  document.getElementById('no-data-msg').style.display  = 'none';
+  document.getElementById('table-wrap').style.display   = 'block';
+  document.getElementById('export-actions').style.display = 'flex';
+  document.getElementById('footer-note').style.display  = 'block';
+}
+
+// ─────────────────────────────────────────
+//  EXPORT XLSX (Buchung_FI)
+// ─────────────────────────────────────────
+function exportExcel(){
+  if(!RESULT_ROWS.length){ alert('Keine Berechnungsergebnisse vorhanden.'); return; }
+  const periodeDate = PERIODE_DATE;
+  const periodeStr  = periodeDate.toISOString().slice(0,10);
+  const periodeTag  = periodeStr.slice(0,7).replace('-','_');
+  const wb = XLSX.utils.book_new();
+  const wsData = [
+    [null,null,'CCtr',
+     'Lohn/Gehalt Monat','SV Monat','Lohn/Gehalt YTD','SV YTD',
+     'Verbrauch Lohn/Gehalt','Verbrauch SV',
+     null,null,'incl SV',null,null,'excl. SV','SV']
+  ];
+  for(const row of RESULT_ROWS){
+    const inclSv = (Math.abs(row.lgMonat)+Math.abs(row.svMonat)>0.001) ? row.lgMonat+row.svMonat : 0;
+    wsData.push([
+      periodeStr, row.label, row.kst,
+      row.lgMonat||0, row.svMonat||0,
+      row.ytdLg||0,   row.ytdSv||0,
+      row.verbrLg||null, row.verbrSv||0,
+      null, row.kst, inclSv||null,
+      row.label, null, row.lgMonat||null, row.svMonat||0
+    ]);
+  }
+  const ws = XLSX.utils.aoa_to_sheet(wsData);
+  ws['!cols']=[{wch:12},{wch:38},{wch:13},{wch:16},{wch:12},{wch:16},{wch:12},{wch:18},{wch:12},{wch:14},{wch:13},{wch:12},{wch:38},{wch:6},{wch:14},{wch:12}];
+  XLSX.utils.book_append_sheet(wb,'Buchung_FI',ws);
+  XLSX.writeFile(wb,`Buchung_FI_${periodeTag}.xlsx`);
+}
+
+// ─────────────────────────────────────────
+//  EXPORT XLS (HTML-Tabellen-Export)
+// ─────────────────────────────────────────
+function exportTableAsXls(){
+  if(!RESULT_ROWS.length){ alert('Keine Berechnungsergebnisse vorhanden.'); return; }
+  const table = document.getElementById('sapBookingTable');
+  const tag = PERIODE_DATE.toISOString().slice(0,7).replace('-','_');
+  const html=`<html xmlns:o="urn:schemas-microsoft-com:office:office"
+    xmlns:x="urn:schemas-microsoft-com:office:excel"
+    xmlns="http://www.w3.org/TR/REC-html40">
+    <head><meta charset="UTF-8"></head>
+    <body>${table.outerHTML}</body></html>`;
+  const blob=new Blob([html],{type:'application/vnd.ms-excel;charset=utf-8;'});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a'); a.href=url; a.download=`YCONN_SAP_Buchungsliste_${tag}.xls`;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
+}
+
+// ─────────────────────────────────────────
+//  INIT
+// ─────────────────────────────────────────
+openDB()
+  .then(()=>loadResults())
+  .catch(e=>{ console.error('DB Fehler',e); showStatus('IndexedDB konnte nicht geöffnet werden.','error'); });
+</script>
+</body>
+</html>

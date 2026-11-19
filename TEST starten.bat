@@ -15,7 +15,7 @@ echo.
 echo  Starte Dienste...
 echo.
 
-start "YCONN Orchestrator [TEST]" cmd /k "cd /d %~dp0orchestrator && echo [TEST] Orchestrator startet... && .venv\Scripts\python.exe -m uvicorn main:app --host 0.0.0.0 --port 8000"
+start "YCONN Orchestrator [TEST]" cmd /k "cd /d %~dp0orchestrator && echo [TEST] Orchestrator startet... && .venv\Scripts\python.exe -m uvicorn main:app --host 0.0.0.0 --port 8000 --ssl-keyfile ..\key.pem --ssl-certfile ..\cert.pem"
 timeout /t 3 /nobreak >nul
 
 start "YCONN Bridge [TEST]" cmd /k "cd /d %~dp0worker && del /q __pycache__\handlers.cpython-*.pyc 2>nul && echo [TEST] Bridge startet... && .venv\Scripts\python.exe bridge.py"
@@ -30,8 +30,8 @@ start "" "%~dp0cockpit\startseite.html"
 
 echo.
 echo  ✓ TESTUMGEBUNG gestartet  ^(SAP SEQ^)
-echo    Orchestrator: http://localhost:8000
-echo    Bridge:       http://localhost:8765
+echo    Orchestrator: https://localhost:8000
+echo    Bridge:       https://localhost:8765
 echo    SAP:          SEQ 172.28.189.11 (QA)
 echo.
 pause

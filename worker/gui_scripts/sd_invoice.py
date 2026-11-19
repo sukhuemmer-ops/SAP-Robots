@@ -75,7 +75,7 @@ import threading
 import time
 import zipfile
 import xml.etree.ElementTree as ET
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 log = logging.getLogger("gui.sd_invoice")
@@ -149,10 +149,33 @@ KTGRM_MAP: dict[str, str] = {
 # Hilfsfunktionen
 # ---------------------------------------------------------------------------
 
+def _snap_to_business_day(date_str: str) -> str:
+    """
+    G-96: Faellt ein Datum (DD.MM.YYYY) auf Samstag/Sonntag, wird es auf den
+    vorherigen Werktag (Freitag) zurueckgesetzt. Hintergrund: SAP lehnt bei
+    vielen Kunden/Werken Wareneingaenge am Wochenende ab (Fachfehler
+    "No goods accepted on the specified delivery date") - betroffen sind vor
+    allem automatisch berechnete Monatsletzte (siehe _last_day_of_month)
+    sowie explizit uebergebene Lieferdatums-Werte. Reine Wochenend-Pruefung,
+    KEINE Abfrage des SAP-Werks-/Feiertagskalenders (nicht aus dem Skript
+    erreichbar). Bei nicht parsbarem Datum wird der Eingabewert unveraendert
+    zurueckgegeben.
+    """
+    try:
+        d = datetime.strptime((date_str or "").strip(), "%d.%m.%Y")
+    except ValueError:
+        return date_str
+    while d.weekday() >= 5:  # 5=Samstag, 6=Sonntag
+        d -= timedelta(days=1)
+    return d.strftime("%d.%m.%Y")
+
+
 def _last_day_of_month(mm_yyyy: str) -> str:
     """
     Konvertiert "MM/YYYY" in den letzten Tag des Monats im SAP-Format DD.MM.YYYY.
     Beispiel: "06/2023" -> "30.06.2023"
+    G-96: Faellt der Monatsletzte auf ein Wochenende, wird automatisch auf
+    den vorherigen Werktag zurueckgefallen (siehe _snap_to_business_day).
     """
     s = (mm_yyyy or "").strip()
     m = re.match(r"^(\d{1,2})[/\-](\d{4})$", s)
@@ -165,7 +188,7 @@ def _last_day_of_month(mm_yyyy: str) -> str:
         else:
             return datetime.now().strftime("%d.%m.%Y")
     last_day = calendar.monthrange(year, month)[1]
-    return f"{last_day:02d}.{month:02d}.{year:04d}"
+    return _snap_to_business_day(f"{last_day:02d}.{month:02d}.{year:04d}")
 
 
 def _fmt_de_date(yyyymmdd: str) -> str:
@@ -184,6 +207,31 @@ def _bar_text(session) -> str:
         return session.findById("wnd[0]/sbar").text or ""
     except Exception:
         return ""
+
+
+def _sap_error_message(session) -> str:
+    """
+    G-96: Liefert den Text der Statuszeile, aber NUR wenn es sich laut SAP
+    GUI Scripting API um eine echte Fehlermeldung (MessageType 'E'/'A')
+    handelt - sonst "". Zweck: SAP-Fachfehler (z. B. "No goods accepted on
+    the specified delivery date") VOR einem riskanten GUI-Navigations-
+    schritt erkennen, statt sie erst ueber einen nachfolgenden, schwer
+    lesbaren COM-Fehler ("control could not be found by id") zu entdecken,
+    weil die Navigation wegen der offenen Fehlermeldung nicht ausgefuehrt
+    wurde.
+    """
+    try:
+        sbar = session.findById("wnd[0]/sbar")
+    except Exception:
+        return ""
+    try:
+        msg_type = (sbar.messageType or "").strip().upper()
+    except Exception:
+        msg_type = ""
+    text = (sbar.text or "").strip()
+    if msg_type in ("E", "A") and text:
+        return text
+    return ""
 
 
 def _sfind(session, eid: str):
@@ -629,20 +677,24 @@ def record_invoice_multi(
     leistungsart = (payload.get("leistungsart") or
                     payload.get("service_type", "Management-Service"))
     zterm        = payload.get("zterm",        "0001")
-    mwst         = int(payload.get("mwst",     0) or 0)
+    tax_rate     = str(payload.get("tax_rate", "") or "").strip()  # "19" = 19% USt Inland (G-84)
+    mwst         = int(payload.get("mwst", 1 if tax_rate == "19" else 0) or 0)
     taxm1        = "0" if mwst == 0 else "1"
 
     total    = sum(float(p.get("betrag", 0) or 0) for p in items)
     doc_type = DEFAULT_DOC_TYPE if total >= 0 else "ZG2"
 
     ktgrm = KTGRM_MAP.get(leistungsart, "Z2")  # Default: Performances
-    ktgrd = "Z3" if customer.startswith("103") else "Z2"
+    if tax_rate == "19":
+        ktgrd = "01"  # 19% USt Inland, explizit gewaehlt (G-84 2026-10-27 Nutzer-Wunsch)
+    else:
+        ktgrd = "Z3" if customer.startswith("103") else "Z2"
 
     log.info(
         "VA01 Start: Kd=%s Pos=%d DocType=%s Datum=%s KTGRD=%s KTGRM=%s "
-        "Waehrung=%s ZTERM=%s TAXM1=%s",
+        "Waehrung=%s ZTERM=%s TAXM1=%s TaxRate=%s",
         customer, len(items), doc_type, posting_date,
-        ktgrd, ktgrm, currency, zterm, taxm1,
+        ktgrd, ktgrm, currency, zterm, taxm1, tax_rate or "auto",
     )
 
     T = tracer or _StepTracer(session)

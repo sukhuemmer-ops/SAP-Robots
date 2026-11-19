@@ -56,7 +56,7 @@ except SyntaxError as e:
 echo.
 echo  [3] Starte Orchestrator...
 echo.
-echo  === Orchestrator auf http://localhost:8000 ===
+echo  === Orchestrator auf https://localhost:8000 ===
 echo  === Strg+C zum Stoppen ===
 echo.
 ".venv\Scripts\python.exe" -m uvicorn main:app --reload --port 8000

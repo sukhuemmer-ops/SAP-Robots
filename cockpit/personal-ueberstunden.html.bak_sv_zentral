@@ -1,0 +1,1161 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<script>
+if(location.protocol==='file:'){
+  var _fn=(location.pathname.split('/').pop()||location.pathname.split('\\').pop());
+  location.replace('http://localhost:8000/cockpit/'+_fn+location.search+location.hash);
+}
+</script>
+<title>YCONN | Überstunden</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--navy:#17365D;--blue:#2F75B5;--bg:#F4F7FB;--white:#fff;--line:#D9E2F0;--muted:#6B7A99;--ok:#1E7E34;--warn:#856404;--err:#C0392B;}
+html,body{height:100%;font-family:"Segoe UI",Arial,sans-serif;font-size:14px;background:var(--bg);}
+.sidebar{width:250px;background:linear-gradient(180deg,#17365D 0%,#204C78 100%);color:white;padding:22px 16px;position:fixed;inset:0 auto 0 0;overflow-y:auto;z-index:100;}
+.brand{font-weight:800;font-size:27px;letter-spacing:1px;padding:4px 10px 22px;border-bottom:1px solid rgba(255,255,255,.16);color:#fff;}
+.brand span{color:#7FD7D7;}
+.nav{margin-top:22px;}
+.nav a{display:flex;align-items:center;gap:11px;padding:12px 13px;margin:5px 0;color:#E8F0F8;text-decoration:none;border-radius:9px;font-size:14px;font-weight:500;transition:background .15s,color .15s;}
+.nav a:hover:not(.active){background:rgba(255,255,255,.10);color:#fff;}
+.nav a.active{background:#FFFFFF;color:#17365D;font-weight:700;}
+.nav-grp{display:block;font-size:10px;text-transform:uppercase;color:rgba(255,255,255,.45);padding:10px 13px 3px;letter-spacing:.5px;}
+/* ── Sidebar Periode ── */
+.sidebar-period{margin-top:14px;border-top:1px solid rgba(255,255,255,.15);padding-top:10px;}
+.sp-row{display:flex;gap:4px;padding:4px 10px 2px;}
+.sp-row select,.sp-row input[type=number]{background:rgba(255,255,255,.1);color:#fff;border:1px solid rgba(255,255,255,.2);border-radius:6px;padding:5px 4px;font-size:12px;flex:1;min-width:0;font-family:inherit;}
+.sp-row select option{color:#17365D;background:#fff;}
+.sp-btn{width:calc(100% - 20px);margin:4px 10px 0;background:rgba(255,255,255,.15);color:#fff;border:1px solid rgba(255,255,255,.3);border-radius:6px;padding:5px;font-size:11px;font-weight:600;cursor:pointer;display:block;}
+.sp-btn:hover{background:rgba(255,255,255,.28);}
+.sp-lbl{font-size:10px;color:rgba(255,255,255,.45);text-align:center;padding:3px 0 0;display:block;}
+.content{margin-left:250px;padding:24px 28px;min-height:100vh;}
+.page-header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:16px;}
+.page-header h1{font-size:22px;color:var(--navy);font-weight:800;}
+.page-header p{color:var(--muted);font-size:13px;margin-top:3px;}
+.panel{background:var(--white);border:1px solid var(--line);border-radius:12px;margin-bottom:16px;}
+.panel-head{display:flex;align-items:center;justify-content:space-between;padding:13px 18px;border-bottom:1px solid var(--line);gap:10px;flex-wrap:wrap;}
+.panel-head h2{font-size:14px;color:var(--navy);font-weight:700;}
+.badge{display:inline-flex;align-items:center;padding:3px 10px;border-radius:20px;font-size:11px;font-weight:700;}
+.badge.ok{background:#E6F4EA;color:var(--ok);}
+.badge.warn{background:#FFF3CD;color:var(--warn);}
+.badge.info{background:#E8F0FE;color:#1A56DB;}
+.btn{padding:7px 16px;border-radius:7px;border:1px solid var(--line);font-size:13px;font-weight:600;cursor:pointer;font-family:inherit;transition:background .15s;display:inline-flex;align-items:center;gap:5px;}
+.btn.primary{background:var(--blue);color:#fff;border-color:var(--blue);}
+.btn.primary:hover{background:#1A5FA8;}
+.btn.secondary{background:#fff;color:var(--navy);}
+.btn.secondary:hover{background:#F0F5FA;}
+.btn.danger{background:#FFF0F0;color:var(--err);border-color:#F5C6C6;}
+.btn.danger:hover{background:#FDDCDC;}
+.btn.sm{padding:4px 10px;font-size:12px;}
+#search-input{padding:7px 12px;border:1px solid var(--line);border-radius:7px;font-size:13px;width:220px;font-family:inherit;}
+#search-input:focus{outline:none;border-color:var(--blue);}
+#status-bar{padding:9px 16px;border-radius:8px;font-size:13px;margin-bottom:14px;display:none;font-weight:500;}
+#status-bar.success{background:#E6F4EA;color:var(--ok);}
+#status-bar.error{background:#FDECEA;color:var(--err);}
+.tbl-wrap{overflow-x:auto;max-height:calc(100vh - 280px);overflow-y:auto;}
+table{width:100%;border-collapse:collapse;font-size:12px;}
+th{background:#F0F5FA;color:var(--navy);font-weight:700;padding:8px 10px;border-bottom:2px solid var(--line);white-space:nowrap;position:sticky;top:0;z-index:2;}
+th.mo{text-align:center;font-size:11px;}
+th.mo.current{background:#2F75B5;color:#fff;}
+th.mo.past{background:#E8F6EE;color:#267A4D;}
+td{padding:7px 10px;border-bottom:1px solid var(--line);color:#2C3E50;white-space:nowrap;}
+tr:last-child td{border-bottom:none;}
+tr:hover td{background:#F8FAFD;}
+td.num{text-align:right;font-variant-numeric:tabular-nums;}
+td.mo{text-align:center;}
+td.mo.current{background:#EEF4FB;font-weight:700;color:var(--blue);}
+td.actions{text-align:center;}
+/* Modal */
+.modal-bg{display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:500;align-items:center;justify-content:center;}
+.modal-bg.open{display:flex;}
+.modal{background:#fff;border-radius:14px;width:640px;max-width:95vw;max-height:90vh;overflow-y:auto;box-shadow:0 20px 60px rgba(0,0,0,.25);}
+.modal-header{padding:16px 20px 12px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;background:#fff;z-index:1;}
+.modal-header h3{font-size:15px;color:var(--navy);font-weight:700;}
+.modal-close{background:none;border:none;font-size:20px;cursor:pointer;color:var(--muted);padding:4px 8px;border-radius:6px;}
+.modal-close:hover{background:#F0F5FA;}
+.modal-body{padding:20px;}
+.modal-footer{padding:12px 20px;border-top:1px solid var(--line);display:flex;justify-content:flex-end;gap:10px;position:sticky;bottom:0;background:#fff;}
+.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:13px 18px;}
+.form-group{display:flex;flex-direction:column;gap:4px;}
+.form-group label{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;}
+.form-group input{padding:7px 10px;border:1px solid var(--line);border-radius:7px;font-size:13px;font-family:inherit;}
+.form-group input:focus{outline:none;border-color:var(--blue);}
+.form-group input[readonly]{background:#F4F7FB;color:var(--muted);}
+.months-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px 14px;margin-top:4px;}
+.month-group{display:flex;flex-direction:column;gap:3px;}
+.month-group label{font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;}
+.month-group input{padding:5px 8px;border:1px solid var(--line);border-radius:6px;font-size:12px;font-family:inherit;text-align:right;}
+.month-group input:focus{outline:none;border-color:var(--blue);}
+.month-group.current label{color:var(--blue);}
+.month-group.current input{border-color:var(--blue);background:#EEF4FB;}
+.section-label{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;border-bottom:1px solid var(--line);padding-bottom:5px;margin-top:6px;grid-column:1/-1;}
+
+/* ─── TABS ─── */
+.tab-bar{display:flex;gap:2px;border-bottom:2px solid var(--line);margin-bottom:16px;}
+.tab-btn{padding:10px 20px;border:none;background:transparent;font-family:inherit;font-size:13px;font-weight:600;color:var(--muted);cursor:pointer;border-bottom:3px solid transparent;margin-bottom:-2px;border-radius:6px 6px 0 0;transition:color .15s,border-color .15s,background .15s;}
+.tab-btn:hover{background:#EEF4FB;color:var(--navy);}
+.tab-btn.active{color:var(--blue);border-bottom-color:var(--blue);background:#EEF4FB;}
+.tab-panel{display:none;}
+.tab-panel.active{display:block;}
+
+/* ─── Kalkulations-Tabellen ─── */
+.kt{width:100%;border-collapse:collapse;font-size:11.5px;}
+.kt th{background:#F0F5FA;color:var(--navy);font-weight:700;padding:7px 9px;border-bottom:2px solid var(--line);white-space:nowrap;position:sticky;top:0;z-index:2;text-align:right;}
+.kt th.l{text-align:left;}
+.kt td{padding:6px 9px;border-bottom:1px solid var(--line);white-space:nowrap;text-align:right;}
+.kt td.l{text-align:left;}
+.kt tr.kst-hdr td{background:#EBF3FF;color:var(--navy);font-weight:800;border-top:2px solid var(--blue);}
+.kt tr.kst-sub td{background:#D9E8F8;font-weight:700;border-bottom:2px solid var(--blue);}
+.kt tr.grand td{background:#17365D;color:#fff;font-weight:800;}
+.kt tr:hover:not(.kst-hdr):not(.kst-sub):not(.grand) td{background:#F8FAFD;}
+.kt .miss{color:var(--warn);font-weight:700;}
+.kt .nil{color:var(--muted);font-style:italic;}
+.info-box{background:#EBF3FF;border:1px solid #B0C8E8;border-radius:8px;padding:10px 16px;font-size:12px;color:var(--navy);margin:12px 18px 0;}
+.info-box b{color:var(--blue);}
+.param-bar{display:flex;gap:16px;align-items:center;padding:10px 18px;background:#F8FBFF;border-bottom:1px solid var(--line);flex-wrap:wrap;}
+.param-bar label{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;}
+.param-bar input[type=number]{width:80px;padding:4px 8px;border:1px solid var(--line);border-radius:6px;font-size:12px;font-family:inherit;text-align:right;}
+.param-bar input[type=number]:focus{outline:none;border-color:var(--blue);}
+.param-group{display:flex;align-items:center;gap:6px;}
+</style>
+</head>
+<body>
+<aside class="sidebar">
+  <div class="brand">Y<span>CONN</span></div>
+  <div class="nav">
+    <a href="startseite.html">▦ Dashboard</a>
+    <a href="personal-stammdaten.html">◫ Stammdaten</a>
+    <a href="personal-kalkulation.html#import">📁 Dateien &amp; Import</a>
+
+    <a href="personal-resturlaub.html">🏖 Resturlaub</a>
+    <a class="active" href="personal-ueberstunden.html">⏱ Überstunden</a>
+    <a href="personal-kalkulation.html">👥 Personal-Rückstellungen</a>
+    <a href="output-buchungsliste.html">📊 Buchungsliste</a>
+    <a href="#">▤ Controlling</a>
+    <a href="#">⇄ SAP Buchungen</a>
+    <a href="#">✓ Freigaben</a>
+    <a href="einstellungen.html">⚙ Einstellungen</a>
+  </div>
+  <!-- ── Globale Periode ── -->
+  <div class="sidebar-period">
+    <span class="nav-grp">🗓 Periode</span>
+    <div class="sp-row">
+      <select id="sidebar-period-mm" onchange="applySidebarPeriod()">
+        <option value="1">Jan</option><option value="2">Feb</option>
+        <option value="3">Mär</option><option value="4">Apr</option>
+        <option value="5">Mai</option><option value="6">Jun</option>
+        <option value="7">Jul</option><option value="8">Aug</option>
+        <option value="9">Sep</option><option value="10">Okt</option>
+        <option value="11">Nov</option><option value="12">Dez</option>
+      </select>
+      <input type="number" id="sidebar-period-yy" min="2020" max="2035" value="2026" onchange="applySidebarPeriod()">
+    </div>
+    <button class="sp-btn" onclick="applySidebarPeriod()">✓ Anwenden</button>
+    <span id="sidebar-period-lbl" class="sp-lbl"></span>
+  </div>
+</aside>
+<div class="content">
+  <div class="page-header">
+    <div>
+      <h1>Überstunden / Bonus / Tantieme</h1>
+      <p>BuKrs 0435 · Rückstellungs-Kalkulation</p>
+    </div>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <input type="text" id="search-input" placeholder="🔍  Suchen (Name, Pers Nr)…" oninput="filterTable(this.value)">
+      <span class="badge ok" id="count-badge">Lade…</span>
+      <button class="btn secondary" onclick="location.href='personal-kalkulation.html#import'">← Import</button>
+      <button class="btn primary" onclick="openModal(-1)">＋ Neuer Eintrag</button>
+    </div>
+  </div>
+
+  <!-- TABS -->
+  <div class="tab-bar">
+    <button class="tab-btn active"   onclick="switchTab('daten',this)">📋 Daten</button>
+    <button class="tab-btn"          onclick="switchTab('ue',this)">⏱ Überstunden-Kalkulation</button>
+    <button class="tab-btn"          onclick="switchTab('bonus',this)">💰 Tantieme / Bonus</button>
+    <button class="tab-btn"          onclick="switchTab('kst',this)">📊 KST-Übersicht</button>
+    <button class="tab-btn"          onclick="switchTab('detail',this)">🔍 Detailansicht</button>
+    <!-- ── Globale Periodenauswahl ── -->
+    <div style="margin-left:auto;display:flex;align-items:center;gap:8px;padding-right:4px">
+      <label style="font-size:12px;font-weight:700;color:var(--navy);white-space:nowrap">📅 Periode:</label>
+      <select id="g-periode" onchange="onPeriodeChange()"
+        style="padding:5px 10px;border:1px solid var(--line);border-radius:7px;font-size:13px;font-weight:700;background:#EEF4FB;color:var(--blue);min-width:120px">
+        <option value="">– wird geladen –</option>
+      </select>
+    </div>
+  </div>
+  <div id="status-bar"></div>
+
+  <!-- ── TAB: DATEN ── -->
+  <div id="tab-daten" class="tab-panel active">
+    <div class="panel">
+      <div class="panel-head">
+        <h2>⏱ Überstunden-Matrix (Buchungskreis 0435)</h2>
+        <span class="badge info" id="ma-badge">—</span>
+      </div>
+      <div class="tbl-wrap">
+        <table id="ue-table">
+          <thead id="ue-thead">
+            <tr><th colspan="15" style="text-align:center;color:var(--muted);padding:20px">Lade Daten…</th></tr>
+          </thead>
+          <tbody id="ue-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── TAB: ÜBERSTUNDEN-KALKULATION ── -->
+  <div id="tab-ue" class="tab-panel">
+    <div class="panel">
+      <div class="panel-head">
+        <h2>⏱ Rückstellung Überstunden — Kalkulation je Mitarbeiter</h2>
+        <div style="display:flex;gap:8px;align-items:center">
+          <span class="badge info" id="ue-badge">—</span>
+          <button class="btn sm secondary" onclick="renderUeKalk()">↺ Aktualisieren</button>
+        </div>
+      </div>
+      <!-- Parameter -->
+      <input type="hidden" id="p-monat" value="">
+      <div class="param-bar">
+        <div class="param-group" style="opacity:.5;font-size:11px;color:var(--muted)">
+          Periode → globale Auswahl im Tab-Header ↑
+        </div>
+        <div class="param-group">
+          <label>AG-SV-Satz (%):</label>
+          <input type="number" id="p-agsv" value="21.15" min="0" max="30" step="0.05" style="width:90px" onchange="renderUeKalk()" title="Nur Fallback, wenn kein Zusatz-SV in den Stammdaten gepflegt ist. KV 7,3% + ZusatzKV 1,45% + RV 9,3% + AV 1,3% + PV 1,8% = 21,15%">
+        </div>
+        <input type="hidden" id="p-zuschlag" value="0">
+        <div style="font-size:11px;color:var(--muted)">
+          Kein Überstundenzuschlag (0%) &nbsp;|&nbsp; AG-SV je MA aus Stammdaten (Zusatz-SV, Grenzbetrachtung: über BBG kein AG-SV) &nbsp;|&nbsp; RST = offene Std. × Stundensatz × (1 + AG-SV-Satz)
+        </div>
+      </div>
+      <div class="info-box">
+        <b>Formel:</b> Stundensatz (aus Stammdaten) &nbsp;·&nbsp;
+        AG-SV je Std. = Stundensatz × AG-SV-Satz &nbsp;·&nbsp;
+        Gesamtkostensatz = Stundensatz × (1 + AG-SV-Satz) &nbsp;·&nbsp;
+        <b style="color:#276749">RST AG-SV = offene Std. × AG-SV/Std.</b> &nbsp;·&nbsp;
+        <b>RST gesamt = offene Std. × Gesamtkostensatz</b>
+        &nbsp;|&nbsp; Standard AG-SV (Fallback): KV 7,3% + ZusatzKV 1,45% + RV 9,3% + AV 1,3% + PV 1,8% = <b>21,15%</b>
+        &nbsp;|&nbsp; AT-Mitarbeiter: keine Überstunden-Vergütung (RST = 0)
+      </div>
+      <div class="tbl-wrap" style="margin-top:0">
+        <table class="kt">
+          <thead><tr>
+            <th class="l">Pers-Nr.</th><th class="l">KST</th>
+            <th class="l">Art</th><th>Off. Std.</th><th>Stundensatz (€)</th>
+            <th>AG-SV-Satz</th><th>AG-SV/Std. (€)</th>
+            <th>Gesamtkostensatz (€)</th><th style="background:#E8F4E8">RST AG-SV (€)</th><th style="background:#DBEAFE">RST gesamt (€)</th>
+          </tr></thead>
+          <tbody id="ue-kalk-tbody">
+            <tr><td colspan="10" style="text-align:center;color:var(--muted);padding:36px">Lade…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── TAB: TANTIEME / BONUS ── -->
+  <div id="tab-bonus" class="tab-panel">
+    <div class="panel">
+      <div class="panel-head">
+        <h2>💰 Rückstellung Tantieme / Bonus — Kalkulation je Mitarbeiter</h2>
+        <div style="display:flex;gap:8px;align-items:center">
+          <span class="badge info" id="bonus-badge">—</span>
+          <button class="btn sm secondary" onclick="renderBonus()">↺ Aktualisieren</button>
+        </div>
+      </div>
+      <!-- Parameter -->
+      <div class="param-bar">
+        <div class="param-group">
+          <label>Erfüllungsgrad Bonus/Tantieme (%):</label>
+          <input type="number" id="p-erfuell" value="100" min="0" max="200" step="5" onchange="renderBonus()">
+        </div>
+        <div style="font-size:11px;color:var(--muted)">
+          Monatsrückstellung = Jahresbonus ÷ 12 &nbsp;|&nbsp; Auszahlung April Folgejahr &nbsp;|&nbsp; AT (ZusSV=1.00) = kein AG-SV &nbsp;|&nbsp; Taif (ZusSV=1.20) = +20% AG-SV
+        </div>
+      </div>
+      <div class="info-box">
+        <b>Formel:</b> Erw. Jahresbonus = Jahrestantieme × Erfüllungsgrad (%) &nbsp;·&nbsp;
+        Monatsbetrag = Erw. Jahresbonus ÷ 12 &nbsp;·&nbsp;
+        AG-SV/Monat = Monatsbetrag × (Zusatz-SV − 1) &nbsp;·&nbsp;
+        RST/Monat = Monatsbetrag × Zusatz-SV &nbsp;·&nbsp;
+        <b>RST-Sollbestand = RST/Monat × N (Monate bis Stichtag)</b>
+        &nbsp;·&nbsp; <span style="color:var(--blue)">Auszahlung: April des Folgejahres</span>
+        &nbsp;·&nbsp; <span style="color:#5D4037"><b>ohne AG-SV</b> = Monatsbetrag × N (Vergleichswert Excel, AT &amp; Tarifangestellte ohne AG-SV)</span>
+      </div>
+      <div class="tbl-wrap" style="margin-top:0">
+        <table class="kt">
+          <thead><tr>
+            <th class="l">Pers-Nr.</th><th class="l">KST</th>
+            <th class="l">Bonusart</th><th>Jahrestantieme (€)</th><th>Erfüllungsgrad</th>
+            <th>Erw. Jahresbonus (€)</th><th>÷ 12 Monatsbetrag (€)</th>
+            <th>Monate (N)</th><th>Zusatz-SV</th><th>AG-SV kum. (€)</th>
+            <th style="background:#FFF9E6;color:#5D4037" title="= Monatsbetrag × N, ohne AG-SV — vergleichbar mit Excel-Berechnung">ohne AG-SV (€)</th>
+            <th style="background:#D4E8FF;color:#17365D">RST-Sollbestand (€)</th>
+          </tr></thead>
+          <tbody id="bonus-tbody">
+            <tr><td colspan="12" style="text-align:center;color:var(--muted);padding:36px">Lade…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── TAB: KST-ÜBERSICHT ── -->
+  <div id="tab-kst" class="tab-panel">
+    <div class="panel">
+      <div class="panel-head">
+        <h2>📊 KST-Übersicht — Überstunden &amp; Bonus/Tantieme je Kostenstelle</h2>
+        <div style="display:flex;gap:8px;align-items:center">
+          <span class="badge info" id="kst-badge">—</span>
+          <button class="btn sm secondary" onclick="renderKst()">↺ Aktualisieren</button>
+        </div>
+      </div>
+      <div class="tbl-wrap" style="padding:16px">
+        <table class="kt" id="kst-tbl">
+          <thead><tr>
+            <th class="l">KST</th>
+            <th>MA (ÜStd)</th><th>RST Überstunden (€)</th>
+            <th>MA (Bonus)</th><th>RST Tantieme/Bonus (€)</th>
+            <th>RST Gesamt (€)</th>
+          </tr></thead>
+          <tbody id="kst-tbody">
+            <tr><td colspan="6" style="text-align:center;color:var(--muted);padding:36px">Lade…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <!-- Übersicht-Kennzahlen -->
+    <div class="panel" id="kpi-panel" style="display:none">
+      <div class="panel-head"><h2>📈 Kennzahlen</h2></div>
+      <div style="padding:16px;display:grid;grid-template-columns:repeat(3,1fr);gap:12px" id="kpi-grid"></div>
+    </div>
+  </div>
+
+  <!-- ── TAB: DETAILANSICHT ── -->
+  <div id="tab-detail" class="tab-panel">
+    <div class="panel">
+      <div class="panel-head">
+        <h2>🔍 Überstunden-Detailansicht je Person</h2>
+        <div style="display:flex;gap:8px;align-items:center">
+          <input type="text" id="detail-search" placeholder="Pers-Nr. suchen…" oninput="renderDetailUe()"
+            style="padding:5px 10px;border:1px solid var(--line);border-radius:7px;font-size:12px;width:200px">
+          <button class="btn sm secondary" onclick="renderDetailUe()">↺ Aktualisieren</button>
+        </div>
+      </div>
+      <div id="detail-wrap" style="padding:16px"></div>
+    </div>
+  </div>
+
+</div><!-- /.content -->
+
+<!-- MODAL -->
+<div class="modal-bg" id="modal-bg" onclick="if(event.target===this)closeModal()">
+  <div class="modal">
+    <div class="modal-header">
+      <h3 id="modal-title">Eintrag bearbeiten</h3>
+      <button class="modal-close" onclick="closeModal()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-grid" style="margin-bottom:16px">
+        <div class="form-group">
+          <label>Personalnummer *</label>
+          <input type="text" id="f-pers_nr" placeholder="z.B. 998980">
+        </div>
+        <div class="form-group">
+          <label>Nachname *</label>
+          <input type="text" id="f-name" placeholder="Nachname">
+        </div>
+      </div>
+      <div class="section-label" style="margin-bottom:10px">Überstunden / GLZ-Saldo pro Monat</div>
+      <div class="months-grid" id="months-grid"></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn secondary" onclick="closeModal()">Abbrechen</button>
+      <button class="btn danger sm" id="btn-delete" style="display:none" onclick="deleteRow()">🗑 Löschen</button>
+      <button class="btn primary" onclick="saveRow()">💾 Speichern</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ─── Globale Perioden-Steuerung ───────────────────────────────────────────────
+const _GP_KEY='yconn_global_period';
+function gLoadPeriod(){try{const s=localStorage.getItem(_GP_KEY);if(s){const p=JSON.parse(s);if(p&&p.monat&&p.jahr)return p;}}catch(_){}const d=new Date();d.setMonth(d.getMonth()-1);return{monat:d.getMonth()+1,jahr:d.getFullYear()};}
+function gSavePeriod(m,y){localStorage.setItem(_GP_KEY,JSON.stringify({monat:parseInt(m),jahr:parseInt(y)}));}
+function initSidebarPeriod(){const p=gLoadPeriod();const mm=document.getElementById('sidebar-period-mm');const yy=document.getElementById('sidebar-period-yy');if(mm)mm.value=String(p.monat);if(yy)yy.value=String(p.jahr);_updateSidebarLabel(p.monat,p.jahr);}
+function _updateSidebarLabel(m,y){const lbl=document.getElementById('sidebar-period-lbl');if(!lbl)return;const MN=['Jan','Feb','Mär','Apr','Mai','Jun','Jul','Aug','Sep','Okt','Nov','Dez'];lbl.textContent=(MN[m-1]||'')+' '+y+' aktiv';}
+function applySidebarPeriod(){const m=parseInt(document.getElementById('sidebar-period-mm')?.value)||8;const y=parseInt(document.getElementById('sidebar-period-yy')?.value)||2026;gSavePeriod(m,y);_updateSidebarLabel(m,y);applyPeriodToPage(m,y);}
+// Page-spezifisch: Überstunden
+function applyPeriodToPage(monat,jahr){
+  const sel=document.getElementById('g-periode');
+  if(!sel) return;
+  if(MONTH_LABELS.length){
+    // Passenden Monat im Label-Array finden (nutzt getLabelMonatNr mit "Aug 2026"-Support)
+    let bestIdx=-1;
+    for(let i=0;i<MONTH_LABELS.length;i++){
+      if(getLabelMonatNr(i)===monat){
+        const lbl=String(MONTH_LABELS[i]||'');
+        if(lbl.includes(String(jahr))){bestIdx=i;break;} // Jahr passt → ideal
+        if(bestIdx<0) bestIdx=i;                          // Fallback ohne Jahr
+      }
+    }
+    if(bestIdx>=0){
+      for(const opt of sel.options){
+        if(parseInt(opt.value)===bestIdx){sel.value=opt.value;break;}
+      }
+    }
+  }
+  // Alle Kalkulationstabs neu rendern (= gleiche Logik wie onPeriodeChange)
+  onPeriodeChange();
+}
+
+const DB_NAME='YCONN_PersonalRST_0435', DB_VERSION=2;
+let _db=null;
+function openDB(){
+  return new Promise((res,rej)=>{
+    const req=indexedDB.open(DB_NAME,DB_VERSION);
+    req.onupgradeneeded=e=>{const d=e.target.result;['stammdaten','ueberstunden_raw','resturlaub','vormonat','calculations','bestandsdaten','bewegungsdaten'].forEach(s=>{if(!d.objectStoreNames.contains(s))d.createObjectStore(s);});};
+    req.onsuccess=e=>{_db=e.target.result;_db.onversionchange=()=>{_db.close();_db=null;};res(_db);};
+    req.onerror=e=>rej(e.target.error);
+    req.onblocked=()=>rej(new Error('DB blockiert – bitte alle App-Tabs schließen und Seite neu laden.'));
+  });
+}
+function dbGet(store,key){return new Promise((res,rej)=>{const tx=_db.transaction(store,'readonly');const r=tx.objectStore(store).get(key);r.onsuccess=e=>res(e.target.result??null);r.onerror=e=>rej(e.target.error);});}
+function dbSave(store,key,val){return new Promise((res,rej)=>{const tx=_db.transaction(store,'readwrite');const r=tx.objectStore(store).put(val,key);r.onsuccess=()=>res();r.onerror=e=>rej(e.target.error);});}
+function showStatus(msg,type){const el=document.getElementById('status-bar');el.textContent=msg;el.className=type;el.style.display='block';setTimeout(()=>{el.style.display='none';},4000);}
+
+const MONATE=['Jan','Feb','Mär','Apr','Mai','Jun','Jul','Aug','Sep','Okt','Nov','Dez'];
+let ROWS=[], MONTH_LABELS=[], CURRENT_MONTH=-1, FILTER='';
+let STAMM_MAP={};
+
+// ─── Helpers ────────────────────────────────────────────────────────────────
+function fmtNum(v,d=2){if(v==null||v===0||v==='')return'—';const n=parseFloat(v);return isNaN(n)?'—':n.toLocaleString('de-DE',{minimumFractionDigits:d,maximumFractionDigits:d});}
+function fmtEur(v){if(v==null||isNaN(v)||v===0)return'—';return parseFloat(v).toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2});}
+function fmtPct(v){if(v==null||isNaN(v))return'—';return(parseFloat(v)*100).toLocaleString('de-DE',{minimumFractionDigits:1,maximumFractionDigits:1})+' %';}
+function svRate(z){const n=parseFloat(z)||1.0;return Math.max(0,Math.min(n-1.0,0.30));}
+// AG-SV-Satz je Mitarbeiter: Zusatz-SV aus Stammdaten (Grenzbetrachtung: über BBG kein AG-SV auf Sonderzahlungen).
+// Fallback (kein Zusatz-SV gepflegt): Parameter-Satz.
+function agSvSatzFor(s,fallback){const z=parseFloat(s&&s.zusatz_sv);return (z&&z>0)?svRate(z):fallback;}
+
+// ─── Tab-Switching ───────────────────────────────────────────────────────────
+function switchTab(id,btn){
+  document.querySelectorAll('.tab-panel').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+  document.getElementById('tab-'+id).classList.add('active');
+  btn.classList.add('active');
+  if(id==='ue')     renderUeKalk();
+  if(id==='bonus')  renderBonus();
+  if(id==='kst')    renderKst();
+  if(id==='detail') renderDetailUe();
+}
+
+// ─── Stammdaten laden ────────────────────────────────────────────────────────
+async function loadStamm(){
+  try{
+    const rec=await dbGet('stammdaten','data');
+    if(rec&&rec.rows&&rec.rows.length){
+      STAMM_MAP={};
+      rec.rows.forEach(s=>{
+        const key=String(s.pers_nr||'').trim();
+        if(key) STAMM_MAP[key]=s;
+      });
+    }
+  }catch(ex){console.warn('Stammdaten:',ex);}
+}
+
+// ─── Daten laden & Daten-Tab rendern ────────────────────────────────────────
+async function loadAndRender(){
+  try{
+    await openDB();
+    await loadStamm();
+    const dataRec=await dbGet('ueberstunden_raw','data');
+    if(dataRec&&dataRec.rows&&dataRec.rows.length){
+      // Sowohl manuelle Einträge als auch ETR-Import aus personal-kalkulation.html
+      ROWS=dataRec.rows;
+      const today=new Date();
+      if(dataRec.labels){
+        // Manuell gepflegte Daten mit Labels
+        MONTH_LABELS=dataRec.labels;
+        CURRENT_MONTH=dataRec.currentMonth??-1;
+        if(CURRENT_MONTH<0){
+          MONTH_LABELS.forEach((lbl,i)=>{
+            const m=String(lbl).match(/(\d{1,2})[\/\-\.](\d{4})/);
+            if(m&&parseInt(m[1])-1===today.getMonth()&&parseInt(m[2])===today.getFullYear()) CURRENT_MONTH=i;
+          });
+        }
+      } else {
+        // ETR-Format: 12 Monate Jan–Dez des Import-Jahres
+        const yr = dataRec.monthInfo ? dataRec.monthInfo.year : today.getFullYear();
+        MONTH_LABELS=MONATE.map(m=>m+' '+yr);
+        // Aktueller Monat = Monat des ETR-Imports (z.B. idx=7 für August), nicht heute
+        CURRENT_MONTH = dataRec.monthInfo ? dataRec.monthInfo.idx : today.getMonth();
+      }
+      buildHeader(); renderTable(); updateBadge();
+      showStatus('Überstunden geladen: '+ROWS.length+' Einträge'+(dataRec.manualEdits?' (manuell gepflegt)':'')+'.','success');
+      return;
+    }
+    const rec=await dbGet('ueberstunden_raw','file');
+    if(!rec){
+      document.getElementById('count-badge').textContent='Keine Daten';
+      document.getElementById('count-badge').className='badge warn';
+      document.getElementById('ue-thead').innerHTML='<tr><td colspan="14" style="text-align:center;color:var(--muted);padding:36px">Noch keine Überstunden importiert.<br><br><a href="personal-kalkulation.html#import" style="color:var(--blue);font-weight:600">→ Jetzt importieren</a></td></tr>';
+      return;
+    }
+    const wb=XLSX.read(new Uint8Array(rec.buffer),{type:'array',cellDates:true});
+    const ws=wb.Sheets[wb.SheetNames[0]];
+    const rawRows=XLSX.utils.sheet_to_json(ws,{header:1,defval:null,raw:false});
+    if(rawRows.length<2){showStatus('Keine Daten in der Datei.','error');return;}
+    const hdrRow=rawRows[0]||[];
+    MONTH_LABELS=[]; CURRENT_MONTH=-1;
+    const today=new Date();
+    for(let c=2;c<hdrRow.length&&c<=13;c++){
+      const cell=hdrRow[c];
+      if(!cell){MONTH_LABELS.push(MONATE[MONTH_LABELS.length]||'?');continue;}
+      let d=null;
+      if(cell instanceof Date) d=cell;
+      else{ try{d=new Date(cell);}catch{} }
+      if(d&&!isNaN(d)){
+        MONTH_LABELS.push(MONATE[d.getMonth()]+' '+d.getFullYear());
+        if(d.getMonth()===today.getMonth()&&d.getFullYear()===today.getFullYear()) CURRENT_MONTH=c-2;
+      } else {
+        MONTH_LABELS.push(String(cell).substring(0,6));
+      }
+    }
+    if(MONTH_LABELS.length===0) MONTH_LABELS=MONATE.slice();
+    ROWS=rawRows.slice(1)
+      .filter(r=>r&&r[0]!=null&&String(r[0]).trim()!=='')
+      .map(r=>{
+        const months=[];
+        for(let c=2;c<2+MONTH_LABELS.length;c++){
+          const v=r[c];
+          months.push(v!=null&&v!==''?parseFloat(v)||0:null);
+        }
+        return{pers_nr:String(r[0]||'').trim(),name:String(r[1]||'—'),months};
+      });
+    buildHeader(); renderTable(); updateBadge();
+    showStatus('Überstunden geladen: '+ROWS.length+' Einträge.','success');
+  }catch(ex){showStatus('Fehler: '+ex.message,'error');console.error(ex);}
+}
+
+function buildHeader(){
+  document.getElementById('ue-thead').innerHTML=`<tr>
+    <th>Personalnummer</th>
+    ${MONTH_LABELS.map((lbl,i)=>`<th class="mo${i===CURRENT_MONTH?' current':i<(CURRENT_MONTH>=0?CURRENT_MONTH:MONTH_LABELS.length)?' past':''}">${lbl}</th>`).join('')}
+    <th>Aktionen</th>
+  </tr>`;
+}
+function filterTable(val){FILTER=val.trim();renderTable();}
+function renderTable(){
+  const tbody=document.getElementById('ue-tbody');
+  const filtered=ROWS.map((r,i)=>({r,i})).filter(({r})=>{
+    if(!FILTER)return true;
+    const q=FILTER.toLowerCase();
+    return r.pers_nr.includes(q)||r.name.toLowerCase().includes(q);
+  });
+  if(!filtered.length){
+    tbody.innerHTML=`<tr><td colspan="${2+MONTH_LABELS.length}" style="text-align:center;color:var(--muted);padding:28px">${ROWS.length?'Keine Treffer für "'+FILTER+'"':'Keine Daten'}</td></tr>`;
+    return;
+  }
+  tbody.innerHTML=filtered.map(({r,i})=>`<tr>
+    <td><b style="color:var(--navy)">${r.pers_nr}</b></td>
+    ${r.months.map((v,mi)=>{
+      const isCur=mi===CURRENT_MONTH;
+      if(v===null) return `<td class="mo${isCur?' current':''}">—</td>`;
+      return `<td class="mo num${isCur?' current':''}" style="${v!==0?'color:var(--blue)':''}">${fmtNum(v,2)}</td>`;
+    }).join('')}
+    <td class="actions"><button class="btn sm secondary" onclick="openModal(${i})" title="Bearbeiten">✏️</button></td>
+  </tr>`).join('');
+}
+function updateBadge(){
+  document.getElementById('count-badge').textContent=ROWS.length+' Einträge';
+  document.getElementById('count-badge').className='badge ok';
+  document.getElementById('ma-badge').textContent=ROWS.length+' MA · '+MONTH_LABELS.length+' Monate';
+  document.getElementById('ma-badge').className='badge ok';
+  populatePeriodeSelect();
+}
+
+// ─── Globale Periodenauswahl ──────────────────────────────────────────────────
+function populatePeriodeSelect(){
+  const sel=document.getElementById('g-periode');
+  if(!sel||!MONTH_LABELS.length) return;
+  const cur=sel.value;
+  // Optionen aus MONTH_LABELS aufbauen (neuester Monat oben)
+  sel.innerHTML=MONTH_LABELS.slice().reverse().map((lbl,ri)=>{
+    const i=MONTH_LABELS.length-1-ri;
+    return `<option value="${i}">${lbl}</option>`;
+  }).join('');
+  // Standard: automatisch ermittelter Bewertungsmonat
+  const auto=getBewMonatAuto();
+  sel.value=cur!==''&&cur!=null?cur:String(auto);
+  // Verborgenen p-monat sync
+  document.getElementById('p-monat').value=sel.value;
+}
+
+// Bewertungsmonat ohne p-monat-Override (für Initialisierung der Auswahl)
+function getBewMonatAuto(){
+  const today=new Date();
+  const prevDate=new Date(today.getFullYear(),today.getMonth()-1,1);
+  const prevM=prevDate.getMonth()+1;
+  for(let i=0;i<MONTH_LABELS.length;i++){
+    const m=String(MONTH_LABELS[i]).match(/^(\d{1,2})[\/\-\.]/);
+    if(m&&parseInt(m[1])===prevM) return i;
+  }
+  const curM=today.getMonth()+1;
+  for(let i=0;i<MONTH_LABELS.length;i++){
+    const m=String(MONTH_LABELS[i]).match(/^(\d{1,2})[\/\-\.]/);
+    if(m&&parseInt(m[1])===curM) return i;
+  }
+  for(let i=MONTH_LABELS.length-1;i>=0;i--){
+    if(ROWS.some(r=>r.months[i]!=null&&r.months[i]!==0)) return i;
+  }
+  return Math.max(0,CURRENT_MONTH>=0?CURRENT_MONTH:0);
+}
+
+function onPeriodeChange(){
+  const sel=document.getElementById('g-periode');
+  document.getElementById('p-monat').value=sel?sel.value:'';
+  // Daten-Tab: gewählten Monat als "aktuell" hervorheben
+  CURRENT_MONTH=getBewMonat();
+  buildHeader();
+  renderTable();
+  // Alle aktiven Kalkulationstabs neu rendern
+  renderUeKalk();
+  renderBonus();
+  renderKst();
+  renderDetailUe();
+}
+
+// ─── Bewertungsmonat ermitteln ────────────────────────────────────────────────
+// Priorität:
+//   1) Manueller Override
+//   2) Letzter abgeschlossener Kalendermonat (heute=Aug → Juli) im Label-Array suchen
+//      Labels können verkürzt sein ("07/202" statt "07/2026") → nur Monatszahl matchen
+//   3) Aktueller Kalendermonat im Label-Array
+//   4) Letzter Monat mit echten Werten (≠0, ≠null)
+//   5) CURRENT_MONTH / 0
+function getBewMonat(){
+  // 1. Globale Periodenauswahl (Dropdown g-periode) hat Vorrang
+  const gSel=document.getElementById('g-periode');
+  if(gSel&&gSel.value!==''){
+    const n=parseInt(gSel.value);
+    if(!isNaN(n)&&n>=0&&n<MONTH_LABELS.length) return n;
+  }
+  // 2. Fallback: verstecktes p-monat-Feld
+  const pVal=document.getElementById('p-monat').value;
+  if(pVal!==''&&pVal!=null){
+    const n=parseInt(pVal);
+    if(!isNaN(n)&&n>=0&&n<MONTH_LABELS.length) return n;
+  }
+  const today=new Date();
+  // Vormonat als letzter abgeschlossener Buchungsmonat (Aug 2026 → Juli = Monat 7)
+  const prevDate=new Date(today.getFullYear(),today.getMonth()-1,1);
+  const prevM=prevDate.getMonth()+1; // 1-basiert
+  // 2. Vormonat im Label suchen ("07/202" → month=7)
+  for(let i=0;i<MONTH_LABELS.length;i++){
+    const m=String(MONTH_LABELS[i]).match(/^(\d{1,2})[\/\-\.]/);
+    if(m&&parseInt(m[1])===prevM) return i;
+  }
+  // 3. Aktueller Kalendermonat im Label
+  const curM=today.getMonth()+1;
+  for(let i=0;i<MONTH_LABELS.length;i++){
+    const m=String(MONTH_LABELS[i]).match(/^(\d{1,2})[\/\-\.]/);
+    if(m&&parseInt(m[1])===curM) return i;
+  }
+  // 4. Letzter Monat mit echten (≠0, ≠null) Daten
+  for(let i=MONTH_LABELS.length-1;i>=0;i--){
+    if(ROWS.some(r=>r.months[i]!=null&&r.months[i]!==0)) return i;
+  }
+  // 5. Fallback
+  return Math.max(0,CURRENT_MONTH>=0?CURRENT_MONTH:0);
+}
+
+// Monatsnummer (1–12) aus Label lesen
+// Unterstützte Formate: "07/2026", "07/202", "Aug 2026", "Aug", "AUG 2026"
+// Fallback: Index+1
+function getLabelMonatNr(idx){
+  const lbl=String(MONTH_LABELS[idx]||'');
+  // Format "07/2026" oder "07/202"
+  const m1=lbl.match(/^(\d{1,2})[\/\-\.]/);
+  if(m1){const n=parseInt(m1[1]);if(n>=1&&n<=12)return n;}
+  // Format "Aug 2026", "Aug", "AUG" — deutsche Monatskürzel
+  const MONATE_IDX=['Jan','Feb','Mär','Apr','Mai','Jun','Jul','Aug','Sep','Okt','Nov','Dez'];
+  const lblU=lbl.toUpperCase();
+  for(let i=0;i<MONATE_IDX.length;i++){
+    if(lblU.startsWith(MONATE_IDX[i].toUpperCase())) return i+1;
+  }
+  // Englische Kürzel als Fallback (für importierte Labels)
+  const MONATE_EN=['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
+  for(let i=0;i<MONATE_EN.length;i++){
+    if(lblU.startsWith(MONATE_EN[i])) return i+1;
+  }
+  return idx+1;
+}
+
+// ─── KALKULATION: ÜBERSTUNDEN ─────────────────────────────────────────────────
+// AT-Mitarbeiter (art='AT') haben keine Überstunden-Vergütungsvereinbarung → RST = 0
+function isAT(art){
+  if(!art) return false;
+  const a=String(art).trim().toUpperCase();
+  return a==='AT'||a==='AUSSERTARIFLICH'||a.startsWith('AT-');
+}
+
+function renderUeKalk(){
+  const tbody=document.getElementById('ue-kalk-tbody');
+  if(!ROWS.length){
+    tbody.innerHTML='<tr><td colspan="10" style="text-align:center;color:var(--muted);padding:36px">Keine Überstunden-Daten vorhanden.</td></tr>';
+    return;
+  }
+  const bewMonat=getBewMonat();
+  const moLabel=MONTH_LABELS[bewMonat]||('Monat '+(bewMonat+1));
+  // AG-SV-Satz aus Parameter (default 20,95% = KV+ZusatzKV+RV+AV+PV)
+  const agSvSatz=(parseFloat(document.getElementById('p-agsv').value)||21.15)/100;
+
+  // Anreichern
+  const rows=ROWS.map(r=>{
+    const s=STAMM_MAP[r.pers_nr]||{};
+    const kst=s.kst||null;
+    const art=s.art||null;
+    // ue_verg (Stammdaten-Feld) hat Vorrang; Fallback: isAT(art)
+    const noOT=s.ue_verg!==undefined ? !s.ue_verg : isAT(art);
+    const stdsatz=parseFloat(s.stundensatz)||null;
+    const stunden=r.months[bewMonat]??null;
+    let agSvStd=null,gesKosten=null,rst=null;
+    if(noOT){
+      rst=0; // AT-MA: keine Vergütung, RST=0
+    } else {
+      if(stdsatz!=null){
+        agSvStd=stdsatz*agSvSatzFor(s,agSvSatz); // AG-SV je Std. (je MA aus Zusatz-SV)
+        gesKosten=stdsatz+agSvStd;            // Stundensatz × (1 + AG-SV-Satz)
+      }
+      if(gesKosten!=null&&stunden!=null) rst=stunden*gesKosten;
+    }
+    const rstAgSv=(!noOT&&agSvStd!=null&&stunden!=null)?stunden*agSvStd:null;
+    const complete=noOT||(stdsatz!=null&&stunden!=null);
+    return{...r,kst,art,noOT,stdsatz,agSvSatz:agSvSatzFor(s,agSvSatz),stunden,agSvStd,gesKosten,rst,rstAgSv,complete};
+  }).sort((a,b)=>(a.kst||'ZZZ').localeCompare(b.kst||'ZZZ','de')||(a.name||'').localeCompare(b.name||'','de'));
+
+  const AT_BADGE=`<span style="font-size:10px;padding:1px 6px;border-radius:8px;background:#EEE;color:#666;font-weight:700">AT</span>`;
+  const NO_OT_NOTE=`<span style="font-size:10px;color:var(--muted);font-style:italic">keine Überstunden-Vergütungsvereinbarung</span>`;
+
+  let html='',grandRst=0,grandStd=0,grandAgSvRst=0,curKst=null,kstRst=0,kstStd=0,kstAgSvRst=0,kstRows=[],kstNoOT=0;
+  function flushKst(){
+    if(!curKst) return;
+    const stdLabel=kstStd>0?fmtNum(kstStd,2):'—';
+    html+=`<tr class="kst-hdr"><td class="l" colspan="2"><b>KST ${curKst}</b></td><td></td><td>${stdLabel}</td><td colspan="4"></td><td style="background:#D4EDD4"><b>${fmtEur(kstAgSvRst)}</b></td><td style="background:#BFDBFE"><b>${fmtEur(kstRst)}</b></td></tr>`;
+    html+=kstRows.join('');
+    html+=`<tr class="kst-sub"><td class="l" colspan="8" style="text-align:right;padding-right:12px">Summe ${curKst}:</td><td style="background:#D4EDD4">${fmtEur(kstAgSvRst)}</td><td>${fmtEur(kstRst)}</td></tr>`;
+    grandRst+=kstRst; grandStd+=kstStd; grandAgSvRst+=kstAgSvRst;
+  }
+
+  rows.forEach(e=>{
+    const kst=e.kst||'— unbekannt';
+    if(kst!==curKst){flushKst();curKst=kst;kstRst=0;kstStd=0;kstAgSvRst=0;kstRows=[];kstNoOT=0;}
+    if(e.stunden!=null&&!e.noOT) kstStd+=e.stunden;
+    if(e.rst!=null) kstRst+=e.rst;
+    if(e.rstAgSv!=null) kstAgSvRst+=e.rstAgSv;
+    if(e.noOT) kstNoOT++;
+
+    if(e.noOT){
+      const stdCell=e.stunden!=null?`<td style="color:var(--muted)">${fmtNum(e.stunden,2)}</td>`:`<td class="nil">—</td>`;
+      kstRows.push(`<tr style="background:#FAFAFA">
+        <td class="l">${e.pers_nr}</td>
+        <td class="l" style="font-size:11px;color:var(--muted)">${kst}</td>
+        <td>${AT_BADGE}</td>${stdCell}
+        <td colspan="4" style="color:var(--muted);font-style:italic;font-size:11px">${NO_OT_NOTE}</td>
+        <td style="color:var(--muted);font-weight:700">0,00</td><td style="color:var(--muted);font-weight:700">0,00</td>
+      </tr>`);
+    } else {
+      const artCell=`<td style="font-size:10px;color:#267A4D;font-weight:700">${e.art||'AN'}</td>`;
+      // Stunden: null=fehlt(warn), 0=explizit null(grau), sonst Wert
+      const stdCell=e.stunden!=null
+        ?`<td style="${e.stunden===0?'color:var(--muted)':''}">${e.stunden===0?'0,00':fmtNum(e.stunden,2)}</td>`
+        :`<td class="miss">⚠ fehlt</td>`;
+      const satsCell=e.stdsatz!=null?`<td>${fmtNum(e.stdsatz,4)}</td>`:`<td class="miss">⚠ fehlt</td>`;
+      const agSvPctCell=`<td>${(e.agSvSatz*100).toFixed(2)} %</td>`;
+      const agCell=e.agSvStd!=null?`<td>${fmtEur(e.agSvStd)}</td>`:`<td class="nil">—</td>`;
+      const gkCell=e.gesKosten!=null?`<td>${fmtEur(e.gesKosten)}</td>`:`<td class="nil">—</td>`;
+      const rstAgSvCell=e.rstAgSv!=null?`<td style="color:#276749;font-weight:600">${fmtEur(e.rstAgSv)}</td>`:`<td class="nil">—</td>`;
+      const rstCell=e.rst!=null?`<td style="font-weight:800;color:var(--blue)">${fmtEur(e.rst)}</td>`:`<td class="nil">—</td>`;
+      kstRows.push(`<tr>
+        <td class="l">${e.pers_nr}</td>
+        <td class="l" style="font-size:11px;color:var(--muted)">${kst}</td>
+        ${artCell}${stdCell}${satsCell}${agSvPctCell}${agCell}${gkCell}${rstAgSvCell}${rstCell}
+      </tr>`);
+    }
+  });
+  flushKst();
+  html+=`<tr class="grand"><td class="l" colspan="3">GESAMT</td><td>${fmtNum(grandStd,2)}</td><td colspan="4"></td><td>${fmtEur(grandAgSvRst)}</td><td>${fmtEur(grandRst)}</td></tr>`;
+  tbody.innerHTML=html;
+
+  const completeN=rows.filter(e=>e.complete).length;
+  const noOTTotal=rows.filter(e=>e.noOT).length;
+  const ue=document.getElementById('ue-badge');
+  ue.textContent=`${moLabel} · ${completeN}/${rows.length} vollständig · ${noOTTotal} AT (keine Vergütung)`;
+  ue.className='badge '+(completeN===rows.length?'ok':'warn');
+
+  window._ueGrand=grandRst;
+  window._ueStd=grandStd;
+}
+
+// ─── KALKULATION: TANTIEME / BONUS ────────────────────────────────────────────
+// Logik: 1/12 je Monat; RST-Sollbestand = N/12 kumuliert; Auszahlung April Folgejahr
+function renderBonus(){
+  const tbody=document.getElementById('bonus-tbody');
+  const erfuell=(parseFloat(document.getElementById('p-erfuell').value)||100)/100;
+
+  // N = Kalendermonat des gewählten Stichtags (Aug → 8, nicht Datei-Index+1)
+  const bewMonat=getBewMonat();
+  const N=getLabelMonatNr(bewMonat);  // "Aug 2026"→8, "07/2026"→7; Fallback: bewMonat+1
+  const moLabel=MONTH_LABELS[bewMonat]||('Monat '+N);
+
+  const stammArr=Object.values(STAMM_MAP);
+  const bonusMas=stammArr.filter(s=>(parseFloat(s.tantieme)||0)>0||(parseFloat(s.erfolgsbeteiligung)||0)>0);
+  if(!bonusMas.length){
+    tbody.innerHTML='<tr><td colspan="12" style="text-align:center;color:var(--muted);padding:36px">Keine Stammdaten mit Tantieme/Bonus gefunden. Bitte Stammdaten prüfen.</td></tr>';
+    document.getElementById('bonus-badge').textContent='0 Einträge';
+    return;
+  }
+
+  const rows=bonusMas.map(s=>{
+    const kst=s.kst||null;
+    const isTantieme=(parseFloat(s.tantieme)||0)>0;
+    const bonusart=isTantieme?'Tantieme':'Erfolgsbeteiligung';
+    const jahresZiel=parseFloat(isTantieme?s.tantieme:s.erfolgsbeteiligung)||0;
+    const zusatz=parseFloat(s.zusatz_sv)||1.0;
+    const sv=svRate(zusatz);
+    const jahresBrutto=jahresZiel*erfuell;    // Erw. Jahresbonus
+    const monatsBrutto=jahresBrutto/12;       // 1/12 Monatsbetrag (brutto)
+    const rstMonat=monatsBrutto*(1+sv);       // Monatliche RST inkl. AG-SV
+    // RST-Sollbestand zum Stichtag = N × monatliche RST
+    const rstSollbestand=rstMonat*N;
+    const agSvKum=monatsBrutto*sv*N;          // AG-SV kumuliert
+    const rstOhneSv=monatsBrutto*N;           // RST ohne AG-SV (= Excel-Vergleichswert)
+    return{name:s.name||'—',pers_nr:s.pers_nr||'—',kst,bonusart,jahresZiel,zusatz,
+           jahresBrutto,monatsBrutto,rstMonat,N,agSvKum,rstOhneSv,rstSollbestand,erfuell};
+  }).sort((a,b)=>(a.kst||'ZZZ').localeCompare(b.kst||'ZZZ','de')||(a.name||'').localeCompare(b.name||'','de'));
+
+  let html='',grandSoll=0,grandMonat=0,grandAgSv=0,grandOhneSv=0;
+  let curKst=null,kstSoll=0,kstMonat=0,kstAgSv=0,kstOhneSv=0,kstRows=[];
+
+  function flushKst(){
+    if(!curKst) return;
+    html+=`<tr class="kst-hdr"><td class="l" colspan="2"><b>KST ${curKst}</b></td>
+      <td colspan="4"></td><td><b>${fmtEur(kstMonat)}</b></td><td>${N}</td>
+      <td></td><td><b>${fmtEur(kstAgSv)}</b></td><td style="background:#FFF9E6"><b>${fmtEur(kstOhneSv)}</b></td><td style="background:#D4E8FF"><b>${fmtEur(kstSoll)}</b></td></tr>`;
+    html+=kstRows.join('');
+    html+=`<tr class="kst-sub"><td class="l" colspan="11" style="text-align:right;padding-right:12px">Sollbestand ${curKst} (${N}/12):</td><td style="background:#C5DCFF">${fmtEur(kstSoll)}</td></tr>`;
+    grandSoll+=kstSoll; grandMonat+=kstMonat; grandAgSv+=kstAgSv; grandOhneSv+=kstOhneSv;
+  }
+
+  rows.forEach(e=>{
+    const kst=e.kst||'— unbekannt';
+    if(kst!==curKst){flushKst();curKst=kst;kstSoll=0;kstMonat=0;kstAgSv=0;kstOhneSv=0;kstRows=[];}
+    kstMonat+=e.monatsBrutto; kstAgSv+=e.agSvKum; kstOhneSv+=e.rstOhneSv; kstSoll+=e.rstSollbestand;
+    const artBg=e.bonusart==='Tantieme'?'#EBF3FF':'#FFF3CD';
+    const artClr=e.bonusart==='Tantieme'?'#1A56DB':'#856404';
+    kstRows.push(`<tr>
+      <td class="l">${e.pers_nr}</td>
+      <td class="l" style="font-size:11px;color:var(--muted)">${kst}</td>
+      <td class="l"><span style="font-size:10px;padding:1px 6px;border-radius:8px;background:${artBg};color:${artClr}">${e.bonusart}</span></td>
+      <td>${fmtEur(e.jahresZiel)}</td>
+      <td>${(e.erfuell*100).toFixed(0)} %</td>
+      <td>${fmtEur(e.jahresBrutto)}</td>
+      <td style="color:var(--blue)">${fmtEur(e.monatsBrutto)}</td>
+      <td style="font-weight:600">${N}</td>
+      <td>${e.zusatz.toFixed(2)}</td>
+      <td>${fmtEur(e.agSvKum)}</td>
+      <td style="font-weight:700;background:#FFF9E6;color:#5D4037">${fmtEur(e.rstOhneSv)}</td>
+      <td style="font-weight:800;background:#EEF6FF">${fmtEur(e.rstSollbestand)}</td>
+    </tr>`);
+  });
+  flushKst();
+  html+=`<tr class="grand"><td class="l" colspan="6">GESAMT</td><td>${fmtEur(grandMonat)}</td>
+    <td>${N}</td><td></td><td>${fmtEur(grandAgSv)}</td>
+    <td style="background:#FFF3CD;font-weight:800">${fmtEur(grandOhneSv)}</td>
+    <td>${fmtEur(grandSoll)}</td></tr>`;
+  tbody.innerHTML=html;
+
+  const nextYear=new Date().getFullYear()+1;
+  document.getElementById('bonus-badge').textContent=
+    `${rows.length} MA · Sollbestand ${moLabel}: ${fmtEur(grandSoll)} € · Auszahlung Apr ${nextYear}`;
+  document.getElementById('bonus-badge').className='badge info';
+  window._bonusGrand=grandSoll;   // KST-Tab nutzt Sollbestand
+  window._bonusMonat=grandMonat;
+  window._bonusSv=grandAgSv;
+}
+
+// ─── KST-ÜBERSICHT ───────────────────────────────────────────────────────────
+function renderKst(){
+  renderUeKalk();
+  renderBonus();
+
+  // ÜStd-Summen je KST
+  const bewMonat=getBewMonat();
+  const agSvSatzKst=(parseFloat(document.getElementById('p-agsv').value)||21.15)/100;
+  const erfuell=(parseFloat(document.getElementById('p-erfuell').value)||100)/100;
+  const byKst={};
+
+  // Überstunden — AG-SV für alle MA mit Vergütungsvereinbarung (nicht noOT)
+  ROWS.forEach(r=>{
+    const s=STAMM_MAP[r.pers_nr]||{};
+    const kst=s.kst||'— unbekannt';
+    const art=s.art||null;
+    const noOT=s.ue_verg!==undefined ? !s.ue_verg : isAT(art);
+    const stdsatz=parseFloat(s.stundensatz)||null;
+    const stunden=r.months[bewMonat]??null;
+    let rst=0; // AT-MA / kein ÜStd-Vertrag → 0
+    if(!noOT&&stdsatz!=null&&stunden!=null){
+      const gesKosten=stdsatz*(1+agSvSatzFor(s,agSvSatzKst));
+      rst=stunden*gesKosten;
+    }
+    if(!byKst[kst]) byKst[kst]={kst,ueN:0,ueNoOT:0,ueRst:0,bonusN:0,bonusRst:0};
+    byKst[kst].ueN++;
+    if(noOT) byKst[kst].ueNoOT=(byKst[kst].ueNoOT||0)+1;
+    byKst[kst].ueRst+=rst;
+  });
+
+  // Bonus/Tantieme — RST-Sollbestand N/12 kumuliert (Auszahlung April Folgejahr)
+  const N=getLabelMonatNr(bewMonat); // Monatsnummer aus Label "07/202x" → 7
+  const stammArr=Object.values(STAMM_MAP);
+  stammArr.filter(s=>(parseFloat(s.tantieme)||0)>0||(parseFloat(s.erfolgsbeteiligung)||0)>0).forEach(s=>{
+    const kst=s.kst||'— unbekannt';
+    const isTantieme=(parseFloat(s.tantieme)||0)>0;
+    const jahresZiel=parseFloat(isTantieme?s.tantieme:s.erfolgsbeteiligung)||0;
+    const zusatz=parseFloat(s.zusatz_sv)||1.0;
+    const jahresBrutto=jahresZiel*erfuell;
+    // RST-Sollbestand = N × (1/12 × Jahresbonus × Zusatz-SV)
+    const rstSollbestand=(jahresBrutto/12)*(1+svRate(zusatz))*N;
+    if(!byKst[kst]) byKst[kst]={kst,ueN:0,ueNoOT:0,ueRst:0,bonusN:0,bonusRst:0};
+    byKst[kst].bonusN++;
+    byKst[kst].bonusRst+=rstSollbestand;
+  });
+
+  const sorted=Object.values(byKst).sort((a,b)=>a.kst.localeCompare(b.kst,'de'));
+  let grandUe=0,grandBonus=0;
+  let html=sorted.map(g=>{
+    grandUe+=g.ueRst; grandBonus+=g.bonusRst;
+    const gesamt=g.ueRst+g.bonusRst;
+    const noOTlabel=g.ueNoOT?` <span style="font-size:10px;color:#888">(${g.ueNoOT} AT)</span>`:'';
+    return`<tr>
+      <td class="l" style="font-weight:700;color:var(--navy)">${g.kst}</td>
+      <td>${g.ueN||'—'}${noOTlabel}</td><td>${fmtEur(g.ueRst)||'—'}</td>
+      <td>${g.bonusN||'—'}</td><td>${fmtEur(g.bonusRst)||'—'}</td>
+      <td style="font-weight:700">${fmtEur(gesamt)}</td>
+    </tr>`;
+  }).join('');
+  html+=`<tr class="grand"><td class="l">GESAMT</td><td colspan="1"></td><td>${fmtEur(grandUe)}</td><td></td><td>${fmtEur(grandBonus)}</td><td>${fmtEur(grandUe+grandBonus)}</td></tr>`;
+  document.getElementById('kst-tbody').innerHTML=html;
+
+  document.getElementById('kst-badge').textContent=sorted.length+' KST';
+  document.getElementById('kst-badge').className='badge info';
+
+  // KPI-Box
+  const kpiPanel=document.getElementById('kpi-panel');
+  const kpiGrid=document.getElementById('kpi-grid');
+  kpiPanel.style.display='block';
+  const kpiStyle='background:#F4F7FB;border:1px solid var(--line);border-radius:8px;padding:12px 16px;';
+  const kpiLabel='font-size:11px;color:var(--muted);font-weight:700;text-transform:uppercase;';
+  const kpiVal='font-size:20px;font-weight:800;color:var(--navy);margin-top:4px;';
+  const N2=getLabelMonatNr(bewMonat);
+  const nextYear=new Date().getFullYear()+1;
+  const moLbl=MONTH_LABELS[bewMonat]||('Monat '+N2);
+  kpiGrid.innerHTML=[
+    ['RST Überstunden (aktuell)',fmtEur(grandUe)+' €'],
+    [`RST Tantieme/Bonus Sollbestand (${N2}/12)`,fmtEur(grandBonus)+' €<div style="font-size:11px;color:var(--muted);margin-top:2px">Stand '+moLbl+' · Auszahlung Apr '+nextYear+'</div>'],
+    ['RST Gesamt',fmtEur(grandUe+grandBonus)+' €'],
+  ].map(([l,v])=>`<div style="${kpiStyle}"><div style="${kpiLabel}">${l}</div><div style="${kpiVal}">${v}</div></div>`).join('');
+}
+
+// ─── CRUD ───────────────────────────────────────────────────────────────────
+async function saveToDb(){
+  await dbSave('ueberstunden_raw','data',{rows:ROWS,labels:MONTH_LABELS,currentMonth:CURRENT_MONTH,manualEdits:true,ts:Date.now()});
+}
+function buildMonthInputs(months){
+  const grid=document.getElementById('months-grid');
+  const n=MONTH_LABELS.length||12;
+  grid.innerHTML=Array.from({length:n},(_,i)=>`
+    <div class="month-group${i===CURRENT_MONTH?' current':''}">
+      <label>${MONTH_LABELS[i]||MONATE[i]}</label>
+      <input type="number" id="f-mo-${i}" value="${months&&months[i]!=null?months[i]:''}" placeholder="0,00" step="0.25">
+    </div>`).join('');
+}
+let EDIT_IDX=null;
+function openModal(idx){
+  EDIT_IDX=idx;const isNew=idx===-1;
+  document.getElementById('modal-title').textContent=isNew?'Neuer Eintrag':'Eintrag bearbeiten';
+  document.getElementById('btn-delete').style.display=isNew?'none':'inline-flex';
+  const r=isNew?{pers_nr:'',name:'',months:[]}:ROWS[idx];
+  document.getElementById('f-pers_nr').value=r.pers_nr||'';
+  document.getElementById('f-pers_nr').readOnly=!isNew;
+  document.getElementById('f-pers_nr').style.background=isNew?'':'#F8FAFD';
+  document.getElementById('f-name').value=r.name||'';
+  buildMonthInputs(r.months||[]);
+  document.getElementById('modal-bg').classList.add('open');
+  setTimeout(()=>document.getElementById(isNew?'f-pers_nr':'f-name').focus(),80);
+}
+function closeModal(){document.getElementById('modal-bg').classList.remove('open');EDIT_IDX=null;}
+async function saveRow(){
+  const pers_nr=document.getElementById('f-pers_nr').value.trim();
+  const name=document.getElementById('f-name').value.trim();
+  if(!pers_nr||!name){showStatus('❌ Personalnummer und Name sind Pflichtfelder.','error');return;}
+  const n=MONTH_LABELS.length||12;
+  const months=Array.from({length:n},(_,i)=>{
+    const v=document.getElementById('f-mo-'+i)?.value;
+    return v!==''&&v!=null?parseFloat(v)||0:null;
+  });
+  const row={pers_nr,name,months};
+  if(EDIT_IDX===-1){
+    if(ROWS.some(r=>r.pers_nr===pers_nr)){showStatus('❌ Personalnummer bereits vorhanden.','error');return;}
+    ROWS.push(row);
+  } else {ROWS[EDIT_IDX]=row;}
+  await saveToDb();
+  buildHeader(); renderTable(); updateBadge();
+  closeModal(); showStatus('✅ Gespeichert.','success');
+}
+async function deleteRow(){
+  if(!confirm('Eintrag "'+ROWS[EDIT_IDX].name+'" wirklich löschen?'))return;
+  ROWS.splice(EDIT_IDX,1);
+  await saveToDb();
+  buildHeader(); renderTable(); updateBadge();
+  closeModal(); showStatus('🗑 Eintrag gelöscht.','success');
+}
+
+// ─── DETAILANSICHT ───────────────────────────────────────────────────────────
+function renderDetailUe(){
+  const wrap=document.getElementById('detail-wrap');
+  if(!ROWS.length){
+    wrap.innerHTML='<p style="color:var(--muted);text-align:center;padding:30px">Keine Überstunden-Daten vorhanden.</p>';
+    return;
+  }
+  const q=(document.getElementById('detail-search').value||'').trim().toLowerCase();
+
+  // Bewertungsmonat + AG-SV-Satz aus Kalkulation-Parametern übernehmen
+  const agSvSatz=(parseFloat(document.getElementById('p-agsv').value)||21.15)/100;
+  const bewMonat=getBewMonat();
+
+  // Anreichern + berechnen; nur Personen mit Bewegung im gewählten Monat anzeigen
+  const enriched=ROWS
+    .filter(r=>!q||String(r.pers_nr).toLowerCase().includes(q)||String(r.name||'').toLowerCase().includes(q))
+    .map(r=>{
+      const s=STAMM_MAP[r.pers_nr]||{};
+      const kst=s.kst||'—';
+      const art=s.art||'AN';
+      const noOT=s.ue_verg!==undefined?!s.ue_verg:isAT(art);
+      const stdsatz=parseFloat(s.stundensatz)||null;
+      const stunden=r.months[bewMonat]??null;
+      let agSvStd=null,gesKosten=null,rstAgSv=null,rst=null;
+      if(!noOT){
+        if(stdsatz!=null){
+          agSvStd=stdsatz*agSvSatzFor(s,agSvSatz);
+          gesKosten=stdsatz+agSvStd;
+        }
+        if(gesKosten!=null&&stunden!=null) rst=stunden*gesKosten;
+        if(agSvStd!=null&&stunden!=null)   rstAgSv=stunden*agSvStd;
+      } else {
+        rst=0; rstAgSv=0;
+      }
+      return{...r,kst,art,noOT,stdsatz,agSvStd,gesKosten,stunden,rstAgSv,rst};
+    })
+    .filter(r=>r.stunden!=null)   // nur Personen mit Bewegung im gewählten Monat
+    .sort((a,b)=>(a.kst||'ZZZ').localeCompare(b.kst||'ZZZ','de')||(a.pers_nr||'').localeCompare(b.pers_nr||''));
+
+  if(!enriched.length){
+    wrap.innerHTML='<p style="color:var(--muted);text-align:center;padding:30px">Keine Treffer.</p>';
+    return;
+  }
+
+  const mLabel=MONTH_LABELS[bewMonat]||String(bewMonat+1).padStart(2,'0');
+  const thSt='padding:9px 12px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);background:#F7F8FA;border-bottom:2px solid var(--line);white-space:nowrap;text-align:right;';
+  const thStL='padding:9px 12px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);background:#F7F8FA;border-bottom:2px solid var(--line);white-space:nowrap;text-align:left;';
+  const tdN=(v,dec=2)=>v!=null?`<td style="text-align:right;padding:7px 12px;font-size:13px;font-weight:600;color:var(--navy)">${fmtNum(v,dec)}</td>`:`<td style="text-align:right;padding:7px 12px;color:var(--muted)">—</td>`;
+  const tdE=(v)=>v!=null?`<td style="text-align:right;padding:7px 12px;font-size:13px;font-weight:600;color:var(--navy)">${fmtEur(v)}</td>`:`<td style="text-align:right;padding:7px 12px;color:var(--muted)">—</td>`;
+  const tdBlue=(v)=>v!=null?`<td style="text-align:right;padding:7px 12px;font-size:13px;font-weight:900;color:#1D4ED8;background:#EFF6FF">${fmtEur(v)}</td>`:`<td style="text-align:right;padding:7px 12px;color:var(--muted);background:#EFF6FF">—</td>`;
+
+  let html=`<div style="overflow-x:auto">
+  <table style="width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden">
+    <thead><tr>
+      <th style="${thStL}">Pers-Nr.</th>
+      <th style="${thStL}">KST</th>
+      <th style="${thStL}">Art</th>
+      <th style="${thSt}" title="Monat: ${mLabel}">Off. Std. (${mLabel})</th>
+      <th style="${thSt}">Stundensatz (€)</th>
+      <th style="${thSt}">AG-SV/Std. (€)</th>
+      <th style="${thSt}">Gesamtkostensatz (€)</th>
+      <th style="padding:9px 12px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;background:#E8F4E8;border-bottom:2px solid #27AE60;white-space:nowrap;text-align:right;">RST AG-SV (€)</th>
+      <th style="padding:9px 12px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;background:#DBEAFE;border-bottom:2px solid #2563EB;white-space:nowrap;text-align:right;">RST Gesamt (€)</th>
+      <th style="${thSt}">Status</th>
+    </tr></thead>
+    <tbody>`;
+
+  let curKst=null,i=0;
+  let sumStd=0,sumRstAgSv=0,sumRst=0;
+
+  enriched.forEach(r=>{
+    const odd=i++%2===0?'background:#FAFBFC':'background:#fff';
+    if(r.kst!==curKst){
+      curKst=r.kst;
+      html+=`<tr><td colspan="10" style="padding:6px 12px 3px;font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;background:#F0F2F5;border-top:1px solid var(--line)">KST ${curKst}</td></tr>`;
+    }
+    if(r.stunden!=null&&!r.noOT) sumStd+=r.stunden;
+    sumRstAgSv+=(r.rstAgSv||0);
+    sumRst+=(r.rst||0);
+
+    const artColor=r.art&&r.art.toUpperCase().startsWith('AT')?'#856404':'#267A4D';
+    const statusBadge=r.noOT
+      ?`<span class="badge warn" style="font-size:10px">AT / kein ÜV</span>`
+      :(r.stunden==null||r.stdsatz==null)
+        ?`<span class="badge warn" style="font-size:10px">⚠ Daten fehlen</span>`
+        :`<span class="badge ok" style="font-size:10px">✓ ok</span>`;
+
+    if(r.noOT){
+      html+=`<tr style="${odd}">
+        <td style="padding:7px 12px;font-size:13px;font-weight:800;color:var(--navy)">${r.pers_nr}</td>
+        <td style="padding:7px 12px;font-size:11px;color:var(--muted)">${r.kst}</td>
+        <td style="padding:7px 12px;font-size:11px;font-weight:700;color:${artColor}">${r.art||'AN'}</td>
+        <td style="text-align:right;padding:7px 12px;color:var(--muted)">${r.stunden!=null?fmtNum(r.stunden,2):'—'}</td>
+        <td colspan="4" style="text-align:center;padding:7px 12px;font-size:11px;color:var(--muted);font-style:italic">keine Überstunden-Vergütungsvereinbarung</td>
+        <td style="text-align:right;padding:7px 12px;font-size:13px;font-weight:700;color:var(--muted);background:#EFF6FF">0,00</td>
+        <td style="padding:7px 12px">${statusBadge}</td>
+      </tr>`;
+    } else {
+      html+=`<tr style="${odd}">
+        <td style="padding:7px 12px;font-size:13px;font-weight:800;color:var(--navy)">${r.pers_nr}</td>
+        <td style="padding:7px 12px;font-size:11px;color:var(--muted)">${r.kst}</td>
+        <td style="padding:7px 12px;font-size:11px;font-weight:700;color:${artColor}">${r.art||'AN'}</td>
+        ${tdN(r.stunden,2)}
+        ${tdE(r.stdsatz)}
+        ${tdE(r.agSvStd)}
+        ${tdE(r.gesKosten)}
+        <td style="text-align:right;padding:7px 12px;font-size:13px;font-weight:600;color:#1A6E37;background:#F0FFF4">${r.rstAgSv!=null?fmtEur(r.rstAgSv):'—'}</td>
+        ${tdBlue(r.rst)}
+        <td style="padding:7px 12px">${statusBadge}</td>
+      </tr>`;
+    }
+  });
+
+  // Summenzeile
+  html+=`<tr style="background:#EAF6EE;border-top:2px solid #27AE60">
+    <td colspan="3" style="padding:8px 12px;font-size:12px;font-weight:700;color:var(--navy)">GESAMT (${enriched.length} Personen)</td>
+    <td style="text-align:right;padding:8px 12px;font-size:13px;font-weight:700;color:var(--navy)">${fmtNum(sumStd,2)}</td>
+    <td colspan="3"></td>
+    <td style="text-align:right;padding:8px 12px;font-size:13px;font-weight:700;color:#1A6E37;background:#F0FFF4">${fmtEur(sumRstAgSv)}</td>
+    <td style="text-align:right;padding:8px 12px;font-size:14px;font-weight:900;color:#1D4ED8;background:#DBEAFE">${fmtEur(sumRst)}</td>
+    <td></td>
+  </tr>`;
+
+  html+=`</tbody></table></div>`;
+  wrap.innerHTML=html;
+}
+
+loadAndRender().then(()=>{
+  initSidebarPeriod();
+  // Kurze Verzögerung damit alle Render-Funktionen initialisiert sind
+  setTimeout(()=>{const p=gLoadPeriod();applyPeriodToPage(p.monat,p.jahr);},50);
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<script>
+if(location.protocol==='file:'){
+  var _fn=(location.pathname.split('/').pop()||location.pathname.split('\\').pop());
+  location.replace('http://localhost:8000/cockpit/'+_fn+location.search+location.hash);
+}
+</script>
+<title>YCONN | Einstellungen</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--navy:#17365D;--blue:#2F75B5;--bg:#F4F7FB;--white:#fff;--line:#D9E2F0;--muted:#6B7A99;--ok:#1E7E34;--err:#C0392B;}
+html,body{height:100%;font-family:"Segoe UI",Arial,sans-serif;font-size:14px;background:var(--bg);}
+.sidebar{width:250px;background:linear-gradient(180deg,#17365D 0%,#204C78 100%);color:white;padding:22px 16px;position:fixed;inset:0 auto 0 0;overflow-y:auto;z-index:100;}
+.brand{font-weight:800;font-size:27px;letter-spacing:1px;padding:4px 10px 22px;border-bottom:1px solid rgba(255,255,255,.16);color:#fff;}
+.brand span{color:#7FD7D7;}
+.nav{margin-top:22px;}
+.nav a{display:flex;align-items:center;gap:11px;padding:12px 13px;margin:5px 0;color:#E8F0F8;text-decoration:none;border-radius:9px;font-size:14px;font-weight:500;transition:background .15s,color .15s;}
+.nav a:hover:not(.active){background:rgba(255,255,255,.10);color:#fff;}
+.nav a.active{background:#FFFFFF;color:#17365D;font-weight:700;}
+.nav-grp{display:block;font-size:10px;text-transform:uppercase;color:rgba(255,255,255,.45);padding:10px 13px 3px;letter-spacing:.5px;}
+.content{margin-left:250px;padding:24px 28px;min-height:100vh;}
+.page-header{margin-bottom:28px;}
+.page-header h1{font-size:22px;color:var(--navy);font-weight:800;}
+.page-header p{color:var(--muted);font-size:13px;margin-top:3px;}
+.panel{background:var(--white);border:1px solid var(--line);border-radius:12px;margin-bottom:20px;}
+.panel-head{padding:14px 20px;border-bottom:1px solid var(--line);}
+.panel-head h2{font-size:14px;color:var(--navy);font-weight:700;}
+.panel-body{padding:20px;}
+.setting-row{display:flex;align-items:flex-start;gap:24px;padding:16px 0;border-bottom:1px solid var(--line);}
+.setting-row:last-child{border-bottom:none;}
+.setting-info{flex:1;min-width:0;}
+.setting-info label{font-size:13px;font-weight:700;color:var(--navy);display:block;margin-bottom:3px;}
+.setting-info p{font-size:12px;color:var(--muted);line-height:1.5;}
+.setting-ctrl{flex-shrink:0;width:280px;}
+.pw-field{position:relative;display:flex;gap:8px;align-items:center;}
+.pw-field input{flex:1;padding:8px 36px 8px 10px;border:1px solid var(--line);border-radius:7px;font-size:13px;font-family:inherit;transition:border-color .15s;}
+.pw-field input:focus{outline:none;border-color:var(--blue);}
+.pw-eye{position:absolute;right:10px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;color:var(--muted);font-size:14px;padding:2px;}
+.pw-eye:hover{color:var(--navy);}
+.pw-hint{font-size:11px;color:var(--muted);margin-top:5px;}
+.pw-hint.ok{color:var(--ok);}
+.pw-hint.err{color:var(--err);}
+.btn{padding:8px 18px;border-radius:7px;border:1px solid var(--line);font-size:13px;font-weight:600;cursor:pointer;font-family:inherit;transition:background .15s;}
+.btn.primary{background:var(--blue);color:#fff;border-color:var(--blue);}
+.btn.primary:hover{background:#1A5FA8;}
+.btn.secondary{background:#fff;color:var(--navy);}
+.btn.secondary:hover{background:#F0F5FA;}
+.btn.danger{background:#FFF0F0;color:var(--err);border-color:#F5C6C6;}
+.btn.danger:hover{background:#FDDCDC;}
+#status-bar{padding:10px 16px;border-radius:8px;font-size:13px;margin-bottom:18px;display:none;font-weight:500;}
+#status-bar.success{background:#E6F4EA;color:var(--ok);}
+#status-bar.error{background:#FDECEA;color:var(--err);}
+.curr-pw-row{display:flex;align-items:center;gap:8px;margin-bottom:12px;}
+.curr-pw-row label{font-size:12px;font-weight:600;color:var(--navy);white-space:nowrap;}
+</style>
+</head>
+<body>
+<aside class="sidebar">
+  <div class="brand">Y<span>CONN</span></div>
+  <div class="nav">
+    <a href="startseite.html">▦ Dashboard</a>
+    <a href="personal-stammdaten.html">◫ Stammdaten</a>
+    <a href="personal-kalkulation.html#import">📁 Dateien &amp; Import</a>
+    <a href="personal-resturlaub.html">🏖 Resturlaub</a>
+    <a href="personal-ueberstunden.html">⏱ Überstunden</a>
+    <a href="personal-kalkulation.html">👥 Personal-Rückstellungen</a>
+    <a href="output-buchungsliste.html">📊 Buchungsliste</a>
+    <a href="#">▤ Controlling</a>
+    <a href="#">⇄ SAP Buchungen</a>
+    <a href="#">✓ Freigaben</a>
+    <a class="active" href="einstellungen.html">⚙ Einstellungen</a>
+  </div>
+</aside>
+
+<div class="content">
+  <div class="page-header">
+    <h1>⚙ Einstellungen</h1>
+    <p>YCONN Cockpit · Konfiguration und Sicherheitseinstellungen</p>
+  </div>
+
+  <div id="status-bar"></div>
+
+  <!-- Sicherheit -->
+  <div class="panel">
+    <div class="panel-head">
+      <h2>🔐 Sicherheit</h2>
+    </div>
+    <div class="panel-body">
+
+      <div class="setting-row">
+        <div class="setting-info">
+          <label>Passwort für Beträge anzeigen</label>
+          <p>Mit diesem Passwort werden anonymisierte Beträge in den Personal-Stammdaten freigegeben. Standardwert: <b>0435</b></p>
+        </div>
+        <div class="setting-ctrl">
+          <!-- Aktuell gespeichertes Passwort (sichtbar) -->
+          <div style="margin-bottom:12px;background:#F4F7FB;border:1px solid var(--line);border-radius:8px;padding:10px 14px;">
+            <label style="color:var(--muted);font-size:11px;font-weight:600;display:block;margin-bottom:6px">AKTUELL GESPEICHERTES PASSWORT</label>
+            <span id="curr-display" style="font-size:15px;font-weight:700;color:var(--navy);letter-spacing:2px"></span>
+          </div>
+          <!-- Neues Passwort — als Klartext damit kein Autofill-Problem -->
+          <div style="margin-bottom:8px">
+            <label style="font-size:11px;font-weight:600;color:var(--muted);display:block;margin-bottom:4px">NEUES PASSWORT</label>
+            <input type="text" id="new-pw" placeholder="Neues Passwort eingeben…"
+              autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
+              oninput="validateNewPw()"
+              style="width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:7px;font-size:14px;font-family:inherit;font-weight:600;letter-spacing:1px">
+          </div>
+          <!-- Bestätigung -->
+          <div style="margin-bottom:12px">
+            <label style="font-size:11px;font-weight:600;color:var(--muted);display:block;margin-bottom:4px">BESTÄTIGEN</label>
+            <input type="text" id="new-pw2" placeholder="Passwort wiederholen…"
+              autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
+              oninput="validateNewPw()" onkeydown="if(event.key==='Enter')savePw()"
+              style="width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:7px;font-size:14px;font-family:inherit;font-weight:600;letter-spacing:1px">
+            <div class="pw-hint" id="pw-match-hint" style="margin-top:5px"></div>
+          </div>
+          <div style="display:flex;gap:8px">
+            <button class="btn primary" onclick="savePw()">💾 Speichern</button>
+            <button class="btn danger" onclick="resetPw()">↩ Auf 0435 zurücksetzen</button>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Info -->
+  <div class="panel">
+    <div class="panel-head">
+      <h2>ℹ Info</h2>
+    </div>
+    <div class="panel-body">
+      <div class="setting-row">
+        <div class="setting-info">
+          <label>Gespeichertes Passwort löschen</label>
+          <p>Setzt alle Einstellungen auf Werkseinstellungen zurück. Das Passwort wird wieder <b>0435</b>.</p>
+        </div>
+        <div class="setting-ctrl" style="padding-top:4px">
+          <button class="btn danger" onclick="resetPw()">🗑 Alle Einstellungen zurücksetzen</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const PW_KEY = 'YCONN_amts_pw';
+const DEFAULT_PW = '0435';
+
+function getCurrentPw(){
+  return localStorage.getItem(PW_KEY) || DEFAULT_PW;
+}
+
+function showStatus(msg, type){
+  const el = document.getElementById('status-bar');
+  el.textContent = msg;
+  el.className = type;
+  el.style.display = 'block';
+  setTimeout(()=>{ el.style.display='none'; }, 4000);
+}
+
+function toggleEye(inputId, btn){
+  const inp = document.getElementById(inputId);
+  if(inp.type === 'password'){ inp.type='text'; btn.textContent='🙈'; }
+  else { inp.type='password'; btn.textContent='👁'; }
+}
+
+function refreshDisplay(){
+  document.getElementById('curr-display').textContent = getCurrentPw();
+}
+
+function validateNewPw(){
+  const a = document.getElementById('new-pw').value;
+  const b = document.getElementById('new-pw2').value;
+  const hint = document.getElementById('pw-match-hint');
+  if(!b){ hint.textContent=''; hint.className='pw-hint'; return; }
+  if(a===b){ hint.textContent='✓ Passwörter stimmen überein'; hint.className='pw-hint ok'; }
+  else      { hint.textContent='✗ Passwörter stimmen nicht überein'; hint.className='pw-hint err'; }
+}
+
+function savePw(){
+  const newPw  = document.getElementById('new-pw').value.trim();
+  const newPw2 = document.getElementById('new-pw2').value.trim();
+  if(!newPw){
+    showStatus('❌ Neues Passwort darf nicht leer sein.', 'error');
+    document.getElementById('new-pw').focus();
+    return;
+  }
+  if(newPw !== newPw2){
+    showStatus('❌ Passwörter stimmen nicht überein.', 'error');
+    document.getElementById('new-pw2').focus();
+    return;
+  }
+  localStorage.setItem(PW_KEY, newPw);
+  document.getElementById('new-pw').value  = '';
+  document.getElementById('new-pw2').value = '';
+  document.getElementById('pw-match-hint').textContent = '';
+  refreshDisplay();
+  showStatus('✅ Passwort gespeichert: "' + newPw + '"', 'success');
+}
+
+function resetPw(){
+  if(!confirm('Passwort auf "0435" zurücksetzen?')){ return; }
+  localStorage.removeItem(PW_KEY);
+  document.getElementById('new-pw').value  = '';
+  document.getElementById('new-pw2').value = '';
+  document.getElementById('pw-match-hint').textContent = '';
+  refreshDisplay();
+  showStatus('↩ Passwort zurückgesetzt auf: 0435', 'success');
+}
+
+refreshDisplay();
+</script>
+</body>
+</html>

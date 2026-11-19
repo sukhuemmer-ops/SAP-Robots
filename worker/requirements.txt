@@ -2,11 +2,13 @@ requests==2.32.3
 cryptography>=42.0.0
 python-dotenv==1.0.1
 openpyxl==3.1.5
+reportlab>=4.0.0
 flask==3.0.3
 flask-cors==5.0.0
 pyodbc==5.1.0
 anthropic>=0.30.0
 openai>=1.30.0
+paramiko>=3.4.0
 
 # Nur auf Windows-Workern mit SAP NW RFC SDK noetig:
 # pywin32==306

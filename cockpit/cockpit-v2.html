@@ -310,9 +310,7 @@ code{background:var(--bg3);padding:1px 6px;border-radius:4px;font-size:12px;colo
         </div>
         <div class="grid" id="connGrid"></div>
         <div class="card" style="margin-top:18px;background:#fef3c7;border-color:#fcd34d;color:#78350f">
-          <b>Sicherheitshinweis:</b> Dieses Cockpit speichert Verbindungsdaten lokal im Browser (localStorage).
-          Passwoerter, Client-Secrets und Zertifikate gehoeren <b>nicht</b> in dieses Feld &mdash; setze stattdessen die Vault-Referenz
-          (z. B. <code>azure-kv://sap-prd/RPA_AP_SERVICE</code>) und loese sie im Worker zur Laufzeit auf.
+          <b>Sicherheitshinweis:</b> Dieses Cockpit speichert Verbindungsdaten lokal im Browser (localStorage). Passwoerter, Client-Secrets und Zertifikate gehoeren nicht in dieses Feld &mdash; setze stattdessen die Vault-Referenz (z. B. <code>azure-kv://sap-prd/RPA_AP_SERVICE</code>) und loese sie im Worker zur Laufzeit auf.
         </div>
       </div>
       <div id="connDetailView" style="display:none"></div>
@@ -390,7 +388,7 @@ code{background:var(--bg3);padding:1px 6px;border-radius:4px;font-size:12px;colo
   function showError(msg){
     var box = document.getElementById("errBox");
     box.style.display = "block";
-    box.textContent = "Fehler beim Initialisieren:\n\n" + msg;
+    box.textContent = T("Fehler beim Initialisieren:") + "\n\n" + msg;
     var loading = document.getElementById("loadingBox");
     if (loading) loading.style.display = "none";
   }
@@ -721,7 +719,7 @@ code{background:var(--bg3);padding:1px 6px;border-radius:4px;font-size:12px;colo
       var errCount = tasks.filter(function(t){ return t.lastStatus==="error"; }).length;
       var schedCount = state.schedules.filter(function(s){ var t = findTask(s.taskId); return t && t.robot===r.id && s.active; }).length;
       var conns = (state.connections||[]).filter(function(c){ return c.assignedRobots && c.assignedRobots.indexOf(r.id)>=0; });
-      var connHtml = conns.length ? conns.map(function(c){ return "<span class=\"badge " + (c.env==="PRD"?"fail":c.env==="QAS"?"warn":"ok") + "\">" + esc(c.name) + "</span>"; }).join(" ") : "<span class=\"muted\">keine zugewiesen</span>";
+      var connHtml = conns.length ? conns.map(function(c){ return "<span class=\"badge " + (c.env==="PRD"?"fail":c.env==="QAS"?"warn":"ok") + "\">" + esc(c.name) + "</span>"; }).join(" ") : "<span class=\"muted\">" + T("keine zugewiesen") + "</span>";
 
       var card = document.createElement("div");
       card.className = "card robot-card";
@@ -729,16 +727,16 @@ code{background:var(--bg3);padding:1px 6px;border-radius:4px;font-size:12px;colo
         "<h3><span class=\"dot " + dotClass + "\"></span> " + r.name + " <span class=\"badge " + r.cls + "\">" + r.id + "</span></h3>" +
         "<div class=\"domain\">" + r.domain + "</div>" +
         "<div class=\"stats\">" +
-          "<div><b>" + tasks.length + "</b>Aufgaben</div>" +
-          "<div><b>" + schedCount   + "</b>Geplant</div>" +
+          "<div><b>" + tasks.length + "</b>" + T("Aufgaben") + "</div>" +
+          "<div><b>" + schedCount   + "</b>" + T("Geplant") + "</div>" +
           "<div><b>" + okCount      + "</b>OK</div>" +
-          "<div><b>" + errCount     + "</b>Fehler</div>" +
+          "<div><b>" + errCount     + "</b>" + T("Fehler") + "</div>" +
         "</div>" +
-        "<div class=\"muted\" style=\"font-size:11px;margin-bottom:8px\">Verbindungen: " + connHtml + "</div>" +
+        "<div class=\"muted\" style=\"font-size:11px;margin-bottom:8px\">" + T("Verbindungen: ") + connHtml + "</div>" +
         "<div class=\"row\">" +
-          "<button class=\"btn primary small\" data-act=\"run-robot\" data-robot=\"" + r.id + "\">Alle starten</button>" +
-          "<button class=\"btn small\"          data-act=\"stop-robot\" data-robot=\"" + r.id + "\">Stoppen</button>" +
-          "<button class=\"btn small\"          data-act=\"filter-tasks\" data-robot=\"" + r.id + "\">Aufgaben</button>" +
+          "<button class=\"btn primary small\" data-act=\"run-robot\" data-robot=\"" + r.id + "\">" + T("Alle starten") + "</button>" +
+          "<button class=\"btn small\"          data-act=\"stop-robot\" data-robot=\"" + r.id + "\">" + T("Stoppen") + "</button>" +
+          "<button class=\"btn small\"          data-act=\"filter-tasks\" data-robot=\"" + r.id + "\">" + T("Aufgaben") + "</button>" +
         "</div>";
       grid.appendChild(card);
     });
@@ -749,22 +747,22 @@ code{background:var(--bg3);padding:1px 6px;border-radius:4px;font-size:12px;colo
     var tb = document.querySelector("#taskTable tbody"); tb.innerHTML = "";
     state.tasks.filter(function(t){ return filter==="all" || t.robot===filter; }).forEach(function(t){
       var r = findRobot(t.robot);
-      var status = t.running ? "<span class=\"badge run\">Laeuft</span>"
+      var status = t.running ? "<span class=\"badge run\">" + T("Laeuft") + "</span>"
                 : t.lastStatus==="ok"    ? "<span class=\"badge ok\">OK</span>"
-                : t.lastStatus==="error" ? "<span class=\"badge fail\">Fehler</span>"
-                : "<span class=\"badge pend\">Offen</span>";
+                : t.lastStatus==="error" ? "<span class=\"badge fail\">" + T("Fehler") + "</span>"
+                : "<span class=\"badge pend\">" + T("Offen") + "</span>";
       var tr = document.createElement("tr");
       tr.innerHTML =
         "<td><span class=\"badge " + r.cls + "\">" + r.id + "</span></td>" +
-        "<td><b>" + esc(t.name) + "</b><br><span class=\"muted\">" + esc(t.desc||"") + "</span></td>" +
+        "<td><b>" + esc(T(t.name)) + "</b><br><span class=\"muted\">" + esc(T(t.desc||"")) + "</span></td>" +
         "<td><code>" + esc(t.tcode) + "</code></td>" +
         "<td>" + esc(t.method) + "</td>" +
         "<td>" + (t.lastRun ? new Date(t.lastRun).toLocaleString("de-DE") : "&mdash;") + "</td>" +
         "<td>" + status + "</td>" +
         "<td><div class=\"row\">" +
-          "<button class=\"btn small primary\" data-act=\"run-task\"   data-id=\"" + t.id + "\">Start</button>" +
-          "<button class=\"btn small\"         data-act=\"sched\"      data-id=\"" + t.id + "\">Plan</button>" +
-          "<button class=\"btn small\"         data-act=\"config-task\" data-id=\"" + t.id + "\">Konfig</button>" +
+          "<button class=\"btn small primary\" data-act=\"run-task\"   data-id=\"" + t.id + "\">" + T("Start") + "</button>" +
+          "<button class=\"btn small\"         data-act=\"sched\"      data-id=\"" + t.id + "\">" + T("Plan") + "</button>" +
+          "<button class=\"btn small\"         data-act=\"config-task\" data-id=\"" + t.id + "\">" + T("Konfig") + "</button>" +
           "<button class=\"btn small danger\"  data-act=\"del-task\"   data-id=\"" + t.id + "\">X</button>" +
         "</div></td>";
       tb.appendChild(tr);
@@ -794,20 +792,20 @@ code{background:var(--bg3);padding:1px 6px;border-radius:4px;font-size:12px;colo
     view.innerHTML =
       "<div class=\"detail-head\">" +
         "<div>" +
-          "<button class=\"btn\" data-act=\"close-detail\" style=\"margin-bottom:8px\">&larr; Zurueck</button>" +
-          "<h2><span class=\"badge " + r.cls + "\">" + r.id + "</span> " + esc(t.name) + "</h2>" +
+          "<button class=\"btn\" data-act=\"close-detail\" style=\"margin-bottom:8px\">&larr; " + T("Zurueck") + "</button>" +
+          "<h2><span class=\"badge " + r.cls + "\">" + r.id + "</span> " + esc(T(t.name)) + "</h2>" +
           "<div class=\"meta\">" + esc(r.name) + " &middot; " + esc(r.domain) + " &middot; <code>" + esc(t.tcode) + "</code> &middot; " + esc(t.method) + "</div>" +
         "</div>" +
         "<div class=\"row\">" +
-          "<button class=\"btn primary\" data-act=\"run-task\" data-id=\"" + t.id + "\">Jetzt starten</button>" +
-          "<button class=\"btn\" data-act=\"sched\" data-id=\"" + t.id + "\">Zeitplan</button>" +
+          "<button class=\"btn primary\" data-act=\"run-task\" data-id=\"" + t.id + "\">" + T("Jetzt starten") + "</button>" +
+          "<button class=\"btn\" data-act=\"sched\" data-id=\"" + t.id + "\">" + T("Zeitplan") + "</button>" +
         "</div>" +
       "</div>" +
       "<div class=\"subtabs\" id=\"subtabs\">" +
-        "<button class=\"subtab " + (currentSubtab==="general"?"active":"") + "\" data-sub=\"general\">Allgemein</button>" +
-        "<button class=\"subtab " + (currentSubtab==="params"?"active":"")  + "\" data-sub=\"params\">Parameter (" + (t.params||[]).length + ")</button>" +
+        "<button class=\"subtab " + (currentSubtab==="general"?"active":"") + "\" data-sub=\"general\">" + T("Allgemein") + "</button>" +
+        "<button class=\"subtab " + (currentSubtab==="params"?"active":"")  + "\" data-sub=\"params\">" + T("Parameter") + " (" + (t.params||[]).length + ")</button>" +
         "<button class=\"subtab " + (currentSubtab==="workflow"?"active":"")+ "\" data-sub=\"workflow\">Workflow (" + (t.workflow||[]).length + ")</button>" +
-        "<button class=\"subtab " + (currentSubtab==="notify"?"active":"")  + "\" data-sub=\"notify\">Benachrichtigungen</button>" +
+        "<button class=\"subtab " + (currentSubtab==="notify"?"active":"")  + "\" data-sub=\"notify\">" + T("Benachrichtigungen") + "</button>" +
         "<button class=\"subtab " + (currentSubtab==="sla"?"active":"")     + "\" data-sub=\"sla\">SLA</button>" +
       "</div>" +
       "<div id=\"subContent\"></div>";
@@ -826,13 +824,13 @@ code{background:var(--bg3);padding:1px 6px;border-radius:4px;font-size:12px;colo
       "<div class=\"grid2\">" +
         "<div><label>Robot</label><select data-bind=\"robot\">" +
           ROBOTS.map(function(r){ return "<option value=\"" + r.id + "\"" + (t.robot===r.id?" selected":"") + ">" + r.name + " (" + r.domain + ")</option>"; }).join("") + "</select></div>" +
-        "<div><label>Methode</label><select data-bind=\"method\">" +
+        "<div><label>" + T("Methode") + "</label><select data-bind=\"method\">" +
           ["GUI","BAPI","OData","Batch"].map(function(m){ return "<option value=\"" + m + "\"" + (t.method===m?" selected":"") + ">" + m + "</option>"; }).join("") + "</select></div>" +
       "</div>" +
-      "<label>Aufgabenname</label><input type=\"text\" data-bind=\"name\" value=\"" + esc(t.name) + "\">" +
-      "<label>SAP Transaktion / BAPI</label><input type=\"text\" data-bind=\"tcode\" value=\"" + esc(t.tcode) + "\">" +
-      "<label>Beschreibung</label><textarea data-bind=\"desc\" rows=\"4\">" + esc(t.desc||"") + "</textarea>" +
-      "<div style=\"margin-top:14px\"><button class=\"btn primary\" data-act=\"save-general\">Speichern</button></div>" +
+      "<label>" + T("Aufgabenname") + "</label><input type=\"text\" data-bind=\"name\" value=\"" + esc(t.name) + "\">" +
+      "<label>" + T("SAP Transaktion / BAPI") + "</label><input type=\"text\" data-bind=\"tcode\" value=\"" + esc(t.tcode) + "\">" +
+      "<label>" + T("Beschreibung") + "</label><textarea data-bind=\"desc\" rows=\"4\">" + esc(t.desc||"") + "</textarea>" +
+      "<div style=\"margin-top:14px\"><button class=\"btn primary\" data-act=\"save-general\">" + T("Speichern") + "</button></div>" +
     "</div>";
   }
   function renderParams(t){
@@ -841,23 +839,23 @@ code{background:var(--bg3);padding:1px 6px;border-radius:4px;font-size:12px;colo
       if (p.type === "select") {
         ctrl = "<select data-param=\"" + idx + "\">" + p.opts.map(function(o){
           var val = String(o).split(" ")[0];
-          return "<option value=\"" + esc(val) + "\"" + (String(p.value)===val?" selected":"") + ">" + esc(o) + "</option>";
+          return "<option value=\"" + esc(val) + "\"" + (String(p.value)===val?" selected":"") + ">" + esc(T(o)) + "</option>";
         }).join("") + "</select>";
       } else if (p.type === "boolean") {
-        ctrl = "<select data-param=\"" + idx + "\"><option value=\"true\"" + (String(p.value)==="true"?" selected":"") + ">Ja</option><option value=\"false\"" + (String(p.value)!=="true"?" selected":"") + ">Nein</option></select>";
+        ctrl = "<select data-param=\"" + idx + "\"><option value=\"true\"" + (String(p.value)==="true"?" selected":"") + ">" + T("Ja") + "</option><option value=\"false\"" + (String(p.value)!=="true"?" selected":"") + ">" + T("Nein") + "</option></select>";
       } else {
         ctrl = "<input type=\"" + p.type + "\" data-param=\"" + idx + "\" value=\"" + esc(p.value) + "\">";
       }
       return "<div class=\"param-row\">" +
-        "<div><label style=\"margin:0\">" + esc(p.label) + "</label><div class=\"muted\" style=\"font-size:11px\"><code>" + esc(p.key) + "</code></div></div>" +
+        "<div><label style=\"margin:0\">" + esc(T(p.label)) + "</label><div class=\"muted\" style=\"font-size:11px\"><code>" + esc(p.key) + "</code></div></div>" +
         "<div>" + ctrl + "</div>" +
         "<button class=\"btn small danger\" data-act=\"del-param\" data-idx=\"" + idx + "\">X</button>" +
       "</div>";
     }).join("");
-    return "<div class=\"card\">" + (rows || "<div class=\"muted\">Keine Parameter.</div>") +
+    return "<div class=\"card\">" + (rows || "<div class=\"muted\">" + T("Keine Parameter.") + "</div>") +
       "<div style=\"display:flex;gap:8px;margin-top:14px;flex-wrap:wrap\">" +
-        "<button class=\"btn\" data-act=\"add-param\">+ Parameter</button>" +
-        "<button class=\"btn primary\" data-act=\"save-params\">Speichern</button>" +
+        "<button class=\"btn\" data-act=\"add-param\">" + T("+ Parameter") + "</button>" +
+        "<button class=\"btn primary\" data-act=\"save-params\">" + T("Speichern") + "</button>" +
       "</div></div>";
   }
   function renderWorkflow(t){
@@ -871,79 +869,79 @@ code{background:var(--bg3);padding:1px 6px;border-radius:4px;font-size:12px;colo
           "<button class=\"btn small danger\" data-act=\"wf-del\" data-idx=\"" + idx + "\">X</button>" +
         "</div>" +
         "<div class=\"step-meta\">" +
-          "<div><label>Aktion</label><input type=\"text\" data-wf=\"" + idx + "\" data-field=\"action\" value=\"" + esc(s.action) + "\"></div>" +
-          "<div><label>Fehler-Verhalten</label><select data-wf=\"" + idx + "\" data-field=\"on_error\">" + errOpts.map(function(o){ return "<option value=\"" + o[0] + "\"" + (s.on_error===o[0]?" selected":"") + ">" + o[1] + "</option>"; }).join("") + "</select></div>" +
+          "<div><label>" + T("Aktion") + "</label><input type=\"text\" data-wf=\"" + idx + "\" data-field=\"action\" value=\"" + esc(s.action) + "\"></div>" +
+          "<div><label>" + T("Fehler-Verhalten") + "</label><select data-wf=\"" + idx + "\" data-field=\"on_error\">" + errOpts.map(function(o){ return "<option value=\"" + o[0] + "\"" + (s.on_error===o[0]?" selected":"") + ">" + o[1] + "</option>"; }).join("") + "</select></div>" +
           "<div></div>" +
         "</div></div>";
     }).join("");
-    return "<div>" + (steps || "<div class=\"card muted\">Keine Workflow-Schritte.</div>") +
+    return "<div>" + (steps || "<div class=\"card muted\">" + T("Keine Workflow-Schritte.") + "</div>") +
       "<div style=\"display:flex;gap:8px;margin-top:10px;flex-wrap:wrap\">" +
-        "<button class=\"btn\" data-act=\"add-wf\">+ Schritt</button>" +
-        "<button class=\"btn primary\" data-act=\"save-wf\">Speichern</button>" +
+        "<button class=\"btn\" data-act=\"add-wf\">" + T("+ Schritt") + "</button>" +
+        "<button class=\"btn primary\" data-act=\"save-wf\">" + T("Speichern") + "</button>" +
       "</div></div>";
   }
   function renderNotify(t){
     var n = t.notify || { on_success:[], on_error:[], on_warning:[] };
     function field(key, label){
       var v = (n[key]||[]).join(", ");
-      return "<label>" + label + "</label><input type=\"text\" data-notify=\"" + key + "\" value=\"" + esc(v) + "\" placeholder=\"komma-getrennt\">";
+      return "<label>" + label + "</label><input type=\"text\" data-notify=\"" + key + "\" value=\"" + esc(v) + "\" placeholder=\"" + T("komma-getrennt") + "\">";
     }
     return "<div class=\"card\">" +
-      field("on_success","<span class=\"pill ok\">Bei Erfolg</span>") +
-      field("on_error","<span class=\"pill err\">Bei Fehler</span>") +
-      field("on_warning","<span class=\"pill warn\">Bei Warnung</span>") +
-      "<div style=\"margin-top:14px\"><button class=\"btn primary\" data-act=\"save-notify\">Speichern</button></div></div>";
+      field("on_success","<span class=\"pill ok\">" + T("Bei Erfolg") + "</span>") +
+      field("on_error","<span class=\"pill err\">" + T("Bei Fehler") + "</span>") +
+      field("on_warning","<span class=\"pill warn\">" + T("Bei Warnung") + "</span>") +
+      "<div style=\"margin-top:14px\"><button class=\"btn primary\" data-act=\"save-notify\">" + T("Speichern") + "</button></div></div>";
   }
   function renderSLA(t){
     var s = t.sla || { max_duration_min:30, retry_count:3, timeout_sec:1800 };
     return "<div class=\"card\"><div class=\"grid3\">" +
-      "<div><label>Max. Laufzeit (Min)</label><input type=\"number\" data-sla=\"max_duration_min\" value=\"" + esc(s.max_duration_min) + "\"></div>" +
+      "<div><label>" + T("Max. Laufzeit (Min)") + "</label><input type=\"number\" data-sla=\"max_duration_min\" value=\"" + esc(s.max_duration_min) + "\"></div>" +
       "<div><label>Retries</label><input type=\"number\" data-sla=\"retry_count\" value=\"" + esc(s.retry_count) + "\"></div>" +
-      "<div><label>Timeout (Sek)</label><input type=\"number\" data-sla=\"timeout_sec\" value=\"" + esc(s.timeout_sec) + "\"></div>" +
-    "</div><div style=\"margin-top:14px\"><button class=\"btn primary\" data-act=\"save-sla\">Speichern</button></div></div>";
+      "<div><label>" + T("Timeout (Sek)") + "</label><input type=\"number\" data-sla=\"timeout_sec\" value=\"" + esc(s.timeout_sec) + "\"></div>" +
+    "</div><div style=\"margin-top:14px\"><button class=\"btn primary\" data-act=\"save-sla\">" + T("Speichern") + "</button></div></div>";
   }
 
   function saveGeneral(){
     var t = getCurrentTask(); if (!t) return;
     document.querySelectorAll("[data-bind]").forEach(function(el){ t[el.getAttribute("data-bind")] = el.value; });
-    save(); log("info","Allgemein gespeichert: " + t.name); renderTaskDetail();
+    save(); log("info", T("Allgemein gespeichert:") + " " + t.name); renderTaskDetail();
   }
   function saveParams(){
     var t = getCurrentTask(); if (!t) return;
     (t.params||[]).forEach(function(p, idx){ var el = document.querySelector("[data-param=\"" + idx + "\"]"); if (el) p.value = el.value; });
-    save(); log("info","Parameter gespeichert: " + t.name); renderTaskDetail();
+    save(); log("info", T("Parameter gespeichert:") + " " + t.name); renderTaskDetail();
   }
   function addParam(){
     var t = getCurrentTask(); if (!t) return;
     if (!t.params) t.params = [];
-    var key = prompt("Parameter-Key:"); if (!key) return;
-    var label = prompt("Anzeigename:", key) || key;
+    var key = prompt(T("Parameter-Key:")); if (!key) return;
+    var label = prompt(T("Anzeigename:"), key) || key;
     t.params.push(P(key,label,"text",""));
     save(); renderTaskDetail();
   }
-  function delParam(idx){ var t = getCurrentTask(); if (!t || !confirm("Parameter loeschen?")) return; t.params.splice(idx,1); save(); renderTaskDetail(); }
+  function delParam(idx){ var t = getCurrentTask(); if (!t || !confirm(T("Parameter loeschen?"))) return; t.params.splice(idx,1); save(); renderTaskDetail(); }
   function saveWorkflow(){
     var t = getCurrentTask(); if (!t) return;
     (t.workflow||[]).forEach(function(s, idx){
       ["name","action","on_error"].forEach(function(f){ var el = document.querySelector("[data-wf=\"" + idx + "\"][data-field=\"" + f + "\"]"); if (el) s[f] = el.value; });
       s.step = idx+1;
     });
-    save(); log("info","Workflow gespeichert: " + t.name); renderTaskDetail();
+    save(); log("info", T("Workflow gespeichert:") + " " + t.name); renderTaskDetail();
   }
   function addWf(){ var t = getCurrentTask(); if (!t) return; if (!t.workflow) t.workflow = []; t.workflow.push({step:t.workflow.length+1,name:"Neuer Schritt",action:"",on_error:"stop"}); save(); renderTaskDetail(); }
-  function delWf(idx){ var t = getCurrentTask(); if (!t || !confirm("Schritt loeschen?")) return; t.workflow.splice(idx,1); t.workflow.forEach(function(s,i){ s.step=i+1; }); save(); renderTaskDetail(); }
+  function delWf(idx){ var t = getCurrentTask(); if (!t || !confirm(T("Schritt loeschen?"))) return; t.workflow.splice(idx,1); t.workflow.forEach(function(s,i){ s.step=i+1; }); save(); renderTaskDetail(); }
   function moveWf(idx, dir){ var t = getCurrentTask(); if (!t || !t.workflow) return; var j = idx+dir; if (j<0||j>=t.workflow.length) return; var tmp = t.workflow[idx]; t.workflow[idx] = t.workflow[j]; t.workflow[j] = tmp; t.workflow.forEach(function(s,i){ s.step=i+1; }); save(); renderTaskDetail(); }
   function saveNotify(){
     var t = getCurrentTask(); if (!t) return;
     if (!t.notify) t.notify = {};
     ["on_success","on_error","on_warning"].forEach(function(k){ var el = document.querySelector("[data-notify=\"" + k + "\"]"); if (el) t.notify[k] = el.value.split(",").map(function(s){return s.trim();}).filter(Boolean); });
-    save(); log("info","Benachrichtigungen gespeichert: " + t.name); renderTaskDetail();
+    save(); log("info", T("Benachrichtigungen gespeichert:") + " " + t.name); renderTaskDetail();
   }
   function saveSLA(){
     var t = getCurrentTask(); if (!t) return;
     if (!t.sla) t.sla = {};
     ["max_duration_min","retry_count","timeout_sec"].forEach(function(k){ var el = document.querySelector("[data-sla=\"" + k + "\"]"); if (el) t.sla[k] = Number(el.value)||0; });
-    save(); log("info","SLA gespeichert: " + t.name); renderTaskDetail();
+    save(); log("info", T("SLA gespeichert:") + " " + t.name); renderTaskDetail();
   }
 
   // ---------- VERBINDUNGEN ----------
@@ -953,31 +951,31 @@ code{background:var(--bg3);padding:1px 6px;border-radius:4px;font-size:12px;colo
   function renderConnections(){
     var grid = document.getElementById("connGrid"); grid.innerHTML = "";
     var conns = state.connections || [];
-    if (conns.length === 0){ grid.innerHTML = "<div class=\"card muted\" style=\"grid-column:1/-1;text-align:center\">Noch keine Verbindungen.</div>"; return; }
+    if (conns.length === 0){ grid.innerHTML = "<div class=\"card muted\" style=\"grid-column:1/-1;text-align:center\">" + T("Noch keine Verbindungen.") + "</div>"; return; }
     conns.forEach(function(c){
       var dot = c.lastTest && c.lastTest.ok === true ? "dot running" : c.lastTest && c.lastTest.ok === false ? "dot error" : "dot idle";
       var hostLabel = "";
-      if (c.type === "RFC")   hostLabel = (c.rfc.ashost || c.rfc.mshost || "(kein Host)") + " &middot; Mandant " + (c.rfc.client || "?");
-      if (c.type === "GUI")   hostLabel = "Saplogon: " + esc(c.gui.saplogon || "(keine)");
-      if (c.type === "OData") hostLabel = esc(c.odata.baseUrl || "(keine URL)");
+      if (c.type === "RFC")   hostLabel = (c.rfc.ashost || c.rfc.mshost || T("(kein Host)")) + " &middot; " + T("Mandant") + " " + (c.rfc.client || "?");
+      if (c.type === "GUI")   hostLabel = "Saplogon: " + esc(c.gui.saplogon || T("(keine)"));
+      if (c.type === "OData") hostLabel = esc(c.odata.baseUrl || T("(keine URL)"));
       var robotBadges = (c.assignedRobots && c.assignedRobots.length) ? c.assignedRobots.map(function(rid){ return "<span class=\"badge " + rid.toLowerCase() + "\">" + rid + "</span>"; }).join(" ") : "<span class=\"muted\">&mdash;</span>";
-      var testLine = c.lastTest && c.lastTest.ts ? ("Letzter Test: " + new Date(c.lastTest.ts).toLocaleString("de-DE") + " &mdash; " + esc(c.lastTest.message)) : "Noch nicht getestet";
+      var testLine = c.lastTest && c.lastTest.ts ? (T("Letzter Test:") + " " + new Date(c.lastTest.ts).toLocaleString("de-DE") + " &mdash; " + esc(c.lastTest.message)) : T("Noch nicht getestet");
 
       var card = document.createElement("div");
       card.className = "card";
       card.innerHTML =
         "<div style=\"display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:6px\">" +
           "<div><h3 style=\"margin:0;font-size:15px\"><span class=\"" + dot + "\"></span> " + esc(c.name) + "</h3>" +
-          "<div class=\"muted\" style=\"font-size:11px;margin-top:2px\">" + typeLabel(c.type) + (c.active?"":" &middot; <b>INAKTIV</b>") + "</div></div>" +
+          "<div class=\"muted\" style=\"font-size:11px;margin-top:2px\">" + typeLabel(c.type) + (c.active?"":" &middot; <b>" + T("INAKTIV") + "</b>") + "</div></div>" +
           "<span class=\"env-pill\" style=\"background:" + envColor(c.env) + "\">" + c.env + "</span>" +
         "</div>" +
         "<div class=\"muted\" style=\"font-size:12px;margin:8px 0\">" + hostLabel + "</div>" +
-        "<div style=\"font-size:11px;margin-bottom:6px\">Zugewiesen: " + robotBadges + "</div>" +
+        "<div style=\"font-size:11px;margin-bottom:6px\">" + T("Zugewiesen:") + " " + robotBadges + "</div>" +
         "<div class=\"muted\" style=\"font-size:11px\">" + testLine + "</div>" +
         "<div class=\"row\" style=\"margin-top:10px\">" +
-          "<button class=\"btn small primary\" data-act=\"test-conn\"   data-id=\"" + c.id + "\">Testen</button>" +
-          "<button class=\"btn small\"         data-act=\"edit-conn\"   data-id=\"" + c.id + "\">Bearbeiten</button>" +
-          "<button class=\"btn small\"         data-act=\"toggle-conn\" data-id=\"" + c.id + "\">" + (c.active?"Deaktivieren":"Aktivieren") + "</button>" +
+          "<button class=\"btn small primary\" data-act=\"test-conn\"   data-id=\"" + c.id + "\">" + T("Testen") + "</button>" +
+          "<button class=\"btn small\"         data-act=\"edit-conn\"   data-id=\"" + c.id + "\">" + T("Bearbeiten") + "</button>" +
+          "<button class=\"btn small\"         data-act=\"toggle-conn\" data-id=\"" + c.id + "\">" + (c.active?T("Deaktivieren"):T("Aktivieren")) + "</button>" +
           "<button class=\"btn small danger\"  data-act=\"del-conn\"    data-id=\"" + c.id + "\">X</button>" +
         "</div>";
       grid.appendChild(card);
@@ -1005,18 +1003,18 @@ code{background:var(--bg3);padding:1px 6px;border-radius:4px;font-size:12px;colo
     v.innerHTML =
       "<div class=\"detail-head\">" +
         "<div>" +
-          "<button class=\"btn\" data-act=\"close-conn-detail\" style=\"margin-bottom:8px\">&larr; Zurueck</button>" +
+          "<button class=\"btn\" data-act=\"close-conn-detail\" style=\"margin-bottom:8px\">&larr; " + T("Zurueck") + "</button>" +
           "<h2>" + esc(c.name) + " <span class=\"env-pill\" style=\"background:" + envColor(c.env) + "\">" + c.env + "</span></h2>" +
           "<div class=\"meta\">" + typeLabel(c.type) + " &middot; ID: <code>" + c.id + "</code></div>" +
         "</div>" +
-        "<div class=\"row\"><button class=\"btn primary\" data-act=\"test-conn\" data-id=\"" + c.id + "\">Verbindung testen</button></div>" +
+        "<div class=\"row\"><button class=\"btn primary\" data-act=\"test-conn\" data-id=\"" + c.id + "\">" + T("Verbindung testen") + "</button></div>" +
       "</div>" +
       "<div class=\"subtabs\" id=\"connSubtabs\">" +
-        "<button class=\"subtab " + (currentConnSubtab==="general"?"active":"") + "\" data-csub=\"general\">Allgemein</button>" +
-        "<button class=\"subtab " + (currentConnSubtab==="conn"?"active":"")    + "\" data-csub=\"conn\">Verbindung</button>" +
-        "<button class=\"subtab " + (currentConnSubtab==="auth"?"active":"")    + "\" data-csub=\"auth\">Authentifizierung &amp; SNC</button>" +
-        "<button class=\"subtab " + (currentConnSubtab==="assign"?"active":"")  + "\" data-csub=\"assign\">Zuordnung Robots</button>" +
-        "<button class=\"subtab " + (currentConnSubtab==="test"?"active":"")    + "\" data-csub=\"test\">Test &amp; Status</button>" +
+        "<button class=\"subtab " + (currentConnSubtab==="general"?"active":"") + "\" data-csub=\"general\">" + T("Allgemein") + "</button>" +
+        "<button class=\"subtab " + (currentConnSubtab==="conn"?"active":"")    + "\" data-csub=\"conn\">" + T("Verbindung") + "</button>" +
+        "<button class=\"subtab " + (currentConnSubtab==="auth"?"active":"")    + "\" data-csub=\"auth\">" + T("Authentifizierung &amp; SNC") + "</button>" +
+        "<button class=\"subtab " + (currentConnSubtab==="assign"?"active":"")  + "\" data-csub=\"assign\">" + T("Zuordnung Robots") + "</button>" +
+        "<button class=\"subtab " + (currentConnSubtab==="test"?"active":"")    + "\" data-csub=\"test\">" + T("Test &amp; Status") + "</button>" +
       "</div>" +
       "<div id=\"connSubContent\"></div>";
     renderConnSubtab(c);
@@ -1031,130 +1029,130 @@ code{background:var(--bg3);padding:1px 6px;border-radius:4px;font-size:12px;colo
   }
   function renderConnGeneral(c){
     return "<div class=\"card\"><div class=\"grid3\">" +
-      "<div><label>Anzeigename</label><input type=\"text\" data-cg=\"name\" value=\"" + esc(c.name) + "\"></div>" +
-      "<div><label>Umgebung</label><select data-cg=\"env\">" + ["DEV","QAS","PRD"].map(function(e){ return "<option value=\"" + e + "\"" + (c.env===e?" selected":"") + ">" + e + "</option>"; }).join("") + "</select></div>" +
-      "<div><label>Typ</label><select data-cg=\"type\">" + ["RFC","GUI","OData"].map(function(tp){ return "<option value=\"" + tp + "\"" + (c.type===tp?" selected":"") + ">" + typeLabel(tp) + "</option>"; }).join("") + "</select></div>" +
+      "<div><label>" + T("Anzeigename") + "</label><input type=\"text\" data-cg=\"name\" value=\"" + esc(c.name) + "\"></div>" +
+      "<div><label>" + T("Umgebung") + "</label><select data-cg=\"env\">" + ["DEV","QAS","PRD"].map(function(e){ return "<option value=\"" + e + "\"" + (c.env===e?" selected":"") + ">" + e + "</option>"; }).join("") + "</select></div>" +
+      "<div><label>" + T("Typ") + "</label><select data-cg=\"type\">" + ["RFC","GUI","OData"].map(function(tp){ return "<option value=\"" + tp + "\"" + (c.type===tp?" selected":"") + ">" + typeLabel(tp) + "</option>"; }).join("") + "</select></div>" +
     "</div>" +
-    "<label>Aktiv</label><select data-cg=\"active\"><option value=\"true\"" + (c.active?" selected":"") + ">Ja</option><option value=\"false\"" + (!c.active?" selected":"") + ">Nein</option></select>" +
-    "<div style=\"margin-top:14px\"><button class=\"btn primary\" data-act=\"save-conn-general\">Speichern</button></div></div>";
+    "<label>" + T("Aktiv") + "</label><select data-cg=\"active\"><option value=\"true\"" + (c.active?" selected":"") + ">" + T("Ja") + "</option><option value=\"false\"" + (!c.active?" selected":"") + ">" + T("Nein") + "</option></select>" +
+    "<div style=\"margin-top:14px\"><button class=\"btn primary\" data-act=\"save-conn-general\">" + T("Speichern") + "</button></div></div>";
   }
   function renderConnConn(c){
     if (c.type === "RFC"){
       var r = c.rfc || {};
-      return "<div class=\"card\"><h4 style=\"margin-top:0\">Direkt-Anmeldung (Application Server)</h4>" +
+      return "<div class=\"card\"><h4 style=\"margin-top:0\">" + T("Direkt-Anmeldung (Application Server)") + "</h4>" +
         "<div class=\"grid2\">" +
-          "<div><label>ASHOST (Application Server)</label><input type=\"text\" data-cc=\"rfc.ashost\" value=\"" + esc(r.ashost) + "\" placeholder=\"sapprod01.intern.firma.de\"></div>" +
-          "<div><label>SYSNR (System-Nummer)</label><input type=\"text\" data-cc=\"rfc.sysnr\" value=\"" + esc(r.sysnr) + "\" placeholder=\"00\"></div>" +
-          "<div><label>CLIENT (Mandant)</label><input type=\"text\" data-cc=\"rfc.client\" value=\"" + esc(r.client) + "\" placeholder=\"100\"></div>" +
-          "<div><label>LANG (Sprache)</label><select data-cc=\"rfc.lang\">" + ["DE","EN","FR","ES","IT"].map(function(l){ return "<option value=\"" + l + "\"" + (r.lang===l?" selected":"") + ">" + l + "</option>"; }).join("") + "</select></div>" +
-          "<div><label>SAPID (System-ID)</label><input type=\"text\" data-cc=\"rfc.sapid\" value=\"" + esc(r.sapid) + "\" placeholder=\"PRD\"></div>" +
-          "<div><label>SAProuter (optional)</label><input type=\"text\" data-cc=\"rfc.saprouter\" value=\"" + esc(r.saprouter) + "\" placeholder=\"/H/sapgw.firma.de/S/3299\"></div>" +
+          "<div><label>" + T("ASHOST (Application Server)") + "</label><input type=\"text\" data-cc=\"rfc.ashost\" value=\"" + esc(r.ashost) + "\" placeholder=\"sapprod01.intern.firma.de\"></div>" +
+          "<div><label>" + T("SYSNR (System-Nummer)") + "</label><input type=\"text\" data-cc=\"rfc.sysnr\" value=\"" + esc(r.sysnr) + "\" placeholder=\"00\"></div>" +
+          "<div><label>" + T("CLIENT (Mandant)") + "</label><input type=\"text\" data-cc=\"rfc.client\" value=\"" + esc(r.client) + "\" placeholder=\"100\"></div>" +
+          "<div><label>" + T("LANG (Sprache)") + "</label><select data-cc=\"rfc.lang\">" + ["DE","EN","FR","ES","IT"].map(function(l){ return "<option value=\"" + l + "\"" + (r.lang===l?" selected":"") + ">" + l + "</option>"; }).join("") + "</select></div>" +
+          "<div><label>" + T("SAPID (System-ID)") + "</label><input type=\"text\" data-cc=\"rfc.sapid\" value=\"" + esc(r.sapid) + "\" placeholder=\"PRD\"></div>" +
+          "<div><label>" + T("SAProuter (optional)") + "</label><input type=\"text\" data-cc=\"rfc.saprouter\" value=\"" + esc(r.saprouter) + "\" placeholder=\"/H/sapgw.firma.de/S/3299\"></div>" +
         "</div></div>" +
-      "<div class=\"card\" style=\"margin-top:12px\"><h4 style=\"margin-top:0\">Load-Balancing (optional)</h4>" +
-        "<div class=\"muted\" style=\"margin-bottom:10px\">Statt Direktanmeldung Message-Server (MSHOST + GROUP). ASHOST darf dann leer sein.</div>" +
+      "<div class=\"card\" style=\"margin-top:12px\"><h4 style=\"margin-top:0\">" + T("Load-Balancing (optional)") + "</h4>" +
+        "<div class=\"muted\" style=\"margin-bottom:10px\">" + T("Statt Direktanmeldung Message-Server (MSHOST + GROUP). ASHOST darf dann leer sein.") + "</div>" +
         "<div class=\"grid2\">" +
-          "<div><label>MSHOST (Message-Server)</label><input type=\"text\" data-cc=\"rfc.mshost\" value=\"" + esc(r.mshost) + "\"></div>" +
-          "<div><label>GROUP (Anmeldegruppe)</label><input type=\"text\" data-cc=\"rfc.msgroup\" value=\"" + esc(r.msgroup) + "\" placeholder=\"PUBLIC\"></div>" +
+          "<div><label>" + T("MSHOST (Message-Server)") + "</label><input type=\"text\" data-cc=\"rfc.mshost\" value=\"" + esc(r.mshost) + "\"></div>" +
+          "<div><label>" + T("GROUP (Anmeldegruppe)") + "</label><input type=\"text\" data-cc=\"rfc.msgroup\" value=\"" + esc(r.msgroup) + "\" placeholder=\"PUBLIC\"></div>" +
         "</div></div>" +
-      "<div style=\"margin-top:14px\"><button class=\"btn primary\" data-act=\"save-conn-conn\">Speichern</button></div>";
+      "<div style=\"margin-top:14px\"><button class=\"btn primary\" data-act=\"save-conn-conn\">" + T("Speichern") + "</button></div>";
     }
     if (c.type === "GUI"){
       var g = c.gui || {};
-      return "<div class=\"card\"><h4 style=\"margin-top:0\">SAP GUI Scripting</h4>" +
-        "<div class=\"muted\" style=\"margin-bottom:10px\">Voraussetzung: SAP GUI installiert, Verbindung in SAPLogon, Scripting auf Server (RZ11 sapgui/user_scripting=TRUE) und Client aktiviert.</div>" +
+      return "<div class=\"card\"><h4 style=\"margin-top:0\">" + T("SAP GUI Scripting") + "</h4>" +
+        "<div class=\"muted\" style=\"margin-bottom:10px\">" + T("Voraussetzung: SAP GUI installiert, Verbindung in SAPLogon, Scripting auf Server (RZ11 sapgui/user_scripting=TRUE) und Client aktiviert.") + "</div>" +
         "<div class=\"grid2\">" +
-          "<div><label>SAPLogon-Verbindungsname</label><input type=\"text\" data-cc=\"gui.saplogon\" value=\"" + esc(g.saplogon) + "\" placeholder=\"PRD [public]\"></div>" +
-          "<div><label>Sprache</label><select data-cc=\"gui.lang\">" + ["DE","EN","FR","ES","IT"].map(function(l){ return "<option value=\"" + l + "\"" + (g.lang===l?" selected":"") + ">" + l + "</option>"; }).join("") + "</select></div>" +
-          "<div><label>Auto-Login</label><select data-cc=\"gui.autoLogin\"><option value=\"true\"" + (g.autoLogin?" selected":"") + ">Ja</option><option value=\"false\"" + (!g.autoLogin?" selected":"") + ">Nein (SSO)</option></select></div>" +
-          "<div><label>Wartezeit (Sek)</label><input type=\"number\" data-cc=\"gui.waitForReady\" value=\"" + esc(g.waitForReady||5) + "\"></div>" +
+          "<div><label>" + T("SAPLogon-Verbindungsname") + "</label><input type=\"text\" data-cc=\"gui.saplogon\" value=\"" + esc(g.saplogon) + "\" placeholder=\"PRD [public]\"></div>" +
+          "<div><label>" + T("Sprache") + "</label><select data-cc=\"gui.lang\">" + ["DE","EN","FR","ES","IT"].map(function(l){ return "<option value=\"" + l + "\"" + (g.lang===l?" selected":"") + ">" + l + "</option>"; }).join("") + "</select></div>" +
+          "<div><label>" + T("Auto-Login") + "</label><select data-cc=\"gui.autoLogin\"><option value=\"true\"" + (g.autoLogin?" selected":"") + ">" + T("Ja") + "</option><option value=\"false\"" + (!g.autoLogin?" selected":"") + ">" + T("Nein (SSO)") + "</option></select></div>" +
+          "<div><label>" + T("Wartezeit (Sek)") + "</label><input type=\"number\" data-cc=\"gui.waitForReady\" value=\"" + esc(g.waitForReady||5) + "\"></div>" +
         "</div>" +
-        "<label>Scripting auf Client aktiviert</label><select data-cc=\"gui.scriptingEnabled\"><option value=\"true\"" + (g.scriptingEnabled?" selected":"") + ">Ja</option><option value=\"false\"" + (!g.scriptingEnabled?" selected":"") + ">Nein</option></select>" +
+        "<label>" + T("Scripting auf Client aktiviert") + "</label><select data-cc=\"gui.scriptingEnabled\"><option value=\"true\"" + (g.scriptingEnabled?" selected":"") + ">" + T("Ja") + "</option><option value=\"false\"" + (!g.scriptingEnabled?" selected":"") + ">" + T("Nein") + "</option></select>" +
       "</div>" +
-      "<div style=\"margin-top:14px\"><button class=\"btn primary\" data-act=\"save-conn-conn\">Speichern</button></div>";
+      "<div style=\"margin-top:14px\"><button class=\"btn primary\" data-act=\"save-conn-conn\">" + T("Speichern") + "</button></div>";
     }
     if (c.type === "OData"){
       var o = c.odata || {};
-      return "<div class=\"card\"><h4 style=\"margin-top:0\">OData / REST (S/4HANA)</h4>" +
-        "<label>Basis-URL</label><input type=\"text\" data-cc=\"odata.baseUrl\" value=\"" + esc(o.baseUrl) + "\" placeholder=\"https://s4-api.firma.de/sap/opu/odata/sap/\">" +
+      return "<div class=\"card\"><h4 style=\"margin-top:0\">" + T("OData / REST (S/4HANA)") + "</h4>" +
+        "<label>" + T("Basis-URL") + "</label><input type=\"text\" data-cc=\"odata.baseUrl\" value=\"" + esc(o.baseUrl) + "\" placeholder=\"https://s4-api.firma.de/sap/opu/odata/sap/\">" +
         "<div class=\"grid2\">" +
-          "<div><label>Auth-Methode</label><select data-cc=\"odata.authMethod\">" + ["Basic","OAuth2","Cert","SAML-Bearer"].map(function(a){ return "<option value=\"" + a + "\"" + (o.authMethod===a?" selected":"") + ">" + a + "</option>"; }).join("") + "</select></div>" +
-          "<div><label>TLS-Validierung</label><select data-cc=\"odata.verifyTls\"><option value=\"true\"" + (o.verifyTls?" selected":"") + ">Ja</option><option value=\"false\"" + (!o.verifyTls?" selected":"") + ">Nein</option></select></div>" +
-          "<div><label>Client-ID</label><input type=\"text\" data-cc=\"odata.clientId\" value=\"" + esc(o.clientId) + "\"></div>" +
-          "<div><label>Token-URL (OAuth2)</label><input type=\"text\" data-cc=\"odata.tokenUrl\" value=\"" + esc(o.tokenUrl) + "\"></div>" +
-          "<div><label>Scopes</label><input type=\"text\" data-cc=\"odata.scopes\" value=\"" + esc(o.scopes) + "\" placeholder=\"FI.Read FI.Write\"></div>" +
-          "<div><label>Cert-Pfad</label><input type=\"text\" data-cc=\"odata.certPath\" value=\"" + esc(o.certPath) + "\"></div>" +
+          "<div><label>" + T("Auth-Methode") + "</label><select data-cc=\"odata.authMethod\">" + ["Basic","OAuth2","Cert","SAML-Bearer"].map(function(a){ return "<option value=\"" + a + "\"" + (o.authMethod===a?" selected":"") + ">" + a + "</option>"; }).join("") + "</select></div>" +
+          "<div><label>" + T("TLS-Validierung") + "</label><select data-cc=\"odata.verifyTls\"><option value=\"true\"" + (o.verifyTls?" selected":"") + ">" + T("Ja") + "</option><option value=\"false\"" + (!o.verifyTls?" selected":"") + ">" + T("Nein") + "</option></select></div>" +
+          "<div><label>" + T("Client-ID") + "</label><input type=\"text\" data-cc=\"odata.clientId\" value=\"" + esc(o.clientId) + "\"></div>" +
+          "<div><label>" + T("Token-URL (OAuth2)") + "</label><input type=\"text\" data-cc=\"odata.tokenUrl\" value=\"" + esc(o.tokenUrl) + "\"></div>" +
+          "<div><label>" + T("Scopes") + "</label><input type=\"text\" data-cc=\"odata.scopes\" value=\"" + esc(o.scopes) + "\" placeholder=\"FI.Read FI.Write\"></div>" +
+          "<div><label>" + T("Cert-Pfad") + "</label><input type=\"text\" data-cc=\"odata.certPath\" value=\"" + esc(o.certPath) + "\"></div>" +
         "</div></div>" +
-      "<div style=\"margin-top:14px\"><button class=\"btn primary\" data-act=\"save-conn-conn\">Speichern</button></div>";
+      "<div style=\"margin-top:14px\"><button class=\"btn primary\" data-act=\"save-conn-conn\">" + T("Speichern") + "</button></div>";
     }
-    return "<div class=\"card muted\">Unbekannter Typ.</div>";
+    return "<div class=\"card muted\">" + T("Unbekannter Typ.") + "</div>";
   }
   function renderConnAuth(c){
-    var html = "<div class=\"card\"><h4 style=\"margin-top:0\">Service-User</h4>";
+    var html = "<div class=\"card\"><h4 style=\"margin-top:0\">" + T("Service-User") + "</h4>";
     if (c.type === "RFC"){
       var r = c.rfc || {};
-      html += "<label>SAP-User</label><input type=\"text\" data-cc=\"rfc.user\" value=\"" + esc(r.user) + "\" placeholder=\"RPA_AP_SERVICE\">" +
-        "<label>Passwort-Referenz (Vault)</label><input type=\"text\" data-cc=\"rfc.passwordRef\" value=\"" + esc(r.passwordRef) + "\" placeholder=\"azure-kv://sap-prd/RPA_AP_SERVICE\">" +
-        "<div class=\"muted\" style=\"font-size:11px;margin-top:2px\">URI auf Secret-Store. Der Worker loest dies zur Laufzeit auf.</div>" +
+      html += "<label>" + T("SAP-User") + "</label><input type=\"text\" data-cc=\"rfc.user\" value=\"" + esc(r.user) + "\" placeholder=\"RPA_AP_SERVICE\">" +
+        "<label>" + T("Passwort-Referenz (Vault)") + "</label><input type=\"text\" data-cc=\"rfc.passwordRef\" value=\"" + esc(r.passwordRef) + "\" placeholder=\"azure-kv://sap-prd/RPA_AP_SERVICE\">" +
+        "<div class=\"muted\" style=\"font-size:11px;margin-top:2px\">" + T("URI auf Secret-Store. Der Worker loest dies zur Laufzeit auf.") + "</div>" +
       "</div>" +
-      "<div class=\"card\" style=\"margin-top:12px\"><h4 style=\"margin-top:0\">SNC &mdash; Secure Network Communication</h4>" +
-        "<div class=\"muted\" style=\"margin-bottom:10px\">In PRD verpflichtend: verschluesselte Verbindung und Mutual-Auth via Zertifikat.</div>" +
-        "<label>SNC aktiviert</label><select data-cc=\"rfc.sncEnabled\"><option value=\"true\"" + (r.sncEnabled?" selected":"") + ">Ja</option><option value=\"false\"" + (!r.sncEnabled?" selected":"") + ">Nein</option></select>" +
+      "<div class=\"card\" style=\"margin-top:12px\"><h4 style=\"margin-top:0\">" + T("SNC &mdash; Secure Network Communication") + "</h4>" +
+        "<div class=\"muted\" style=\"margin-bottom:10px\">" + T("In PRD verpflichtend: verschluesselte Verbindung und Mutual-Auth via Zertifikat.") + "</div>" +
+        "<label>" + T("SNC aktiviert") + "</label><select data-cc=\"rfc.sncEnabled\"><option value=\"true\"" + (r.sncEnabled?" selected":"") + ">" + T("Ja") + "</option><option value=\"false\"" + (!r.sncEnabled?" selected":"") + ">" + T("Nein") + "</option></select>" +
         "<div class=\"grid2\">" +
           "<div><label>SNC_LIB</label><input type=\"text\" data-cc=\"rfc.sncLib\" value=\"" + esc(r.sncLib) + "\" placeholder=\"%SECUDIR%/libsapcrypto.dll\"></div>" +
           "<div><label>SNC_QOP</label><select data-cc=\"rfc.sncQop\">" +
-            [["1","1 = Authentifizierung"],["2","2 = Integritaet"],["3","3 = Verschluesselung"],["8","8 = Max verfuegbar"],["9","9 = Max lt. Server"]].map(function(o){ return "<option value=\"" + o[0] + "\"" + (String(r.sncQop)===o[0]?" selected":"") + ">" + o[1] + "</option>"; }).join("") +
+            [["1",T("1 = Authentifizierung")],["2",T("2 = Integritaet")],["3",T("3 = Verschluesselung")],["8",T("8 = Max verfuegbar")],["9",T("9 = Max lt. Server")]].map(function(o){ return "<option value=\"" + o[0] + "\"" + (String(r.sncQop)===o[0]?" selected":"") + ">" + o[1] + "</option>"; }).join("") +
           "</select></div>" +
         "</div>" +
-        "<label>SNC_MYNAME (Client-Zertifikat)</label><input type=\"text\" data-cc=\"rfc.sncMyname\" value=\"" + esc(r.sncMyname) + "\" placeholder=\"p:CN=RPA_PRD,O=Firma,C=DE\">" +
-        "<label>SNC_PARTNERNAME (Server-Zertifikat)</label><input type=\"text\" data-cc=\"rfc.sncPartner\" value=\"" + esc(r.sncPartner) + "\" placeholder=\"p:CN=SAPPRD,O=Firma,C=DE\">" +
+        "<label>" + T("SNC_MYNAME (Client-Zertifikat)") + "</label><input type=\"text\" data-cc=\"rfc.sncMyname\" value=\"" + esc(r.sncMyname) + "\" placeholder=\"p:CN=RPA_PRD,O=Firma,C=DE\">" +
+        "<label>" + T("SNC_PARTNERNAME (Server-Zertifikat)") + "</label><input type=\"text\" data-cc=\"rfc.sncPartner\" value=\"" + esc(r.sncPartner) + "\" placeholder=\"p:CN=SAPPRD,O=Firma,C=DE\">" +
       "</div>";
     } else if (c.type === "GUI"){
       var g = c.gui || {};
-      html += "<label>SAP-User</label><input type=\"text\" data-cc=\"gui.user\" value=\"" + esc(g.user) + "\">" +
-        "<label>Passwort-Referenz (Vault)</label><input type=\"text\" data-cc=\"gui.passwordRef\" value=\"" + esc(g.passwordRef) + "\">" +
+      html += "<label>" + T("SAP-User") + "</label><input type=\"text\" data-cc=\"gui.user\" value=\"" + esc(g.user) + "\">" +
+        "<label>" + T("Passwort-Referenz (Vault)") + "</label><input type=\"text\" data-cc=\"gui.passwordRef\" value=\"" + esc(g.passwordRef) + "\">" +
       "</div>";
     } else if (c.type === "OData"){
       var o = c.odata || {};
-      html += "<label>Client-Secret-Referenz</label><input type=\"text\" data-cc=\"odata.secretRef\" value=\"" + esc(o.secretRef) + "\" placeholder=\"azure-kv://...\">" +
-        "<div class=\"muted\" style=\"font-size:11px\">Basic: User/PW. OAuth2: Client-Secret. Cert: Pfad zum PFX im Verbindungs-Tab.</div>" +
+      html += "<label>" + T("Client-Secret-Referenz") + "</label><input type=\"text\" data-cc=\"odata.secretRef\" value=\"" + esc(o.secretRef) + "\" placeholder=\"azure-kv://...\">" +
+        "<div class=\"muted\" style=\"font-size:11px\">" + T("Basic: User/PW. OAuth2: Client-Secret. Cert: Pfad zum PFX im Verbindungs-Tab.") + "</div>" +
       "</div>";
     }
-    html += "<div style=\"margin-top:14px\"><button class=\"btn primary\" data-act=\"save-conn-auth\">Speichern</button></div>";
+    html += "<div style=\"margin-top:14px\"><button class=\"btn primary\" data-act=\"save-conn-auth\">" + T("Speichern") + "</button></div>";
     return html;
   }
   function renderConnAssign(c){
-    var html = "<div class=\"card\"><h4 style=\"margin-top:0\">Zuordnung zu Robots</h4>" +
-      "<div class=\"muted\" style=\"margin-bottom:10px\">Welche Robots nutzen diese Verbindung?</div><div class=\"grid2\">";
+    var html = "<div class=\"card\"><h4 style=\"margin-top:0\">" + T("Zuordnung zu Robots") + "</h4>" +
+      "<div class=\"muted\" style=\"margin-bottom:10px\">" + T("Welche Robots nutzen diese Verbindung?") + "</div><div class=\"grid2\">";
     ROBOTS.forEach(function(r){
       var checked = (c.assignedRobots||[]).indexOf(r.id) >= 0 ? "checked" : "";
       html += "<label style=\"display:flex;align-items:center;gap:8px;font-weight:normal\"><input type=\"checkbox\" data-ca-robot=\"" + r.id + "\" " + checked + "> <span class=\"badge " + r.cls + "\">" + r.id + "</span> " + esc(r.name) + "</label>";
     });
-    html += "</div><h4 style=\"margin-top:18px\">Anwendbar fuer Methoden</h4><div class=\"row\">";
+    html += "</div><h4 style=\"margin-top:18px\">" + T("Anwendbar fuer Methoden") + "</h4><div class=\"row\">";
     ["BAPI","GUI","OData","Batch"].forEach(function(m){
       var checked = (c.assignedMethods||[]).indexOf(m) >= 0 ? "checked" : "";
       html += "<label style=\"display:flex;align-items:center;gap:6px;font-weight:normal\"><input type=\"checkbox\" data-ca-method=\"" + m + "\" " + checked + "> " + m + "</label>";
     });
-    html += "</div><div style=\"margin-top:14px\"><button class=\"btn primary\" data-act=\"save-conn-assign\">Speichern</button></div></div>";
+    html += "</div><div style=\"margin-top:14px\"><button class=\"btn primary\" data-act=\"save-conn-assign\">" + T("Speichern") + "</button></div></div>";
     return html;
   }
   function renderConnTest(c){
     var t = c.lastTest || {};
-    var statusBox = "<div class=\"muted\">Noch nicht getestet.</div>";
+    var statusBox = "<div class=\"muted\">" + T("Noch nicht getestet.") + "</div>";
     if (t.ts){
       var ok = t.ok === true;
-      statusBox = "<div class=\"card\" style=\"background:" + (ok?"#dcfce7":"#fee2e2") + ";color:" + (ok?"#166534":"#991b1b") + ";border-color:" + (ok?"#86efac":"#fca5a5") + "\"><b>" + (ok?"OK":"FEHLER") + "</b> &middot; " + new Date(t.ts).toLocaleString("de-DE") + "<br>" + esc(t.message||"") + "</div>";
+      statusBox = "<div class=\"card\" style=\"background:" + (ok?"#dcfce7":"#fee2e2") + ";color:" + (ok?"#166534":"#991b1b") + ";border-color:" + (ok?"#86efac":"#fca5a5") + "\"><b>" + (ok?"OK":T("FEHLER")) + "</b> &middot; " + new Date(t.ts).toLocaleString("de-DE") + "<br>" + esc(t.message||"") + "</div>";
     }
     var checks = [];
     if (c.type === "RFC"){
-      checks = [["DNS / Host", !!c.rfc.ashost || !!c.rfc.mshost], ["System-Nummer", !!c.rfc.sysnr], ["Mandant", !!c.rfc.client],
-                ["Service-User", !!c.rfc.user], ["Vault-Referenz", !!c.rfc.passwordRef && c.rfc.passwordRef.indexOf("://")>0],
-                ["SNC in PRD", c.env!=="PRD" || !!c.rfc.sncEnabled]];
+      checks = [[T("DNS / Host"), !!c.rfc.ashost || !!c.rfc.mshost], [T("System-Nummer"), !!c.rfc.sysnr], [T("Mandant"), !!c.rfc.client],
+                [T("Service-User"), !!c.rfc.user], [T("Vault-Referenz"), !!c.rfc.passwordRef && c.rfc.passwordRef.indexOf("://")>0],
+                [T("SNC in PRD"), c.env!=="PRD" || !!c.rfc.sncEnabled]];
     } else if (c.type === "GUI"){
-      checks = [["SAPLogon-Verbindung", !!c.gui.saplogon], ["Scripting freigegeben", !!c.gui.scriptingEnabled],
-                ["Service-User", !!c.gui.user], ["Vault-Referenz", !!c.gui.passwordRef && c.gui.passwordRef.indexOf("://")>0]];
+      checks = [[T("SAPLogon-Verbindung"), !!c.gui.saplogon], [T("Scripting freigegeben"), !!c.gui.scriptingEnabled],
+                [T("Service-User"), !!c.gui.user], [T("Vault-Referenz"), !!c.gui.passwordRef && c.gui.passwordRef.indexOf("://")>0]];
     } else if (c.type === "OData"){
-      checks = [["Basis-URL", !!c.odata.baseUrl && c.odata.baseUrl.indexOf("http")===0], ["TLS in PRD", c.env!=="PRD" || !!c.odata.verifyTls],
-                ["Auth-Methode", !!c.odata.authMethod], ["Secret-Referenz", !!c.odata.secretRef && c.odata.secretRef.indexOf("://")>0]];
+      checks = [[T("Basis-URL"), !!c.odata.baseUrl && c.odata.baseUrl.indexOf("http")===0], [T("TLS in PRD"), c.env!=="PRD" || !!c.odata.verifyTls],
+                [T("Auth-Methode"), !!c.odata.authMethod], [T("Secret-Referenz"), !!c.odata.secretRef && c.odata.secretRef.indexOf("://")>0]];
     }
     var checkHtml = checks.map(function(ch){
       return "<div style=\"display:flex;align-items:center;gap:8px;padding:4px 0\">" +
@@ -1162,10 +1160,10 @@ code{background:var(--bg3);padding:1px 6px;border-radius:4px;font-size:12px;colo
         "<span>" + esc(ch[0]) + "</span></div>";
     }).join("");
     return statusBox +
-      "<div class=\"card\" style=\"margin-top:12px\"><h4 style=\"margin-top:0\">Konfigurations-Checks</h4>" + checkHtml + "</div>" +
-      "<div class=\"card\" style=\"margin-top:12px\"><h4 style=\"margin-top:0\">Verbindungstest</h4>" +
-        "<div class=\"muted\" style=\"margin-bottom:10px\">Im echten Worker: RFC_PING (BAPI), GUI-Session (GUI), $metadata (OData).</div>" +
-        "<button class=\"btn primary\" data-act=\"test-conn\" data-id=\"" + c.id + "\">Test ausfuehren</button>" +
+      "<div class=\"card\" style=\"margin-top:12px\"><h4 style=\"margin-top:0\">" + T("Konfigurations-Checks") + "</h4>" + checkHtml + "</div>" +
+      "<div class=\"card\" style=\"margin-top:12px\"><h4 style=\"margin-top:0\">" + T("Verbindungstest") + "</h4>" +
+        "<div class=\"muted\" style=\"margin-bottom:10px\">" + T("Im echten Worker: RFC_PING (BAPI), GUI-Session (GUI), $metadata (OData).") + "</div>" +
+        "<button class=\"btn primary\" data-act=\"test-conn\" data-id=\"" + c.id + "\">" + T("Test ausfuehren") + "</button>" +
       "</div>";
   }
 
@@ -1180,7 +1178,7 @@ code{background:var(--bg3);padding:1px 6px;border-radius:4px;font-size:12px;colo
       var k = el.getAttribute("data-cg"); var v = el.value;
       if (k === "active") c.active = (v === "true"); else c[k] = v;
     });
-    save(); log("info","Verbindung " + c.name + " gespeichert."); renderConnDetail(); renderConnections();
+    save(); log("info", T("Verbindung") + " " + c.name + " " + T("gespeichert.")); renderConnDetail(); renderConnections();
   }
   function saveConnConn(){
     var c = getCurrentConn(); if (!c) return;
@@ -1189,7 +1187,7 @@ code{background:var(--bg3);padding:1px 6px;border-radius:4px;font-size:12px;colo
       if (v === "true") v = true; else if (v === "false") v = false;
       setNested(c, path, v);
     });
-    save(); log("info","Verbindung " + c.name + " - Technik gespeichert."); renderConnDetail(); renderConnections();
+    save(); log("info", T("Verbindung") + " " + c.name + " - " + T("Technik gespeichert.")); renderConnDetail(); renderConnections();
   }
   function saveConnAuth(){ saveConnConn(); }
   function saveConnAssign(){
@@ -1197,25 +1195,25 @@ code{background:var(--bg3);padding:1px 6px;border-radius:4px;font-size:12px;colo
     var robots=[]; document.querySelectorAll("[data-ca-robot]").forEach(function(el){ if (el.checked) robots.push(el.getAttribute("data-ca-robot")); });
     var methods=[]; document.querySelectorAll("[data-ca-method]").forEach(function(el){ if (el.checked) methods.push(el.getAttribute("data-ca-method")); });
     c.assignedRobots = robots; c.assignedMethods = methods;
-    save(); log("info","Zuordnung " + c.name + " gespeichert."); renderConnDetail(); renderConnections(); renderOverview();
+    save(); log("info", T("Zuordnung") + " " + c.name + " " + T("gespeichert.")); renderConnDetail(); renderConnections(); renderOverview();
   }
   function testConn(id){
     var c = findConn(id); if (!c) return;
-    log("info","Verbindungstest gestartet: " + c.name);
-    var ok = true, msg = "Verbindung erfolgreich (Simulation).";
+    log("info", T("Verbindungstest gestartet:") + " " + c.name);
+    var ok = true, msg = T("Verbindung erfolgreich (Simulation).");
     if (c.type === "RFC"){
-      if (!c.rfc.ashost && !c.rfc.mshost){ ok=false; msg="Weder ASHOST noch MSHOST gesetzt."; }
-      else if (!c.rfc.client){ ok=false; msg="Mandant fehlt."; }
-      else if (!c.rfc.user){   ok=false; msg="Service-User fehlt."; }
-      else if (c.env==="PRD" && !c.rfc.sncEnabled){ ok=false; msg="SNC in PRD verpflichtend."; }
+      if (!c.rfc.ashost && !c.rfc.mshost){ ok=false; msg=T("Weder ASHOST noch MSHOST gesetzt."); }
+      else if (!c.rfc.client){ ok=false; msg=T("Mandant fehlt."); }
+      else if (!c.rfc.user){   ok=false; msg=T("Service-User fehlt."); }
+      else if (c.env==="PRD" && !c.rfc.sncEnabled){ ok=false; msg=T("SNC in PRD verpflichtend."); }
     } else if (c.type === "GUI"){
-      if (!c.gui.saplogon){ ok=false; msg="SAPLogon-Verbindungsname fehlt."; }
-      else if (!c.gui.scriptingEnabled){ ok=false; msg="SAP-GUI-Scripting nicht freigegeben."; }
+      if (!c.gui.saplogon){ ok=false; msg=T("SAPLogon-Verbindungsname fehlt."); }
+      else if (!c.gui.scriptingEnabled){ ok=false; msg=T("SAP-GUI-Scripting nicht freigegeben."); }
     } else if (c.type === "OData"){
-      if (!c.odata.baseUrl){ ok=false; msg="Basis-URL fehlt."; }
-      else if (c.env==="PRD" && !c.odata.verifyTls){ ok=false; msg="TLS-Validierung in PRD verpflichtend."; }
+      if (!c.odata.baseUrl){ ok=false; msg=T("Basis-URL fehlt."); }
+      else if (c.env==="PRD" && !c.odata.verifyTls){ ok=false; msg=T("TLS-Validierung in PRD verpflichtend."); }
     }
-    if (ok && Math.random() < 0.1){ ok=false; msg="Server nicht erreichbar (Simulation)."; }
+    if (ok && Math.random() < 0.1){ ok=false; msg=T("Server nicht erreichbar (Simulation)."); }
     c.lastTest = { ts:new Date().toISOString(), ok:ok, message:msg };
     log(ok?"ok":"err", c.name + ": " + msg);
     save(); renderConnections();
@@ -1226,12 +1224,12 @@ code{background:var(--bg3);padding:1px 6px;border-radius:4px;font-size:12px;colo
   function toggleConn(id){ var c = findConn(id); if (!c) return; c.active = !c.active; save(); renderConnections(); }
   function deleteConn(id){
     var c = findConn(id); if (!c) return;
-    if (!confirm("Verbindung '" + c.name + "' loeschen?")) return;
+    if (!confirm(T("Verbindung") + " '" + c.name + "' " + T("loeschen?"))) return;
     state.connections = state.connections.filter(function(x){ return x.id!==id; });
     save(); closeConnDetail(); renderConnections();
   }
   function addConn(){
-    var name = prompt("Anzeigename der neuen Verbindung:", "SAP-NEU"); if (!name) return;
+    var name = prompt(T("Anzeigename der neuen Verbindung:"), "SAP-NEU"); if (!name) return;
     var newConn = { id:"conn-"+Date.now(), name:name, env:"DEV", type:"RFC", active:true,
       rfc:{ ashost:"", sysnr:"00", client:"100", user:"", passwordRef:"", lang:"DE", saprouter:"", mshost:"", msgroup:"", sapid:"",
             sncEnabled:false, sncLib:"", sncMyname:"", sncPartner:"", sncQop:"3" },
@@ -1245,15 +1243,15 @@ code{background:var(--bg3);padding:1px 6px;border-radius:4px;font-size:12px;colo
   // ---------- Schedule ----------
   function renderSchedTable(){
     var tb = document.querySelector("#schedTable tbody"); tb.innerHTML = "";
-    if (state.schedules.length === 0){ tb.innerHTML = "<tr><td colspan=\"7\" class=\"muted\" style=\"text-align:center;padding:20px\">Keine Zeitplaene.</td></tr>"; return; }
+    if (state.schedules.length === 0){ tb.innerHTML = "<tr><td colspan=\"7\" class=\"muted\" style=\"text-align:center;padding:20px\">" + T("Keine Zeitplaene.") + "</td></tr>"; return; }
     state.schedules.forEach(function(s){
       var t = findTask(s.taskId); if (!t) return;
       var r = findRobot(t.robot);
-      var freqLabel = { daily:"Taeglich", weekly:"Woechentlich", monthly:"Monatlich", period_end:"Periodenende" }[s.freq];
+      var freqLabel = { daily:T("Taeglich"), weekly:T("Woechentlich"), monthly:T("Monatlich"), period_end:T("Periodenende") }[s.freq];
       var tr = document.createElement("tr");
       tr.innerHTML = "<td><span class=\"badge " + r.cls + "\">" + r.id + "</span></td>" +
         "<td>" + esc(t.name) + "</td><td>" + freqLabel + "</td><td>" + s.time + "</td><td>" + nextRun(s) + "</td>" +
-        "<td><label style=\"display:flex;align-items:center;gap:6px\"><input type=\"checkbox\" data-act=\"toggle-sched\" data-id=\"" + s.id + "\" " + (s.active?"checked":"") + "> " + (s.active?"an":"aus") + "</label></td>" +
+        "<td><label style=\"display:flex;align-items:center;gap:6px\"><input type=\"checkbox\" data-act=\"toggle-sched\" data-id=\"" + s.id + "\" " + (s.active?"checked":"") + "> " + (s.active?T("an"):T("aus")) + "</label></td>" +
         "<td><div class=\"row\"><button class=\"btn small\" data-act=\"edit-sched\" data-id=\"" + s.id + "\">Edit</button>" +
         "<button class=\"btn small danger\" data-act=\"del-sched\" data-id=\"" + s.id + "\">X</button></div></td>";
       tb.appendChild(tr);
@@ -1280,7 +1278,7 @@ code{background:var(--bg3);padding:1px 6px;border-radius:4px;font-size:12px;colo
     var filter = document.getElementById("logFilter").value;
     var box = document.getElementById("logBox");
     var lines = state.logs.filter(function(l){ return filter==="all" || l.msg.indexOf(filter)>=0; });
-    if (lines.length===0){ box.textContent = "Noch keine Logs."; return; }
+    if (lines.length===0){ box.textContent = T("Noch keine Logs."); return; }
     box.innerHTML = lines.map(function(l){
       var cls = l.level==="ok"?"ok":l.level==="err"?"err":"info";
       return "<span class=\"ts\">[" + new Date(l.ts).toLocaleString("de-DE") + "]</span> <span class=\"" + cls + "\">" + esc(l.msg) + "</span>";
@@ -1289,28 +1287,28 @@ code{background:var(--bg3);padding:1px 6px;border-radius:4px;font-size:12px;colo
 
   function runTask(id){
     var t = findTask(id); if (!t) return;
-    if (t.running){ log("info", t.name + " laeuft bereits."); return; }
+    if (t.running){ log("info", t.name + " " + T("laeuft bereits.")); return; }
     t.running = true; t.lastStatus = "running";
     log("info", "Start: " + t.robot + " / " + t.name + " (" + t.tcode + ", " + t.method + ")");
     var steps = t.workflow || [];
-    steps.forEach(function(s, i){ setTimeout(function(){ if (!t.running) return; log("info", "  Schritt " + (i+1) + "/" + steps.length + ": " + s.name); }, 200 + i*180); });
+    steps.forEach(function(s, i){ setTimeout(function(){ if (!t.running) return; log("info", "  " + T("Schritt") + " " + (i+1) + "/" + steps.length + ": " + s.name); }, 200 + i*180); });
     save(); renderAll();
     var duration = 1500 + steps.length*180 + Math.random()*1500;
     setTimeout(function(){
       var ok = Math.random() > 0.12;
       t.running = false; t.lastRun = new Date().toISOString(); t.lastStatus = ok ? "ok" : "error";
-      log(ok?"ok":"err", (ok?"OK":"FEHLER") + ": " + t.robot + " / " + t.name + " (" + Math.round(duration) + " ms)");
+      log(ok?"ok":"err", (ok?"OK":T("FEHLER")) + ": " + t.robot + " / " + t.name + " (" + Math.round(duration) + " ms)");
       save(); renderAll();
     }, duration);
   }
   function runRobot(robot){
     var tasks = state.tasks.filter(function(t){ return t.robot===robot; });
-    log("info", "Robot-" + robot + ": starte " + tasks.length + " Aufgaben.");
+    log("info", "Robot-" + robot + ": " + T("starte") + " " + tasks.length + " " + T("Aufgaben."));
     tasks.forEach(function(t,i){ setTimeout(function(){ runTask(t.id); }, i*300); });
   }
   function stopRobot(robot){
     state.tasks.filter(function(t){ return t.robot===robot && t.running; }).forEach(function(t){
-      t.running = false; t.lastStatus = "error"; log("err", t.name + " manuell gestoppt.");
+      t.running = false; t.lastStatus = "error"; log("err", t.name + " " + T("manuell gestoppt."));
     });
     save(); renderAll();
   }
@@ -1332,18 +1330,18 @@ code{background:var(--bg3);padding:1px 6px;border-radius:4px;font-size:12px;colo
       method: document.getElementById("f-method").value,
       desc:   document.getElementById("f-desc").value.trim()
     };
-    if (!data.name){ alert("Bitte Namen angeben."); return; }
+    if (!data.name){ alert(T("Bitte Namen angeben.")); return; }
     var newTask = Object.assign({
       id:"t"+Date.now(), lastRun:null, lastStatus:"pending", running:false,
       params:[], workflow:[], notify:{ on_success:[], on_error:["rpa-ops@firma.de"], on_warning:[] },
       sla:{ max_duration_min:30, retry_count:3, timeout_sec:1800 }
     }, data);
     state.tasks.push(newTask);
-    log("info","Aufgabe " + data.name + " angelegt.");
+    log("info", T("Aufgabe") + " " + data.name + " " + T("angelegt."));
     save(); closeTaskModal(); renderAll();
   }
   function deleteTask(id){
-    if (!confirm("Aufgabe loeschen?")) return;
+    if (!confirm(T("Aufgabe loeschen?"))) return;
     state.tasks = state.tasks.filter(function(t){ return t.id !== id; });
     state.schedules = state.schedules.filter(function(s){ return s.taskId !== id; });
     save(); renderAll();
@@ -1356,7 +1354,7 @@ code{background:var(--bg3);padding:1px 6px;border-radius:4px;font-size:12px;colo
     for (var i=0;i<state.schedules.length;i++) if (state.schedules[i].taskId===taskId){ existing = state.schedules[i]; break; }
     schedContextTaskId = taskId;
     document.getElementById("s-id").value = existing ? existing.id : "";
-    document.getElementById("s-context").innerHTML = "<b>" + t.robot + "</b> &mdash; " + esc(t.name);
+    document.getElementById("s-context").innerHTML = "<b>" + t.robot + "</b> &mdash; " + esc(T(t.name));
     document.getElementById("s-freq").value = existing ? existing.freq : "daily";
     document.getElementById("s-time").value = existing ? existing.time : "07:00";
     document.getElementById("s-active").checked = existing ? existing.active : true;
@@ -1371,7 +1369,7 @@ code{background:var(--bg3);padding:1px 6px;border-radius:4px;font-size:12px;colo
     else { state.schedules.push(Object.assign({ id:"s"+Date.now() }, data)); }
     save(); closeSchedModal(); renderAll();
   }
-  function deleteSched(id){ if (!confirm("Zeitplan loeschen?")) return; state.schedules = state.schedules.filter(function(s){ return s.id !== id; }); save(); renderSchedTable(); }
+  function deleteSched(id){ if (!confirm(T("Zeitplan loeschen?"))) return; state.schedules = state.schedules.filter(function(s){ return s.id !== id; }); save(); renderSchedTable(); }
   function toggleSched(id, active){ var s = findSched(id); if (s){ s.active = active; save(); renderSchedTable(); renderOverview(); } }
 
   function renderAll(){
@@ -1397,10 +1395,10 @@ code{background:var(--bg3);padding:1px 6px;border-radius:4px;font-size:12px;colo
   function importConfig(ev){
     var file = ev.target.files[0]; if (!file) return;
     var reader = new FileReader();
-    reader.onload = function(e){ try { state = JSON.parse(e.target.result); save(); renderAll(); } catch(err){ alert("Datei nicht lesbar."); } };
+    reader.onload = function(e){ try { state = JSON.parse(e.target.result); save(); renderAll(); } catch(err){ alert(T("Datei nicht lesbar.")); } };
     reader.readAsText(file);
   }
-  function resetAll(){ if (!confirm("Alles zuruecksetzen?")) return; try{ localStorage.removeItem(STORE_KEY); }catch(e){} state = seed(); save(); renderAll(); }
+  function resetAll(){ if (!confirm(T("Alles zuruecksetzen?"))) return; try{ localStorage.removeItem(STORE_KEY); }catch(e){} state = seed(); save(); renderAll(); }
 
   // ---------- Event-Delegation ----------
   document.getElementById("tabs").addEventListener("click", function(ev){
@@ -1472,7 +1470,7 @@ code{background:var(--bg3);padding:1px 6px;border-radius:4px;font-size:12px;colo
   document.getElementById("btnTaskSave").addEventListener("click", saveTask);
   document.getElementById("btnSchedCancel").addEventListener("click", closeSchedModal);
   document.getElementById("btnSchedSave").addEventListener("click", saveSched);
-  document.getElementById("btnClearLogs").addEventListener("click", function(){ if (!confirm("Logs leeren?")) return; state.logs = []; save(); renderLogs(); });
+  document.getElementById("btnClearLogs").addEventListener("click", function(){ if (!confirm(T("Logs leeren?"))) return; state.logs = []; save(); renderLogs(); });
   document.getElementById("btnAddConn").addEventListener("click", addConn);
   document.getElementById("btnTestAllConns").addEventListener("click", testAllConns);
 
@@ -1497,7 +1495,7 @@ code{background:var(--bg3);padding:1px 6px;border-radius:4px;font-size:12px;colo
     try {
       if(typeof REAL_MODE !== 'undefined'){
         dot.className = 'status-dot ' + (REAL_MODE ? 'connected' : '');
-        lbl.textContent = REAL_MODE ? 'Bridge verbunden' : 'SIM-Modus';
+        lbl.textContent = REAL_MODE ? T('Bridge verbunden') : T('SIM-Modus');
       }
     } catch(e){}
   }

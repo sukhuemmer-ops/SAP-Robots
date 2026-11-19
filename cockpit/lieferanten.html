@@ -14,6 +14,15 @@ if (location.protocol === 'file:') {
 <script src="bukrs.js"></script>
 <script src="cockpit-bar.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<!-- G-119 (2026-11-03, Nutzer-Wunsch): "professioneller Excel-Export mit
+     schönem Design, auf Englisch" fuer den Konzern-Abgleich - die normale
+     SheetJS-Community-Version (xlsx.full.min.js oben) kann beim Schreiben
+     KEINE Zellfarben/Fonts/Rahmen setzen (das kann nur die kostenpflichtige
+     Pro-Version). ExcelJS zusaetzlich geladen, NUR fuer den gestylten
+     Konzern-Abgleich-Export (exportAbgleichExcel) - alle anderen
+     Excel-Exports/-Importe auf dieser Seite nutzen weiterhin ganz normal
+     SheetJS wie bisher. -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{
@@ -174,6 +183,7 @@ table.main tr.selected td{background:rgba(88,166,255,.07);}
 .toast{padding:9px 16px;border-radius:8px;font-size:12px;font-weight:700;border:1px solid;animation:fadeIn .2s;}
 .toast.ok{background:rgba(63,185,80,.15);border-color:rgba(63,185,80,.4);color:var(--ok);}
 .toast.err{background:rgba(248,81,73,.12);border-color:rgba(248,81,73,.3);color:var(--err);}
+.toast.warn{background:rgba(210,162,26,.12);border-color:rgba(210,162,26,.35);color:var(--warn);}
 @keyframes fadeIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 @keyframes spin{to{transform:rotate(360deg)}}
 .spin{display:inline-block;width:12px;height:12px;border:2px solid rgba(255,255,255,.2);
@@ -217,6 +227,10 @@ table.main tr.selected td{background:rgba(88,166,255,.07);}
   <div class="mod-tabs">
     <button class="mod-tab active" id="tabBtnZterm" onclick="switchModTab('zterm')">💳 Zahlungsbedingungen</button>
     <button class="mod-tab" id="tabBtnIntad"  onclick="switchModTab('intad')">📧 INTAD / E-Mail</button>
+    <button class="mod-tab" id="tabBtnAbgleich" onclick="switchModTab('abgleich')">⚖ Konzern-Abgleich</button>
+    <!-- G-182 (2026-11-16, Nutzer-Wunsch): "weltweit fuer alle Buchungskreise
+         die Bankverbindungen der Lieferanten abgleichen". -->
+    <button class="mod-tab" id="tabBtnBank" onclick="switchModTab('bank')">🏦 Bankverbindungen</button>
   </div>
 
   <!-- ── Panel: Zahlungsbedingungen ──────────────────────────── -->
@@ -251,6 +265,22 @@ table.main tr.selected td{background:rgba(88,166,255,.07);}
         <tbody id="previewBody"></tbody>
       </table>
     </div>
+
+    <!-- G-97: Lieferantenstamm + Zahlungsbedingungen direkt aus SAP laden
+         (LFA1 + LFB1 via BAPI/STAMMDATEN, entity=kreditoren) - Alternative
+         zum Excel-Import, ersetzt die Tabelle ebenso komplett. -->
+    <div style="display:flex;align-items:center;gap:12px;margin-top:14px;
+                padding-top:14px;border-top:1px solid var(--border);flex-wrap:wrap;">
+      <button class="btn btn-purple" id="btnSapLoad" onclick="loadFromSap()">
+        ☁ Aus SAP laden
+      </button>
+      <span style="font-size:11px;color:var(--muted);flex:1;min-width:220px;">
+        Liest Lieferantenstamm (LFA1) + aktuelles ZTerm (LFB1) live aus SAP für
+        Buchungskreis <strong id="sapLoadBukrs">–</strong> · ersetzt die Tabelle
+        komplett. Typ, „ZTerm neu" und Notiz liefert SAP nicht – bei Bedarf per
+        Excel-Import ergänzen.
+      </span>
+    </div>
   </div>
 
   <!-- ── Filter ───────────────────────────────────────────────── -->
@@ -264,6 +294,19 @@ table.main tr.selected td{background:rgba(88,166,255,.07);}
       <option value="">Alle</option>
       <option value="Active">Active</option>
       <option value="Non-Active">Non-Active</option>
+    </select>
+
+    <!-- G-178b (2026-11-16, Nutzer-Wunsch "nur aktive Supplier, die unter
+    Bewegungsdaten innerhalb 2 Jahre gebucht sind"): Filter auf die neue
+    "Aktiv (2J)"-Spalte (BSIK/BSAK-Buchung in den letzten 2 Jahren, live aus
+    SAP - siehe loadFromSap()). "ja" zeigt nur v.aktuell===true; Zeilen ohne
+    SAP-Daten (Excel-Import, v.aktuell===undefined) werden dabei NICHT mit
+    angezeigt, da fuer sie gar nicht feststeht, ob sie aktuell sind. -->
+    <label>Aktiv (2J):</label>
+    <select id="fAktuell" onchange="render()">
+      <option value="">Alle</option>
+      <option value="ja">Nur aktive (2J)</option>
+      <option value="nein">Nur inaktive (&gt;2J)</option>
     </select>
 
     <label>Typ:</label>
@@ -296,6 +339,19 @@ table.main tr.selected td{background:rgba(88,166,255,.07);}
     </button>
   </div>
 
+  <!-- G-98: Offene Purchase Orders / Scheduling Agreements je Lieferant ── -->
+  <div class="action-bar">
+    <button class="btn btn-purple" id="btnPoSaLoad" onclick="loadOpenPoSa()">
+      📦 Offene PO/SA laden
+    </button>
+    <span style="font-size:11px;color:var(--muted);flex:1;">
+      Liest offene Bestellungen (EKKO/EKPO, Belegtyp Bestellung + Lieferplan,
+      Lieferung nicht abgeschlossen) aus SAP und zeigt sie je Lieferant in
+      der Tabelle unten auf (Spalte „PO/SA" aufklappen).
+    </span>
+    <span class="sel-info" id="poSaStatus"></span>
+  </div>
+
   <!-- ── Payment terms reference ──────────────────────────────── -->
   <div class="pt-panel">
     <div class="pt-head" onclick="togglePT()">
@@ -317,10 +373,12 @@ table.main tr.selected td{background:rgba(88,166,255,.07);}
           <th class="sort" onclick="setSort('name')">Name <span id="s_name"></span></th>
           <th>Typ</th>
           <th>Status</th>
+          <th title="Mind. 1 Buchung (offen ODER ausgeglichen) in den letzten 2 Jahren auf diesen Lieferanten in diesem Buchungskreis - stammt NICHT aus Excel, sondern wird live aus SAP (BSIK/BSAK) nachgeladen.">Aktiv (2J)</th>
           <th>ZTerm aktuell</th>
           <th>ZTerm neu</th>
           <th>Status 25/26</th>
           <th>Notiz</th>
+          <th>PO/SA</th>
         </tr>
       </thead>
       <tbody id="tblBody"></tbody>
@@ -394,6 +452,140 @@ table.main tr.selected td{background:rgba(88,166,255,.07);}
 
   </div><!-- /panelIntad -->
 
+  <!-- ── Panel: Konzern-Abgleich (G-100) ─────────────────────── -->
+  <div id="panelAbgleich" style="display:none;">
+
+    <div class="import-card">
+      <h3>⚖ Konzernweiter Zahlungsbedingungs-Abgleich
+        <span style="font-size:11px;font-weight:400;color:var(--muted);margin-left:6px;">
+          Buchungskreis-übergreifend · Lieferantenstamm (LFB1) vs. offene Bestellungen/Lieferpläne (EKKO)
+        </span>
+      </h3>
+      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+        <button class="btn btn-purple" id="btnAbgleichLoad" onclick="loadZtermAbgleich()">
+          🔄 Abgleich laden
+        </button>
+        <span style="font-size:11px;color:var(--muted);flex:1;min-width:260px;">
+          Liest ALLE Buchungskreise auf einmal (System <strong id="abgleichSys">SEP</strong>) ·
+          prüft je Lieferant, ob die ZTerm über die Buchungskreise hinweg einheitlich ist
+          UND ob offene Bestellungen/Lieferpläne die aktuelle Stamm-ZTerm verwenden.
+        </span>
+      </div>
+      <div class="import-status" id="abgleichStatus"></div>
+    </div>
+
+    <!-- Filter -->
+    <div class="filter-bar">
+      <label>Suche:</label>
+      <input type="text" id="fAbgleichSearch" placeholder="Code oder Name…"
+             style="width:180px;" oninput="renderAbgleich()">
+      <label class="sysopt" style="cursor:pointer;">
+        <input type="checkbox" id="fAbgleichNurAbw" onchange="renderAbgleich()">
+        Nur Abweichungen
+      </label>
+      <div class="filter-sep"></div>
+      <div class="badge-count" id="abgleichCountInfo"></div>
+      <button class="btn btn-ghost" id="btnAbgleichExport" onclick="exportAbgleichExcel()" disabled>
+        ⬇ Export Excel
+      </button>
+    </div>
+
+    <!-- Tabelle -->
+    <div class="tbl-wrap">
+      <table class="main">
+        <thead>
+          <tr>
+            <th>Code</th>
+            <th>Name</th>
+            <th>Buchungskreis</th>
+            <th>ZTerm (Stamm)</th>
+            <th>PO/SA</th>
+            <th>ZTerm (Beleg)</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody id="tblBodyAbgleich"></tbody>
+      </table>
+    </div>
+
+  </div><!-- /panelAbgleich -->
+
+  <!-- ── Panel: Bankverbindungen (G-182) ───────────────────────
+       "weltweit fuer alle Buchungskreise die Bankverbindungen der
+       Lieferanten abgleichen" - Bankdaten (LFBK) sind in SAP NICHT je
+       Buchungskreis gepflegt (anders als ZTerm/LFB1), daher liest
+       "Abgleich laden" hier IMMER alle Lieferanten weltweit, unabhaengig
+       vom oben gewaehlten Buchungskreis - der "Abgleich" prueft, ob
+       dieselbe Bankverbindung (IBAN, sonst Bankland+Schluessel+Kontonummer)
+       bei mehreren UNTERSCHIEDLICHEN Lieferanten hinterlegt ist. -->
+  <div id="panelBank" style="display:none;">
+
+    <div class="import-card">
+      <h3>🏦 Weltweiter Bankverbindungs-Abgleich
+        <span style="font-size:11px;font-weight:400;color:var(--muted);margin-left:6px;">
+          Alle Buchungskreise · Lieferantenstamm-Bankdaten (LFBK) · Duplikat-Prüfung über alle Lieferanten
+        </span>
+      </h3>
+      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+        <button class="btn btn-purple" id="btnBankLoad" onclick="loadBankAbgleich()">
+          🔄 Abgleich laden
+        </button>
+        <span style="font-size:11px;color:var(--muted);flex:1;min-width:260px;">
+          Liest ALLE Lieferanten weltweit auf einmal (System <strong id="bankSys">SEP</strong>) ·
+          prüft, ob dieselbe Bankverbindung (IBAN, hilfsweise Bankland + Bankschlüssel + Kontonummer)
+          bei mehreren unterschiedlichen Lieferanten hinterlegt ist.
+        </span>
+      </div>
+      <div class="import-status" id="bankStatus"></div>
+    </div>
+
+    <!-- Filter -->
+    <div class="filter-bar">
+      <label>Suche:</label>
+      <input type="text" id="fBankSearch" placeholder="Code, Name oder IBAN…"
+             style="width:200px;" oninput="renderBank()">
+      <label class="sysopt" style="cursor:pointer;">
+        <input type="checkbox" id="fBankNurDup" onchange="renderBank()">
+        Nur Duplikate
+      </label>
+      <!-- G-183 (2026-11-16, Nutzer-Wunsch): "Filter von Company Code und
+           zusätzlich all company code" - eigener, lokaler Buchungskreis-
+           Filter NUR fuer diesen Tab (bewusst NICHT an den oben im Header
+           globalen BUCHUNGSKREIS-Selector/getBukrs() gekoppelt, da dieser
+           auch die Zahlungsbedingungen-Tabelle/"Aus SAP laden" steuert, wo
+           "Alle" keinen Sinn ergibt). Nutzt dieselbe zentrale Buchungskreis-
+           Liste (bukrs.js) mit vorangestellter "Alle Buchungskreise"-Option. -->
+      <label>Buchungskreis:</label>
+      <select id="fBankBukrs" data-bukrs data-bukrs-all="true" data-bukrs-selected="" onchange="renderBank()"></select>
+      <div class="filter-sep"></div>
+      <div class="badge-count" id="bankCountInfo"></div>
+      <button class="btn btn-ghost" id="btnBankExport" onclick="exportBankExcel()" disabled>
+        ⬇ Export Excel
+      </button>
+    </div>
+
+    <!-- Tabelle -->
+    <div class="tbl-wrap">
+      <table class="main">
+        <thead>
+          <tr>
+            <th>Code</th>
+            <th>Name</th>
+            <th>Land</th>
+            <th>Buchungskreis(e)</th>
+            <th>Bank</th>
+            <th>Kontonummer</th>
+            <th>IBAN</th>
+            <th>Kontoinhaber</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody id="tblBodyBank"></tbody>
+      </table>
+    </div>
+
+  </div><!-- /panelBank -->
+
 </div><!-- /.page -->
 
 <!-- ── Progress Modal ───────────────────────────────────────── -->
@@ -460,6 +652,11 @@ var sortCol  = 'code';
 var sortDir  = 1;
 var _abort   = false;
 
+// G-98: offene Purchase Orders / Scheduling Agreements je Lieferant
+var OPEN_PO_SA   = {};            // { lifnr: [ {ebeln, bstyp, bsart, ebelp, matnr, txz01, menge, meins, bedat, waers}, ... ] }
+var expandedPoSa = new Set();     // Codes mit aufgeklappter PO/SA-Detailzeile
+var _poSaLoaded  = false;
+
 // ─── System helpers ──────────────────────────────────────────
 function getBukrs(){ var s=document.getElementById('selBukrsLiefer'); return s?s.value:'0435'; }
 function getSapSys(){ var r=document.querySelector('input[name="sapSys"]:checked'); return r?r.value:'SEP'; }
@@ -470,8 +667,961 @@ function onSysChange(){
   document.getElementById('pageTitle').textContent =
     bk==='0439' ? '🏭 SAP Lieferantenstammdaten · 🇮🇳 India (0439)'
                 : '🏭 SAP Lieferantenstammdaten · 🇩🇪 Germany (0435)';
+  var sapBkEl = document.getElementById('sapLoadBukrs');
+  if(sapBkEl) sapBkEl.textContent = bk;
   selected.clear();
   render();
+  // G-179: Konzern-Abgleich-Tabelle (falls bereits geladen) sofort auf den
+  // neu gewaehlten Buchungskreis neu filtern, nicht erst beim naechsten
+  // "Abgleich laden"-Klick - renderAbgleich() ist auch bei leerem
+  // ABGLEICH_DATA (noch nicht geladen) gefahrlos (rendert dann nur leer).
+  renderAbgleich();
+}
+
+// ─── G-97: Lieferantenstamm + Zahlungsbedingungen aus SAP laden ──────
+// Liest LFA1 (Name/Land/Sperre) + LFB1 (ZTERM/Sperre je Buchungskreis) live
+// aus SAP via BAPI/STAMMDATEN (entity=kreditoren, siehe orchestrator-Handler
+// bapi_stammdaten). Ersetzt VENDOR_DATA komplett (Nutzer-Entscheidung
+// "Komplett ersetzen", wie beim bestehenden Excel-Import) - Typ (Domestic/
+// Foreign), "ZTerm neu" und Notiz liefert SAP nicht und bleiben leer, bis
+// per Excel nachgepflegt.
+async function loadFromSap(){
+  var bukrs  = getBukrs();
+  var sapSys = getSapSys();
+  var btn    = document.getElementById('btnSapLoad');
+  var origTxt = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = '⏳ Lade aus SAP…';
+  showImportStatus('ok',
+    '<span class="spin"></span>  Lese Lieferantenstamm aus SAP (Buchungskreis '+
+    esc(bukrs)+', System '+esc(sapSys)+') …');
+
+  try {
+    var res = await fetch(BRIDGE_URL+'/run', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({
+        method: 'BAPI', tcode: 'STAMMDATEN',
+        payload: {
+          entity: 'kreditoren',
+          comp_code: bukrs,
+          maxrows: 5000,
+          _sap_auth: { sap_system: sapSys }
+        }
+      }),
+      signal: AbortSignal.timeout(60000)
+    });
+    var data = await res.json();
+    if(data.error) throw new Error(data.error);
+    if(data.status && data.status !== 'ok') throw new Error(data.message || 'SAP-Fehler beim Laden.');
+
+    var records = data.records || [];
+    if(!records.length){
+      showImportStatus('err',
+        'Keine Lieferanten für Buchungskreis '+esc(bukrs)+' in SAP gefunden.');
+      return;
+    }
+
+    var parsed = records.map(function(r){
+      var code = String(r.nr || '').trim();
+      var zt    = String(r.zterm || '').trim();
+      var ztRef = PAYMENT_TERMS.find(function(p){ return p.code===zt; });
+      return {
+        code:           code,
+        name:           String(r.name || '').trim(),
+        type:           '',                 // aus SAP nicht ableitbar
+        status:         r.status || '',      // 'Active' / 'Non-Active' (LFA1/LFB1-SPERR)
+        // G-178: "aktuell" - mind. 1 Buchung (BSIK/BSAK) in den letzten 2
+        // Jahren auf diesen Lieferanten/Buchungskreis. !! statt direkt
+        // r.aktuell, damit ein fehlendes Feld (z.B. alte Worker-Version vor
+        // G-178) sauber zu false statt undefined wird - true/false bedeutet
+        // hier also "aus SAP geladen", waehrend ein Excel-Import (siehe
+        // parseExcel()) dieses Feld gar nicht erst setzt (undefined) und so
+        // in render() erkennbar als "keine SAP-Daten" (·) dargestellt wird.
+        aktuell:        r.aktuell === undefined ? undefined : !!r.aktuell,
+        letzte_buchung: String(r.letzte_buchung || '').trim(),
+        zterm_old:      zt,
+        zterm_old_desc: ztRef ? ztRef.desc : '',
+        zterm_new:      '',
+        zterm_new_desc: '',
+        status_2526:    '',
+        note:           ''
+      };
+    }).filter(function(v){ return !!v.code; });
+
+    VENDOR_DATA.length = 0;
+    parsed.forEach(function(v){ VENDOR_DATA.push(v); });
+    selected.clear();
+
+    showImportStatus('ok',
+      '✓  <strong>'+parsed.length+' Lieferanten</strong> live aus SAP geladen '+
+      '(Buchungskreis '+esc(bukrs)+', System '+esc(sapSys)+') · '+
+      'Typ, „ZTerm neu" und Notiz stammen nicht aus SAP – bitte bei Bedarf per Excel ergänzen.');
+    document.getElementById('importPreview').style.display = 'none';
+
+    render();
+    toast('ok', parsed.length+' Lieferanten aus SAP geladen');
+  } catch(ex){
+    showImportStatus('err', 'SAP-Import fehlgeschlagen: '+ex.message);
+    console.error(ex);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = origTxt;
+  }
+}
+
+// ─── G-98: Offene Purchase Orders / Scheduling Agreements je Lieferant ──
+// Liest EKKO (Belegtyp Bestellung 'F' + Lieferplan 'L', Kopf nicht
+// geloescht) + EKPO (Position nicht geloescht, Lieferung nicht
+// abgeschlossen) via BAPI/OFFENE_POSA und zeigt die Treffer je Lieferant
+// direkt unter dessen Zeile in der Tabelle an (Spalte "PO/SA" aufklappen).
+// Bewusst ohne Buchungskreis-Filter auf SAP-Seite (EKKO hat kein eigenes
+// BUKRS) - render() zeigt ohnehin nur Treffer zu bereits geladenen,
+// bukrs-gefilterten Lieferanten an.
+async function loadOpenPoSa(){
+  var sapSys = getSapSys();
+  var btn    = document.getElementById('btnPoSaLoad');
+  var status = document.getElementById('poSaStatus');
+  var origTxt = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = '⏳ Lade…';
+  if(status) status.innerHTML = '<span class="spin"></span> Lese offene PO/SA aus SAP …';
+
+  try {
+    var res = await fetch(BRIDGE_URL+'/run', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({
+        method: 'BAPI', tcode: 'OFFENE_POSA',
+        payload: { _sap_auth: { sap_system: sapSys } }
+      }),
+      signal: AbortSignal.timeout(90000)
+    });
+    var data = await res.json();
+    if(data.error) throw new Error(data.error);
+    if(data.status && data.status !== 'ok') throw new Error(data.message || 'SAP-Fehler beim Laden.');
+
+    OPEN_PO_SA  = data.by_vendor || {};
+    _poSaLoaded = true;
+
+    var matched = VENDOR_DATA.filter(function(v){ return !!(OPEN_PO_SA[v.code]||[]).length; }).length;
+    if(status) status.textContent =
+      (data.po_count||0)+' offene PO/SA bei '+matched+' Lieferanten (von '+(Object.keys(OPEN_PO_SA).length)+' insgesamt in SAP)';
+
+    render();
+    toast('ok', (data.po_count||0)+' offene PO/SA geladen');
+  } catch(ex){
+    if(status) status.textContent = 'Fehler: '+ex.message;
+    toast('err', 'PO/SA-Import fehlgeschlagen: '+ex.message);
+    console.error(ex);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = origTxt;
+  }
+}
+
+function togglePoSa(code){
+  if(expandedPoSa.has(code)) expandedPoSa.delete(code);
+  else expandedPoSa.add(code);
+  render();
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// G-100: Konzern-Abgleich (Buchungskreis-übergreifend) – Tab "⚖ Konzern-Abgleich"
+// Lieferantenstamm-ZTerm je Buchungskreis vs. ZTerm in offenen PO/SA.
+// ─────────────────────────────────────────────────────────────────────────
+var ABGLEICH_DATA = [];
+
+async function loadZtermAbgleich(){
+  var sapSys = getSapSys();
+  var btn    = document.getElementById('btnAbgleichLoad');
+  var origTxt = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = '⏳ Lade…';
+  showAbgleichStatus('ok',
+    '<span class="spin"></span>  Lese Lieferantenstamm (alle Buchungskreise) + offene PO/SA aus SAP (System '+
+    esc(sapSys)+') … das kann je nach Datenmenge etwas dauern.');
+
+  try {
+    var res = await fetch(BRIDGE_URL+'/run', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({
+        method: 'BAPI', tcode: 'ZTERM_KONZERNABGLEICH',
+        payload: { _sap_auth: { sap_system: sapSys } }
+      }),
+      signal: AbortSignal.timeout(120000)
+    });
+    var data = await res.json();
+    if(data.error) throw new Error(data.error);
+    if(data.status && data.status !== 'ok') throw new Error(data.message || 'SAP-Fehler beim Laden.');
+
+    ABGLEICH_DATA = data.vendors || [];
+    var nBukrsAbw = ABGLEICH_DATA.filter(function(v){ return v.bukrs_mismatch; }).length;
+    var nPoAbw    = ABGLEICH_DATA.filter(function(v){ return v.po_mismatch;    }).length;
+    showAbgleichStatus('ok',
+      '✓  <strong>'+ABGLEICH_DATA.length+' Lieferanten</strong> geladen (System '+esc(sapSys)+') · '+
+      '<strong>'+nBukrsAbw+'</strong> mit Buchungskreis-Abweichung · '+
+      '<strong>'+nPoAbw+'</strong> mit PO/SA-Abweichung');
+    document.getElementById('btnAbgleichExport').disabled = !ABGLEICH_DATA.length;
+
+    renderAbgleich();
+    toast('ok', ABGLEICH_DATA.length+' Lieferanten abgeglichen');
+  } catch(ex){
+    showAbgleichStatus('err', 'Abgleich fehlgeschlagen: '+ex.message);
+    console.error(ex);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = origTxt;
+  }
+}
+
+function showAbgleichStatus(type, msg){
+  var el = document.getElementById('abgleichStatus');
+  el.className = 'import-status '+type;
+  el.innerHTML = msg;
+  el.style.display = 'block';
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// G-182: Tab "🏦 Bankverbindungen" – weltweiter Duplikat-Abgleich der
+// Lieferanten-Bankverbindungen (LFBK), unabhaengig vom oben gewaehlten
+// Buchungskreis (Bankdaten sind in SAP nicht je Buchungskreis gepflegt).
+// ─────────────────────────────────────────────────────────────────────────
+var BANK_DATA = [];   // [{lifnr,name,land1,bukrs:[...],banks,bankl,bankn,bkont,bvtyp,koinh,iban,bank_name,swift,dup_count,dup_other:[...]}]
+
+async function loadBankAbgleich(){
+  var sapSys = getSapSys();
+  var btn    = document.getElementById('btnBankLoad');
+  var origTxt = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = '⏳ Lade…';
+  showBankStatus('ok',
+    '<span class="spin"></span>  Lese Bankverbindungen (alle Lieferanten, alle Buchungskreise) aus SAP (System '+
+    esc(sapSys)+') … das kann je nach Datenmenge etwas dauern.');
+
+  try {
+    var res = await fetch(BRIDGE_URL+'/run', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({
+        method: 'BAPI', tcode: 'BANKVERBINDUNGEN_KONZERNABGLEICH',
+        payload: { _sap_auth: { sap_system: sapSys } }
+      }),
+      signal: AbortSignal.timeout(120000)
+    });
+    var data = await res.json();
+    if(data.error) throw new Error(data.error);
+    if(data.status && data.status !== 'ok') throw new Error(data.message || 'SAP-Fehler beim Laden.');
+
+    BANK_DATA = data.accounts || [];
+    window._bankIbanAvailable = data.iban_available !== false;
+    var nDup = data.duplicate_groups || 0;
+    var nVendors = new Set(BANK_DATA.map(function(a){ return a.lifnr; })).size;
+    showBankStatus('ok',
+      '✓  <strong>'+BANK_DATA.length+' Bankverbindungen</strong> bei <strong>'+nVendors+' Lieferanten</strong> geladen (System '+esc(sapSys)+') · '+
+      '<strong>'+nDup+'</strong> Duplikat-Gruppe(n)' +
+      (window._bankIbanAvailable ? '' : ' · <span style="color:var(--warn);">IBAN in diesem SAP-System nicht verfügbar – Duplikat-Prüfung nur über Bankland/Schlüssel/Kontonummer</span>'));
+    document.getElementById('btnBankExport').disabled = !BANK_DATA.length;
+
+    renderBank();
+    toast('ok', BANK_DATA.length+' Bankverbindungen abgeglichen');
+  } catch(ex){
+    showBankStatus('err', 'Abgleich fehlgeschlagen: '+ex.message);
+    console.error(ex);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = origTxt;
+  }
+}
+
+function showBankStatus(type, msg){
+  var el = document.getElementById('bankStatus');
+  el.className = 'import-status '+type;
+  el.innerHTML = msg;
+  el.style.display = 'block';
+}
+
+function renderBank(){
+  var q      = (document.getElementById('fBankSearch').value||'').trim().toLowerCase();
+  var nurDup = document.getElementById('fBankNurDup').checked;
+  // G-183: "" (— Alle Buchungskreise —) = kein Filter, wie bisher.
+  var fBukrsEl = document.getElementById('fBankBukrs');
+  var fBukrs   = fBukrsEl ? fBukrsEl.value : '';
+
+  var data = BANK_DATA.filter(function(a){
+    if(nurDup && !(a.dup_count > 1)) return false;
+    if(fBukrs && (a.bukrs||[]).indexOf(fBukrs) === -1) return false;
+    if(q){
+      var hay = (a.lifnr+' '+(a.name||'')+' '+(a.iban||'')+' '+(a.bankn||'')).toLowerCase();
+      if(hay.indexOf(q) === -1) return false;
+    }
+    return true;
+  });
+
+  document.getElementById('bankCountInfo').innerHTML =
+    '<strong>'+data.length+'</strong> von <strong>'+BANK_DATA.length+'</strong> Bankverbindungen';
+
+  var bodyHtml = data.map(function(a){
+    var bankCell = (a.banks||a.bankl) ?
+      esc((a.banks||'')+' '+(a.bankl||'')) + (a.bank_name ? ' <span style="color:var(--muted);">('+esc(a.bank_name)+')</span>' : '') :
+      '<span style="color:var(--muted);">–</span>';
+    // G-182: IBAN kann null sein, wenn dieses SAP-System das Feld nicht hat
+    // (iban_available=false) - dann neutrales "·" statt "–" zeigen, analog
+    // zum bestehenden Excel-Import-Muster bei "Aktiv (2J)" (G-178).
+    var ibanCell = a.iban === null ?
+      '<span style="color:var(--muted);" title="IBAN in diesem SAP-System nicht verfügbar.">·</span>' :
+      (a.iban ? esc(a.iban) : '<span style="color:var(--muted);">–</span>');
+    var isDup = a.dup_count > 1;
+    var statusHtml;
+    if(isDup){
+      var otherTxt = (a.dup_other||[]).map(function(o){ return o.lifnr+(o.name?' ('+o.name+')':''); }).join(', ');
+      statusHtml = '<span class="badge badge-inactive" title="'+esc('Gleiche Bankverbindung wie: '+otherTxt)+'">⚠ Duplikat ('+a.dup_count+')</span>';
+    } else {
+      statusHtml = '<span class="badge badge-active">✓ OK</span>';
+    }
+    return '<tr>'+
+      '<td class="code">'+esc(a.lifnr)+'</td>'+
+      '<td style="max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">'+esc(a.name||'')+'</td>'+
+      '<td style="font-family:monospace;font-size:11px;">'+esc(a.land1||'–')+'</td>'+
+      '<td style="font-family:monospace;font-size:11px;">'+esc((a.bukrs||[]).join(', ')||'–')+'</td>'+
+      '<td style="font-family:monospace;font-size:11px;">'+bankCell+'</td>'+
+      '<td style="font-family:monospace;font-size:11px;">'+esc(a.bankn||'–')+'</td>'+
+      '<td style="font-family:monospace;font-size:11px;">'+ibanCell+'</td>'+
+      '<td style="max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">'+esc(a.koinh||'–')+'</td>'+
+      '<td>'+statusHtml+'</td>'+
+      '</tr>';
+  }).join('');
+
+  document.getElementById('tblBodyBank').innerHTML = bodyHtml ||
+    '<tr><td colspan="9" style="text-align:center;padding:24px;color:var(--muted);">Keine Einträge – bitte „Abgleich laden" klicken</td></tr>';
+}
+
+// G-182: Zeilen-Logik fuer den Bankverbindungs-Excel-Export, analog zu
+// buildAbgleichExportRows() - identische Daten fuer den gestylten ExcelJS-
+// Export UND den SheetJS-Fallback.
+// G-183: Export folgt demselben lokalen Buchungskreis-Filter wie die
+// Bildschirm-Tabelle (analog zur G-180-Korrektur beim Konzern-Abgleich-
+// Export) - "Alle Buchungskreise" exportiert weiterhin alles.
+function buildBankExportRows(){
+  var fBukrsEl = document.getElementById('fBankBukrs');
+  var fBukrs   = fBukrsEl ? fBukrsEl.value : '';
+  return BANK_DATA
+    .filter(function(a){ return !fBukrs || (a.bukrs||[]).indexOf(fBukrs) !== -1; })
+    .map(function(a){
+      return {
+        code: a.lifnr, name: a.name, land1: a.land1,
+        bukrs: (a.bukrs||[]).join(', '),
+        banks: a.banks, bankl: a.bankl, bankName: a.bank_name, swift: a.swift,
+        bankn: a.bankn, iban: a.iban, koinh: a.koinh,
+        dupCount: a.dup_count, dupOther: a.dup_other || [],
+      };
+    });
+}
+
+function exportBankExcelLegacy(rows){
+  var plainRows = rows.map(function(r){
+    var isDup = r.dupCount > 1;
+    return {
+      'Vendor Code': r.code,
+      'Vendor Name': r.name,
+      'Country': r.land1 || '–',
+      'Company Codes': r.bukrs || '–',
+      'Bank Country': r.banks || '–',
+      'Bank Key': r.bankl || '–',
+      'Bank Name': r.bankName || '–',
+      'Account Number': r.bankn || '–',
+      'IBAN': r.iban === null ? 'n/a' : (r.iban || '–'),
+      'Account Holder': r.koinh || '–',
+      'Status': isDup ? 'Duplicate' : 'OK',
+      'Duplicate Of': isDup ? r.dupOther.map(function(o){ return o.code; }).join(', ') : '–',
+    };
+  });
+  var ws = XLSX.utils.json_to_sheet(plainRows);
+  ws['!cols'] = [{wch:14},{wch:32},{wch:9},{wch:16},{wch:12},{wch:14},{wch:22},{wch:20},{wch:28},{wch:22},{wch:12},{wch:24}];
+  var wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Bank Details Reconciliation');
+  var stamp = new Date().toISOString().slice(0,10);
+  XLSX.writeFile(wb, 'Bank_Details_Reconciliation_'+stamp+'.xlsx');
+}
+
+async function exportBankExcel(){
+  if(!BANK_DATA.length){ toast('err','Keine Daten zum Export.'); return; }
+  var rows = buildBankExportRows();
+
+  if(typeof ExcelJS === 'undefined'){
+    exportBankExcelLegacy(rows);
+    toast('warn', 'Formatted report unavailable (ExcelJS not loaded) – plain export created instead.');
+    return;
+  }
+
+  var btn = document.getElementById('btnBankExport');
+  var origTxt = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = '⏳ Building report…';
+
+  try {
+    var logoBase64 = await loadYconnLogoBase64();
+
+    var COLS = [
+      { header: 'Vendor Code',     width: 14 },
+      { header: 'Vendor Name',     width: 32 },
+      { header: 'Country',         width: 9  },
+      { header: 'Company Codes',   width: 16 },
+      { header: 'Bank Country',    width: 12 },
+      { header: 'Bank Key',        width: 14 },
+      { header: 'Bank Name',       width: 22 },
+      { header: 'Account Number',  width: 20 },
+      { header: 'IBAN',            width: 28 },
+      { header: 'Account Holder',  width: 22 },
+      { header: 'Status',          width: 14 },
+      { header: 'Duplicate Of',    width: 26 },
+    ];
+    var nCols = COLS.length;
+    var headerRowIdx = 5;
+
+    var wb = new ExcelJS.Workbook();
+    wb.creator = 'YCONN';
+    wb.created = new Date();
+    var ws = wb.addWorksheet('Bank Details Reconciliation', {
+      views: [{ state: 'frozen', ySplit: headerRowIdx }],
+    });
+    ws.columns = COLS.map(function(c){ return { width: c.width }; });
+    ws.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
+
+    ws.getRow(1).height = 34;
+    ws.getRow(2).height = 20;
+
+    ws.mergeCells(1, 2, 1, nCols);
+    var titleCell = ws.getCell(1, 2);
+    titleCell.value = 'Worldwide Vendor Bank Details Reconciliation';
+    titleCell.font = { bold: true, size: 16, color: { argb: 'FFFFFFFF' } };
+    titleCell.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+
+    ws.mergeCells(2, 2, 2, nCols);
+    var subCell = ws.getCell(2, 2);
+    // G-183: Untertitel passt sich dem lokalen Buchungskreis-Filter dieses
+    // Tabs an (unabhaengig vom globalen Header-Buchungskreis-Selector).
+    var _bankFilterBukrsEl = document.getElementById('fBankBukrs');
+    var _bankFilterBukrs   = _bankFilterBukrsEl ? _bankFilterBukrsEl.value : '';
+    subCell.value = 'Vendor Master Bank Details (LFBK) – Duplicate Account Check' +
+      (_bankFilterBukrs ? ' – Company Code ' + _bankFilterBukrs : ' – all Company Codes');
+    subCell.font = { italic: true, size: 10, color: { argb: 'FFD7E3EF' } };
+    subCell.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+
+    for (var tr = 1; tr <= 2; tr++) {
+      for (var tc = 1; tc <= nCols; tc++) {
+        ws.getCell(tr, tc).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1B4965' } };
+      }
+    }
+
+    if (logoBase64) {
+      var logoImgId = wb.addImage({ base64: logoBase64, extension: 'png' });
+      ws.addImage(logoImgId, {
+        tl: { col: 0, row: 0, colOff: 38100, rowOff: 38100 },
+        ext: { width: 46, height: 46 },
+        editAs: 'oneCell',
+      });
+    }
+
+    var nVendors     = new Set(rows.map(function(r){ return r.code; })).size;
+    var nVendorsAll  = new Set(BANK_DATA.map(function(a){ return a.lifnr; })).size;
+    var nDupRows  = rows.filter(function(r){ return r.dupCount > 1; }).length;
+    var sapSys = (typeof getSapSys === 'function') ? getSapSys() : '';
+    ws.mergeCells(3, 1, 3, nCols);
+    ws.getCell(3, 1).value =
+      'Generated: ' + new Date().toLocaleString('en-GB') +
+      (sapSys ? '   ·   SAP System: ' + sapSys : '') +
+      '   ·   Vendors: ' + nVendors + ' of ' + nVendorsAll +
+      '   ·   Bank accounts: ' + rows.length +
+      '   ·   Flagged as duplicate: ' + nDupRows;
+    ws.getCell(3, 1).font = { size: 9, color: { argb: 'FF57606A' } };
+    ws.getCell(3, 1).alignment = { indent: 1 };
+    ws.getRow(4).height = 6;
+
+    var headerRow = ws.getRow(headerRowIdx);
+    COLS.forEach(function(c, i){ headerRow.getCell(i+1).value = c.header; });
+    headerRow.eachCell(function(cell){
+      cell.font = { bold: true, color: { argb: 'FFFFFFFF' }, size: 10 };
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF24344D' } };
+      cell.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+      cell.border = { bottom: { style: 'medium', color: { argb: 'FF8B949E' } } };
+    });
+    headerRow.height = 20;
+    ws.autoFilter = { from: { row: headerRowIdx, column: 1 }, to: { row: headerRowIdx, column: nCols } };
+
+    var thinGrey = { style: 'thin', color: { argb: 'FFD0D7DE' } };
+    rows.forEach(function(r, idx){
+      var isDup = r.dupCount > 1;
+      var statusText = isDup ? 'Duplicate' : 'OK';
+      var dupOfText = isDup ? r.dupOther.map(function(o){ return o.code; }).join(', ') : '–';
+      var row = ws.addRow([
+        r.code, r.name, r.land1 || '–', r.bukrs || '–',
+        r.banks || '–', r.bankl || '–', r.bankName || '–',
+        r.bankn || '–', (r.iban === null ? 'n/a' : (r.iban || '–')), r.koinh || '–',
+        statusText, dupOfText,
+      ]);
+      var zebra = (idx % 2 === 1);
+      row.eachCell(function(cell){
+        cell.border = { top: thinGrey, left: thinGrey, right: thinGrey, bottom: thinGrey };
+        cell.font = { size: 10 };
+        cell.alignment = { indent: 1 };
+        if (zebra) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF6F8FA' } };
+      });
+
+      var statusCell = row.getCell(11);
+      if (isDup) {
+        statusCell.font = { size: 10, bold: true, color: { argb: 'FFC0392B' } };
+        statusCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFDECEA' } };
+        row.getCell(9).font = { size: 10, bold: true, color: { argb: 'FFC0392B' } };   // IBAN
+      } else {
+        statusCell.font = { size: 10, bold: true, color: { argb: 'FF1E7E34' } };
+        statusCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE6F4EA' } };
+      }
+    });
+
+    var buf = await wb.xlsx.writeBuffer();
+    var blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    var stamp = new Date().toISOString().slice(0,10);
+    a.href = url;
+    a.download = 'Bank_Details_Reconciliation_' + stamp + '.xlsx';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+
+    toast('ok', rows.length + ' rows exported');
+  } catch(ex){
+    console.error(ex);
+    toast('err', 'Export fehlgeschlagen: ' + ex.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = origTxt;
+  }
+}
+
+function renderAbgleich(){
+  var q      = (document.getElementById('fAbgleichSearch').value||'').trim().toLowerCase();
+  var nurAbw = document.getElementById('fAbgleichNurAbw').checked;
+  // G-179 (2026-11-16, Nutzer-Meldung "bitte Buchungskreis-Filter anwenden,
+  // wenn der Buchungskreis ausgewaehlt ist"): der oben im Header gewaehlte
+  // Buchungskreis (selBukrsLiefer/getBukrs(), derselbe wie beim "Aus SAP
+  // laden" der Zahlungsbedingungen) wurde hier bisher komplett ignoriert -
+  // "Abgleich laden" liest zwar bewusst ALLE Buchungskreise auf einmal
+  // (siehe loadZtermAbgleich()-Docstring, das ist der Zweck des Konzern-
+  // Abgleichs), aber die Tabelle zeigte dann trotzdem immer ALLE
+  // Buchungskreise an, auch wenn oben z.B. "0438" ausgewaehlt war. Jetzt:
+  // nur noch Lieferanten/Zeilen zeigen, die im GEWAEHLTEN Buchungskreis
+  // tatsaechlich eine Stamm-ZTerm (LFB1) haben - v.bukrs_mismatch (Flag
+  // "Buchungskreise uneinheitlich") bleibt davon unberuehrt, da das
+  // weiterhin die konzernweite Abweichung ueber ALLE Buchungskreise meint,
+  // nicht nur den hier sichtbaren. Der Export (buildAbgleichExportRows())
+  // bleibt bewusst unveraendert (voller, Buchungskreis-uebergreifender
+  // Datenbestand) - das ist eine separate, bereits bestehende Entscheidung.
+  var selBukrs = getBukrs();
+
+  var data = ABGLEICH_DATA.filter(function(v){
+    if(q && !v.lifnr.toLowerCase().includes(q) && !(v.name||'').toLowerCase().includes(q)) return false;
+    if(nurAbw && !v.bukrs_mismatch && !v.po_mismatch) return false;
+    if(selBukrs && !v.bukrs_zterm.some(function(b){ return b.bukrs === selBukrs; })) return false;
+    return true;
+  });
+
+  // G-118 (2026-11-03, Nutzer-Wunsch): "Abgleich je PO/SA eine Zeile mit dem
+  // Lieferanten-Stamm der Zahlungsbedingungen" - bisher wurden alle offenen
+  // PO/SA eines Lieferanten (nach ZTerm gruppiert) in EINER Zelle
+  // zusammengefasst (G-117). Jetzt bekommt JEDE einzelne offene Bestellung/
+  // jeder Lieferplan ihre/seine eigene Zeile, direkt neben der Stamm-ZTerm
+  // des jeweiligen Buchungskreises verglichen - Zeile = Lieferant x
+  // Buchungskreis x PO/SA (auf Nutzerwunsch, siehe Screenshot-Skizze:
+  // "PO1 -> ZTerm 01 <-> Lieferant-Stamm ZTerm" usw.). Lieferanten ohne
+  // offene PO/SA behalten weiterhin eine Zeile (PO/SA-Spalte zeigt "-"),
+  // damit die Gesamtliste vollstaendig bleibt. Eine Bestellung/ein
+  // Lieferplan hat in SAP (EKKO) keinen direkten Buchungskreis-Bezug -
+  // dieselbe PO/SA erscheint daher ggf. mehrfach, einmal je
+  // Buchungskreis-Zeile des Lieferanten.
+  var rowCount = 0;
+  var bodyHtml = data.map(function(v){
+    // Alle offenen PO/SA-Belege dieses Lieferanten zu einer flachen Liste
+    // {ebeln, zterm} entpacken (unabhaengig von der frueheren ZTerm-
+    // Gruppierung) - die einzelnen Beleg-Nrn. liefert das Backend seit
+    // G-117 (e.ebeln je ZTerm-Gruppe).
+    var posaDocs = [];
+    v.po_zterm.forEach(function(e){
+      (e.ebeln || []).forEach(function(eb){
+        posaDocs.push({ ebeln: eb, zterm: e.zterm });
+      });
+    });
+    if(!posaDocs.length) posaDocs = [{ ebeln: '', zterm: '' }];
+
+    // G-179: nur noch die Buchungskreis-Zeile(n) des oben gewaehlten
+    // Buchungskreises anzeigen, statt wie bisher immer ALLER Buchungskreise
+    // dieses Lieferanten - der vorherige data-Filter stellt bereits sicher,
+    // dass hier mindestens eine passende Zeile existiert.
+    var bukrsRows = selBukrs ?
+      v.bukrs_zterm.filter(function(b){ return b.bukrs === selBukrs; }) :
+      (v.bukrs_zterm.length ? v.bukrs_zterm : [{bukrs:'', zterm:''}]);
+    var vendorTotalRows = bukrsRows.length * posaDocs.length;
+    var vendorRowIdx = 0;
+    var vendorHtml = '';
+
+    bukrsRows.forEach(function(b){
+      posaDocs.forEach(function(p){
+        rowCount++;
+        var isFirstOfVendor = vendorRowIdx === 0;
+        var trStyle = isFirstOfVendor && vendorTotalRows>1 ? ' style="border-top:1px solid var(--border);"' : '';
+        vendorRowIdx++;
+
+        var ztermStammCell = b.zterm ?
+          '<span'+(v.bukrs_mismatch?' style="color:var(--err);font-weight:700;"':'')+'>'+esc(b.zterm)+'</span>' :
+          '<span style="color:var(--muted);">–</span>';
+
+        var hasDoc = !!p.ebeln;
+        // direkter 1:1-Vergleich dieser PO/SA-Zeile gegen die Stamm-ZTerm
+        // DIESES Buchungskreises (genau wie in der Skizze: ein Beleg <->
+        // eine Stamm-ZTerm). Fehlt dem Buchungskreis eine Stamm-ZTerm, wird
+        // nichts als Abweichung markiert (nicht pruefbar).
+        var rowMismatch = hasDoc && !!b.zterm && p.zterm !== b.zterm;
+        var posaCell = hasDoc ?
+          '<span style="color:'+(rowMismatch?'var(--err)':'var(--ok)')+';font-weight:700;">'+esc(p.ebeln)+'</span>' :
+          '<span style="color:var(--muted);">keine offene PO/SA</span>';
+        var ztermBelegCell = hasDoc ?
+          '<span'+(rowMismatch?' style="color:var(--err);font-weight:700;"':'')+'>'+esc(p.zterm||'–')+'</span>' :
+          '<span style="color:var(--muted);">–</span>';
+
+        var rowReasons = [];
+        // G-181: Detail (welche Buchungskreise/ZTerm konkret voneinander
+        // abweichen) direkt im Tooltip, nicht nur der allgemeine Hinweis -
+        // siehe bukrsMismatchDetail()-Kommentar oben.
+        if(v.bukrs_mismatch) rowReasons.push('Buchungskreise uneinheitlich (' + bukrsMismatchDetail(v) + ')');
+        if(rowMismatch)      rowReasons.push('ZTerm dieser PO/SA weicht von der Stamm-ZTerm ab');
+        var statusHtml = rowReasons.length ?
+          '<span class="badge badge-inactive" title="'+esc(rowReasons.join(' · '))+'">⚠ Abweichung</span>' :
+          '<span class="badge badge-active">✓ OK</span>';
+
+        vendorHtml += '<tr'+trStyle+'>'+
+          '<td class="code">'+(isFirstOfVendor?esc(v.lifnr):'')+'</td>'+
+          '<td style="max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;'+
+            (isFirstOfVendor?'':'color:var(--muted);')+'">'+(isFirstOfVendor?esc(v.name):'')+'</td>'+
+          '<td style="font-family:monospace;font-size:11px;">'+(b.bukrs?esc(b.bukrs):'<span style="color:var(--muted);">–</span>')+'</td>'+
+          '<td style="font-family:monospace;font-size:11px;">'+ztermStammCell+'</td>'+
+          '<td style="font-family:monospace;font-size:11px;">'+posaCell+'</td>'+
+          '<td style="font-family:monospace;font-size:11px;">'+ztermBelegCell+'</td>'+
+          '<td>'+statusHtml+'</td>'+
+          '</tr>';
+      });
+    });
+    return vendorHtml;
+  }).join('');
+
+  document.getElementById('abgleichCountInfo').innerHTML =
+    '<strong>'+data.length+'</strong> von <strong>'+ABGLEICH_DATA.length+'</strong> Lieferanten · '+
+    '<strong>'+rowCount+'</strong> Zeilen (je Buchungskreis × PO/SA)';
+
+  document.getElementById('tblBodyAbgleich').innerHTML = bodyHtml ||
+    '<tr><td colspan="7" style="text-align:center;padding:24px;color:var(--muted);">Keine Einträge – bitte „Abgleich laden" klicken</td></tr>';
+}
+
+// G-120 (2026-11-03, Nutzer-Wunsch): "YCONN-Logo im Layout des Excel-
+// Exports implementieren". Laedt das YCONN-Logo als Base64-Data-URL (fuer
+// ExcelJS' workbook.addImage({base64,...}) - Buffer/ArrayBuffer-Uploads
+// gehen im Browser nicht, nur base64 oder echte Buffer-Objekte, die im
+// Browser nicht existieren). Nutzt bewusst NICHT die Original-PNG
+// (YCONN-logo_Web.png, 1254x1254px/958KB) - die wuerde den Export bei jedem
+// Klick um fast 1MB aufblaehen, obwohl sie im Report nur ca. 46x46px klein
+// angezeigt wird. Stattdessen eine separat erzeugte, verkleinerte Kopie
+// (yconn-logo-small.png, 160x160px/~24KB, gleiches Bild, nur herunter-
+// skaliert) - bei 46px Anzeigegroesse optisch identisch, aber 40x kleiner.
+// Schlaegt das Laden fehl (Datei fehlt, kein Netzwerk o.ae.), wird der
+// Export OHNE Logo fortgesetzt statt ganz abzubrechen.
+async function loadYconnLogoBase64(){
+  try {
+    var resp = await fetch('yconn-logo-small.png');
+    if(!resp.ok) throw new Error('HTTP '+resp.status);
+    var blob = await resp.blob();
+    return await new Promise(function(resolve, reject){
+      var reader = new FileReader();
+      reader.onload  = function(){ resolve(reader.result); };
+      reader.onerror = function(){ reject(reader.error || new Error('FileReader-Fehler')); };
+      reader.readAsDataURL(blob);
+    });
+  } catch(ex){
+    console.warn('YCONN-Logo konnte für Excel-Export nicht geladen werden:', ex);
+    return null;
+  }
+}
+
+// G-119 (2026-11-03, Nutzer-Wunsch): "professioneller Excel-Export mit
+// schönem Design, auf Englisch". Die Zeilen-Logik (eine Zeile je Lieferant x
+// Buchungskreis x PO/SA, siehe G-118) ist jetzt in einen eigenen Helper
+// ausgelagert, damit sie identisch vom neuen, gestylten ExcelJS-Export UND
+// vom einfachen SheetJS-Fallback (falls ExcelJS nicht geladen werden kann,
+// z.B. kein Internetzugriff) genutzt wird - beide Pfade sollen exakt
+// dieselben Daten liefern, nur unterschiedlich aufbereitet.
+// G-180 (2026-11-16, Nutzer-Meldung "bei Excel Export erhalten wir
+// buchungskreis 0436 statt 0438"): bis hierhin exportierte diese Funktion
+// IMMER alle Buchungskreise jedes Lieferanten, unabhaengig vom oben
+// gewaehlten Buchungskreis (0438 etc.) - genau derselbe Fehler, der fuer die
+// Bildschirm-Tabelle bereits mit G-179 behoben wurde, hier aber im Export
+// noch vorhanden war. Jetzt: derselbe Buchungskreis-Filter wie in
+// renderAbgleich() (vendor- UND zeilenweise), damit Export und sichtbare
+// Tabelle immer exakt dieselben Daten zeigen. Die Such-/"Nur Abweichungen"-
+// Filter der Bildschirmansicht werden bewusst weiterhin NICHT auf den
+// Export angewendet (unveraenderte, aeltere Design-Entscheidung) - nur der
+// Buchungskreis wird jetzt konsistent gehandhabt.
+function buildAbgleichExportRows(){
+  var selBukrs = getBukrs();
+  var rows = [];
+  ABGLEICH_DATA.forEach(function(v){
+    if(selBukrs && !v.bukrs_zterm.some(function(b){ return b.bukrs === selBukrs; })) return;
+    var posaDocs = [];
+    v.po_zterm.forEach(function(e){
+      (e.ebeln || []).forEach(function(eb){
+        posaDocs.push({ ebeln: eb, zterm: e.zterm });
+      });
+    });
+    if(!posaDocs.length) posaDocs = [{ ebeln: '', zterm: '' }];
+    var bukrsRows = selBukrs ?
+      v.bukrs_zterm.filter(function(b){ return b.bukrs === selBukrs; }) :
+      (v.bukrs_zterm.length ? v.bukrs_zterm : [{bukrs:'', zterm:''}]);
+    bukrsRows.forEach(function(b){
+      posaDocs.forEach(function(p){
+        var hasDoc = !!p.ebeln;
+        var rowMismatch = hasDoc && !!b.zterm && p.zterm !== b.zterm;
+        rows.push({
+          code: v.lifnr, name: v.name,
+          bukrs: b.bukrs, ztermStamm: b.zterm,
+          posa: p.ebeln, ztermBeleg: p.zterm,
+          hasDoc: hasDoc,
+          bukrsMismatch: v.bukrs_mismatch,
+          // G-181: Detailtext mitgeben, da Excel kein Hover-Tooltip kennt -
+          // wird unten in beiden Export-Pfaden als eigene Spalte ausgegeben.
+          bukrsMismatchDetail: v.bukrs_mismatch ? bukrsMismatchDetail(v) : '',
+          posaMismatch: rowMismatch,
+        });
+      });
+    });
+  });
+  return rows;
+}
+
+// Einfacher, ungestylter Export (alte G-118-Logik, Spalten jetzt auf
+// Englisch übersetzt) - dient als Fallback, falls das ExcelJS-CDN-Skript
+// nicht geladen werden konnte.
+function exportAbgleichExcelLegacy(rows){
+  var plainRows = rows.map(function(r){
+    // G-181: "Deviation" allein war ohne Hover-Tooltip (wie auf dem
+    // Bildschirm) nicht nachvollziehbar - eigene Spalte mit Klartext-Grund.
+    var reasons = [];
+    if(r.bukrsMismatch) reasons.push('Company Codes inconsistent (' + r.bukrsMismatchDetail + ')');
+    if(r.posaMismatch)  reasons.push('PO/SA Payment Terms differ from Master');
+    return {
+      'Vendor Code': r.code,
+      'Vendor Name': r.name,
+      'Company Code': r.bukrs || '–',
+      'Payment Terms (Master)': r.ztermStamm || '–',
+      'PO / Scheduling Agmt.': r.hasDoc ? r.posa : 'no open PO/SA',
+      'Payment Terms (Document)': r.hasDoc ? (r.ztermBeleg || '–') : '–',
+      'Status': (r.bukrsMismatch||r.posaMismatch) ? 'Deviation' : 'OK',
+      'Deviation Reason': reasons.join(' · ') || '–',
+    };
+  });
+  var ws = XLSX.utils.json_to_sheet(plainRows);
+  ws['!cols'] = [{wch:14},{wch:32},{wch:14},{wch:20},{wch:18},{wch:22},{wch:12},{wch:45}];
+  var wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Payment Terms Reconciliation');
+  var stamp = new Date().toISOString().slice(0,10);
+  XLSX.writeFile(wb, 'Payment_Terms_Reconciliation_'+stamp+'.xlsx');
+}
+
+async function exportAbgleichExcel(){
+  if(!ABGLEICH_DATA.length){ toast('err','Keine Daten zum Export.'); return; }
+  var rows = buildAbgleichExportRows();
+
+  if(typeof ExcelJS === 'undefined'){
+    exportAbgleichExcelLegacy(rows);
+    toast('warn', 'Formatted report unavailable (ExcelJS not loaded) – plain export created instead.');
+    return;
+  }
+
+  var btn = document.getElementById('btnAbgleichExport');
+  var origTxt = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = '⏳ Building report…';
+
+  try {
+    var logoBase64 = await loadYconnLogoBase64();   // G-120: vor dem Aufbau laden (async)
+
+    var COLS = [
+      { header: 'Vendor Code',              width: 14 },
+      { header: 'Vendor Name',              width: 32 },
+      { header: 'Company Code',             width: 14 },
+      { header: 'Payment Terms (Master)',   width: 20 },
+      { header: 'PO / Scheduling Agmt.',    width: 18 },
+      { header: 'Payment Terms (Document)', width: 22 },
+      { header: 'Status',                   width: 16 },
+      // G-181 (2026-11-16, Nutzer-Meldung "obwohl identisch wird Abweichung
+      // gezeigt"): Excel kennt kein Hover-Tooltip wie die Bildschirm-
+      // Tabelle - ohne diese Spalte war "Deviation" bei "Buchungskreise
+      // uneinheitlich" nicht nachvollziehbar, insbesondere seit der Export
+      // (G-180) nur noch den gewaehlten Buchungskreis zeigt und der
+      // eigentlich abweichende ANDERE Buchungskreis unsichtbar ist. Bewusst
+      // als LETZTE Spalte angehaengt, damit alle bisherigen Spalten-Indizes
+      // (row.getCell(4)/(5)/(6)/(7) unten) unveraendert bleiben.
+      { header: 'Deviation Reason',         width: 45 },
+    ];
+    var nCols = COLS.length;
+    var headerRowIdx = 5;   // Titel(1) + Untertitel(2) + Meta(3) + Trennzeile(4)
+
+    var wb = new ExcelJS.Workbook();
+    wb.creator = 'YCONN';
+    wb.created = new Date();
+    var ws = wb.addWorksheet('Payment Terms Reconciliation', {
+      views: [{ state: 'frozen', ySplit: headerRowIdx }],
+    });
+    ws.columns = COLS.map(function(c){ return { width: c.width }; });
+    ws.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
+
+    // ── Titel-Band (dunkelblau, wie SAP-Enterprise-Reports) ─────────────
+    // G-120: Spalte 1 bleibt in Zeile 1+2 bewusst ohne Text (nur navy-
+    // gefuellt) - dort sitzt das YCONN-Logo (siehe addImage() unten), Titel
+    // und Untertitel beginnen daher erst ab Spalte 2. Spaltenbreite 1 (14
+    // Einheiten, ~98px) bietet reichlich Platz fuer das 46x46px-Logo.
+    ws.getRow(1).height = 34;
+    ws.getRow(2).height = 20;
+
+    ws.mergeCells(1, 2, 1, nCols);
+    var titleCell = ws.getCell(1, 2);
+    titleCell.value = 'Group-wide Payment Terms Reconciliation';
+    titleCell.font = { bold: true, size: 16, color: { argb: 'FFFFFFFF' } };
+    titleCell.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+
+    ws.mergeCells(2, 2, 2, nCols);
+    var subCell = ws.getCell(2, 2);
+    // G-180: Untertitel passt sich jetzt dem tatsaechlich exportierten
+    // Umfang an - zuvor stand hier immer "all Company Codes", obwohl der
+    // Export (nach der G-180-Korrektur oben) nur noch den aktuell oben
+    // gewaehlten Buchungskreis enthaelt.
+    var _exportBukrs = getBukrs();
+    subCell.value = 'Vendor Master (LFB1) vs. Open Purchase Orders / Scheduling Agreements (EKKO)' +
+      (_exportBukrs ? ' – Company Code ' + _exportBukrs : ' – all Company Codes');
+    subCell.font = { italic: true, size: 10, color: { argb: 'FFD7E3EF' } };
+    subCell.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+
+    for (var tr = 1; tr <= 2; tr++) {
+      for (var tc = 1; tc <= nCols; tc++) {
+        ws.getCell(tr, tc).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1B4965' } };
+      }
+    }
+
+    if (logoBase64) {
+      var logoImgId = wb.addImage({ base64: logoBase64, extension: 'png' });
+      ws.addImage(logoImgId, {
+        tl: { col: 0, row: 0, colOff: 38100, rowOff: 38100 },   // ~4px Innenabstand (1px = 9525 EMU)
+        ext: { width: 46, height: 46 },
+        editAs: 'oneCell',
+      });
+    }
+
+    // ── Meta-Zeile (Erstellt am / SAP-System / Kennzahlen) ──────────────
+    // G-180: Kennzahlen beziehen sich jetzt auf denselben Buchungskreis-
+    // gefilterten Lieferantenkreis wie der eigentliche Export (vorher
+    // bezogen sie sich immer auf ALLE 3304 Lieferanten, egal was tatsaechlich
+    // in den Zeilen darunter stand - irrefuehrend).
+    var _exportVendors = _exportBukrs ?
+      ABGLEICH_DATA.filter(function(v){ return v.bukrs_zterm.some(function(b){ return b.bukrs === _exportBukrs; }); }) :
+      ABGLEICH_DATA;
+    var nVendors  = _exportVendors.length;
+    var nBukrsAbw = _exportVendors.filter(function(v){ return v.bukrs_mismatch; }).length;
+    var nPoAbw    = _exportVendors.filter(function(v){ return v.po_mismatch;    }).length;
+    var sapSys = (typeof getSapSys === 'function') ? getSapSys() : '';
+    ws.mergeCells(3, 1, 3, nCols);
+    ws.getCell(3, 1).value =
+      'Generated: ' + new Date().toLocaleString('en-GB') +
+      (sapSys ? '   ·   SAP System: ' + sapSys : '') +
+      '   ·   Vendors: ' + nVendors + ' of ' + ABGLEICH_DATA.length +
+      '   ·   Company Code deviations: ' + nBukrsAbw +
+      '   ·   PO/SA deviations: ' + nPoAbw +
+      '   ·   Rows: ' + rows.length;
+    ws.getCell(3, 1).font = { size: 9, color: { argb: 'FF57606A' } };
+    ws.getCell(3, 1).alignment = { indent: 1 };
+    ws.getRow(4).height = 6;   // schmale Trennzeile vor dem Spaltenkopf
+
+    // ── Spaltenkopf (dunkel, weiße Schrift, Rahmen unten, Autofilter) ───
+    var headerRow = ws.getRow(headerRowIdx);
+    COLS.forEach(function(c, i){ headerRow.getCell(i+1).value = c.header; });
+    headerRow.eachCell(function(cell){
+      cell.font = { bold: true, color: { argb: 'FFFFFFFF' }, size: 10 };
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF24344D' } };
+      cell.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+      cell.border = { bottom: { style: 'medium', color: { argb: 'FF8B949E' } } };
+    });
+    headerRow.height = 20;
+    ws.autoFilter = { from: { row: headerRowIdx, column: 1 }, to: { row: headerRowIdx, column: nCols } };
+
+    // ── Datenzeilen: Zebra-Streifen, Rahmen, farbige Statusmarkierung ───
+    var thinGrey = { style: 'thin', color: { argb: 'FFD0D7DE' } };
+    rows.forEach(function(r, idx){
+      var statusText = (r.bukrsMismatch || r.posaMismatch) ? 'Deviation' : 'OK';
+      // G-181: Klartext-Grund, analog zum Tooltip der Bildschirm-Tabelle.
+      var reasonParts = [];
+      if (r.bukrsMismatch) reasonParts.push('Company Codes inconsistent (' + r.bukrsMismatchDetail + ')');
+      if (r.posaMismatch)  reasonParts.push('PO/SA Payment Terms differ from Master');
+      var reasonText = reasonParts.join(' · ') || '–';
+      var row = ws.addRow([
+        r.code, r.name, r.bukrs || '–', r.ztermStamm || '–',
+        r.hasDoc ? r.posa : 'no open PO/SA', r.hasDoc ? (r.ztermBeleg || '–') : '–',
+        statusText, reasonText,
+      ]);
+      var zebra = (idx % 2 === 1);
+      row.eachCell(function(cell){
+        cell.border = { top: thinGrey, left: thinGrey, right: thinGrey, bottom: thinGrey };
+        cell.font = { size: 10 };
+        cell.alignment = { indent: 1 };
+        if (zebra) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF6F8FA' } };
+      });
+
+      var statusCell = row.getCell(7);
+      if (statusText === 'Deviation') {
+        statusCell.font = { size: 10, bold: true, color: { argb: 'FFC0392B' } };
+        statusCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFDECEA' } };
+      } else {
+        statusCell.font = { size: 10, bold: true, color: { argb: 'FF1E7E34' } };
+        statusCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE6F4EA' } };
+      }
+      if (r.hasDoc && r.posaMismatch) {
+        row.getCell(5).font = { size: 10, bold: true, color: { argb: 'FFC0392B' } };
+        row.getCell(6).font = { size: 10, bold: true, color: { argb: 'FFC0392B' } };
+      } else if (r.hasDoc) {
+        row.getCell(5).font = { size: 10, color: { argb: 'FF1E7E34' } };
+      }
+      if (r.bukrsMismatch) {
+        row.getCell(4).font = { size: 10, bold: true, color: { argb: 'FFC0392B' } };
+      }
+    });
+
+    var buf = await wb.xlsx.writeBuffer();
+    var blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    var stamp = new Date().toISOString().slice(0,10);
+    a.href = url;
+    a.download = 'Payment_Terms_Reconciliation_' + stamp + '.xlsx';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+
+    toast('ok', rows.length + ' rows exported');
+  } catch(ex){
+    console.error(ex);
+    toast('err', 'Export fehlgeschlagen: ' + ex.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = origTxt;
+  }
 }
 
 // ─── Payment terms ───────────────────────────────────────────
@@ -622,12 +1772,18 @@ function getFiltered(){
   var fs = document.getElementById('fStatus').value;
   var ft = document.getElementById('fType').value;
   var fn = document.getElementById('fNewTerm').value;
+  var fa = document.getElementById('fAktuell').value;
   return VENDOR_DATA.filter(function(v){
     if(q && !v.code.toLowerCase().includes(q) && !v.name.toLowerCase().includes(q)) return false;
     if(fs && v.status !== fs) return false;
     if(ft && v.type   !== ft) return false;
     if(fn==='yes' && !v.zterm_new) return false;
     if(fn==='no'  &&  v.zterm_new) return false;
+    // G-178b: v.aktuell ist undefined bei Excel-Import (nicht ermittelbar) -
+    // zaehlt bei BEIDEN Filterrichtungen als "nicht passend", da weder
+    // belegt werden kann, dass er aktiv ist, noch dass er es nicht ist.
+    if(fa==='ja'   && v.aktuell !== true)  return false;
+    if(fa==='nein' && v.aktuell !== false) return false;
     return true;
   });
 }
@@ -651,22 +1807,85 @@ function render(){
     var newTxt = v.zterm_new || '–';
     var newDesc= v.zterm_new ?
       ' <span style="color:var(--muted);font-size:10px;">'+esc(v.zterm_new_desc)+'</span>' : '';
-    return '<tr class="'+(selected.has(v.code)?'selected':'')+
-      '" onclick="rowClick(event,\''+v.code.replace(/'/g,"\\'")+'\')">' +
+    var codeEsc = v.code.replace(/'/g,"\\'");
+    // G-178: "Aktiv (2J)" - v.aktuell ist undefined, wenn die Zeile aus
+    // Excel importiert wurde (dort nicht ermittelbar) statt live aus SAP.
+    var aktuellCell = v.aktuell === undefined ?
+      '<span style="color:var(--muted);" title="Nicht ermittelbar (Excel-Import) - bitte &quot;Aus SAP laden&quot; verwenden.">·</span>' :
+      v.aktuell ?
+        '<span class="badge badge-active" title="Letzte Buchung: '+esc(fmtSapDate(v.letzte_buchung))+'">✓ Aktiv</span>' :
+        '<span class="badge badge-inactive" title="Keine Buchung (offen oder ausgeglichen) in den letzten 2 Jahren auf diesen Lieferanten/Buchungskreis.">– &gt;2J</span>';
+    var poList  = OPEN_PO_SA[v.code] || [];
+    var poExp   = expandedPoSa.has(v.code);
+    var poCell;
+    if(!_poSaLoaded)       poCell = '<span style="color:var(--muted);">·</span>';
+    else if(!poList.length) poCell = '<span style="color:var(--muted);">–</span>';
+    else poCell =
+      '<span class="po-toggle" onclick="event.stopPropagation();togglePoSa(\''+codeEsc+'\')" '+
+      'style="cursor:pointer;color:var(--new);font-weight:700;">'+
+      (poExp?'▾ ':'▸ ')+poList.length+'</span>';
+
+    var row = '<tr class="'+(selected.has(v.code)?'selected':'')+
+      '" onclick="rowClick(event,\''+codeEsc+'\')">' +
       '<td onclick="event.stopPropagation()">'+
         '<input type="checkbox" data-code="'+esc(v.code)+'"'+chk+' onchange="selChange(this)"></td>'+
       '<td class="code">'+esc(v.code)+'</td>'+
       '<td style="max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">'+esc(v.name)+'</td>'+
-      '<td><span class="badge '+(v.type==='Domestic Payables'?'badge-dom':'badge-for')+'">'+
-        (v.type==='Domestic Payables'?'Domestic':'Foreign')+'</span></td>'+
+      '<td>'+(v.type ?
+        '<span class="badge '+(v.type==='Domestic Payables'?'badge-dom':'badge-for')+'">'+
+          (v.type==='Domestic Payables'?'Domestic':'Foreign')+'</span>' :
+        '<span style="color:var(--muted);">–</span>') + '</td>'+
       '<td><span class="badge '+(v.status==='Active'?'badge-active':'badge-inactive')+'">'+esc(v.status)+'</span></td>'+
+      '<td>'+aktuellCell+'</td>'+
       '<td><span class="zterm-old" title="'+esc(v.zterm_old_desc)+'">'+esc(v.zterm_old)+'</span>'+
         ' <span style="color:var(--muted);font-size:10px;">'+esc(v.zterm_old_desc)+'</span></td>'+
       '<td><span class="zterm-new '+newCls+'" title="'+esc(v.zterm_new_desc)+'">'+esc(newTxt)+'</span>'+newDesc+'</td>'+
       '<td style="font-size:11px;color:var(--muted);">'+esc(v.status_2526||'')+'</td>'+
       '<td class="note-cell" title="'+esc(v.note||'')+'">'+esc(v.note||'')+'</td>'+
+      '<td onclick="event.stopPropagation()">'+poCell+'</td>'+
       '</tr>';
-  }).join('') || '<tr><td colspan="9" style="text-align:center;padding:24px;color:var(--muted);">Keine Einträge</td></tr>';
+
+    if(poExp && poList.length){
+      row += '<tr class="po-detail-row"><td></td><td colspan="10" style="padding:8px 10px 14px 32px;background:var(--bg3);">'+
+        '<table style="width:100%;border-collapse:collapse;font-size:11px;">'+
+        '<thead><tr style="color:var(--muted);text-align:left;">'+
+          '<th style="padding:3px 8px 3px 0;">Beleg</th>'+
+          '<th style="padding:3px 8px;">Typ</th>'+
+          '<th style="padding:3px 8px;">ZTerm</th>'+
+          '<th style="padding:3px 8px;">Pos</th>'+
+          '<th style="padding:3px 8px;">Material</th>'+
+          '<th style="padding:3px 8px;">Kurztext</th>'+
+          '<th style="padding:3px 8px;">Menge</th>'+
+          '<th style="padding:3px 8px;">Bestelldatum</th>'+
+        '</tr></thead><tbody>'+
+        poList.map(function(p){
+          var typLabel = p.bstyp==='L' ? 'SA ('+esc(p.bsart)+')' : 'PO ('+esc(p.bsart)+')';
+          var pzt      = p.zterm || '';
+          var pztRef   = PAYMENT_TERMS.find(function(t){ return t.code===pzt; });
+          var pztDesc  = pztRef ? pztRef.desc : '';
+          // G-99: markiert, wenn die Zahlungsbedingung DIESES Belegs vom
+          // aktuellen Lieferantenstamm (ZTerm aktuell, v.zterm_old)
+          // abweicht - z. B. alte offene Bestellung vor einer ZTerm-Aenderung.
+          var pztDiff  = pzt && v.zterm_old && pzt !== v.zterm_old;
+          var pztCell  = pzt ?
+            '<span title="'+esc(pztDesc)+'" style="'+(pztDiff?'color:var(--warn);font-weight:700;':'')+'">'+esc(pzt)+'</span>'+
+            (pztDiff ? ' <span style="color:var(--warn);font-size:10px;" title="weicht vom aktuellen Lieferantenstamm ('+esc(v.zterm_old)+') ab">⚠</span>' : '') :
+            '<span style="color:var(--muted);">–</span>';
+          return '<tr>'+
+            '<td style="padding:3px 8px 3px 0;font-family:monospace;color:var(--acc);">'+esc(p.ebeln)+'</td>'+
+            '<td style="padding:3px 8px;">'+typLabel+'</td>'+
+            '<td style="padding:3px 8px;font-family:monospace;">'+pztCell+'</td>'+
+            '<td style="padding:3px 8px;font-family:monospace;">'+esc(p.ebelp)+'</td>'+
+            '<td style="padding:3px 8px;font-family:monospace;">'+esc(p.matnr)+'</td>'+
+            '<td style="padding:3px 8px;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">'+esc(p.txz01)+'</td>'+
+            '<td style="padding:3px 8px;">'+esc(p.menge)+' '+esc(p.meins)+'</td>'+
+            '<td style="padding:3px 8px;">'+esc(p.bedat)+'</td>'+
+            '</tr>';
+        }).join('') +
+        '</tbody></table></td></tr>';
+    }
+    return row;
+  }).join('') || '<tr><td colspan="11" style="text-align:center;padding:24px;color:var(--muted);">Keine Einträge</td></tr>';
 
   updateSelInfo();
 }
@@ -835,6 +2054,29 @@ function closeModal(){ document.getElementById('modal').classList.remove('open')
 function esc(s){
   return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 }
+// G-178: SAP-Datum (YYYYMMDD) -> DE-Anzeigeformat (TT.MM.JJJJ).
+function fmtSapDate(d){
+  d = String(d||'').trim();
+  if(!/^\d{8}$/.test(d)) return '–';
+  return d.slice(6,8)+'.'+d.slice(4,6)+'.'+d.slice(0,4);
+}
+// G-181 (2026-11-16, Nutzer-Meldung "ich verstehe nicht den Abgleich...
+// obwohl identisch wird Abweichung gezeigt"): "Buchungskreise uneinheitlich"
+// ist ein LIEFERANTEN-weites Flag (gilt fuer ALLE Buchungskreise dieses
+// Lieferanten zusammen), nicht nur fuer die gerade sichtbare Zeile - seit
+// dem Buchungskreis-Filter (G-179/G-180) wird aber immer nur EIN
+// Buchungskreis gleichzeitig angezeigt, wodurch der eigentlich abweichende
+// ANDERE Buchungskreis (der Grund fuer das Flag) unsichtbar bleibt und die
+// sichtbare, eigentlich stimmige Zeile trotzdem als "Abweichung" erscheint.
+// Dieser Helper liefert die Stamm-ZTerm ALLER Buchungskreise dieses
+// Lieferanten als kurzen, lesbaren Text (z.B. "0436: X020, 0438: X016"),
+// damit der Grund auch bei gefilterter Ansicht nachvollziehbar bleibt.
+function bukrsMismatchDetail(v){
+  if(!v || !v.bukrs_zterm || !v.bukrs_zterm.length) return '';
+  return v.bukrs_zterm.map(function(b){
+    return (b.bukrs || '–') + ': ' + (b.zterm || '–');
+  }).join(', ');
+}
 function toast(type,msg){
   var el=document.createElement('div');
   el.className='toast '+type; el.textContent=msg;
@@ -847,10 +2089,22 @@ function toast(type,msg){
 // Modul-Tab-Switching
 // ─────────────────────────────────────────────────────────────────────────────
 function switchModTab(tab){
-  document.getElementById('panelZterm').style.display  = tab==='zterm' ? '' : 'none';
-  document.getElementById('panelIntad').style.display  = tab==='intad' ? '' : 'none';
+  document.getElementById('panelZterm').style.display    = tab==='zterm'    ? '' : 'none';
+  document.getElementById('panelIntad').style.display    = tab==='intad'   ? '' : 'none';
+  document.getElementById('panelAbgleich').style.display = tab==='abgleich'? '' : 'none';
+  document.getElementById('panelBank').style.display     = tab==='bank'    ? '' : 'none';
   document.getElementById('tabBtnZterm').classList.toggle('active', tab==='zterm');
   document.getElementById('tabBtnIntad').classList.toggle('active', tab==='intad');
+  document.getElementById('tabBtnAbgleich').classList.toggle('active', tab==='abgleich');
+  document.getElementById('tabBtnBank').classList.toggle('active', tab==='bank');
+  if(tab==='abgleich'){
+    var s = document.getElementById('abgleichSys');
+    if(s) s.textContent = getSapSys();
+  }
+  if(tab==='bank'){
+    var sb = document.getElementById('bankSys');
+    if(sb) sb.textContent = getSapSys();
+  }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1130,6 +2384,8 @@ function exportIntadExcel(){
 // ─── Init ────────────────────────────────────────────
 renderPT();
 render();
+var _sapBkInit = document.getElementById('sapLoadBukrs');
+if(_sapBkInit) _sapBkInit.textContent = getBukrs();
 </script>
 </body>
 </html>

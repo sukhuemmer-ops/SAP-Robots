@@ -6,7 +6,7 @@
 /* file:// → localhost: Browser merkt sich Mikrofon-Erlaubnis nur für localhost */
 if (location.protocol === 'file:') {
   var _fn = (location.pathname.split('/').pop() || location.pathname.split('\\').pop());
-  location.replace('http://localhost:8000/cockpit/' + _fn + location.search + location.hash);
+  location.replace('https://localhost:8000/cockpit/' + _fn + location.search + location.hash);
 }
 </script>
 <title>YCONN – Anmeldung</title>
@@ -63,9 +63,11 @@ h2{font-size:16px;font-weight:700;margin:0 0 20px;text-align:center;color:var(--
 .user-info .meta{font-size:11px;color:var(--muted);}
 .role-badge{margin-left:auto;padding:2px 8px;border-radius:999px;font-size:11px;
   font-weight:600;border:1px solid;}
+.role-system{background:rgba(239,68,68,.1);border-color:rgba(239,68,68,.3);color:#ef4444;}
 .role-admin{background:rgba(245,158,11,.1);border-color:rgba(245,158,11,.3);color:var(--warn);}
-.role-buchung{background:rgba(16,185,129,.1);border-color:rgba(16,185,129,.3);color:var(--ok);}
-.role-readonly{background:var(--bg);border-color:var(--border);color:var(--muted);}
+.role-standard{background:rgba(16,185,129,.1);border-color:rgba(16,185,129,.3);color:var(--ok);}
+/* Kompatibilität mit alten Session-Daten */
+.role-buchung,.role-readonly,.role-approver{background:rgba(16,185,129,.1);border-color:rgba(16,185,129,.3);color:var(--ok);}
 
 /* Button */
 .btn-login{width:100%;padding:11px;border-radius:8px;border:none;
@@ -112,10 +114,7 @@ h2{font-size:16px;font-weight:700;margin:0 0 20px;text-align:center;color:var(--
 
   <h2>Anmeldung</h2>
 
-  <div class="orc-warn" id="orcWarn">
-    ⚠ Orchestrator nicht erreichbar – Benutzerliste kann nicht geladen werden.
-    Bitte <strong>Orchestrator starten.bat</strong> ausführen.
-  </div>
+  <div class="orc-warn" id="orcWarn">⚠ Orchestrator nicht erreichbar – Benutzerliste kann nicht geladen werden. Bitte Orchestrator starten.bat ausführen.</div>
 
   <div class="field">
     <label>Benutzer</label>
@@ -134,7 +133,7 @@ h2{font-size:16px;font-weight:700;margin:0 0 20px;text-align:center;color:var(--
   </div>
 
   <div class="field" id="pwField" style="display:none">
-    <label>SAP-Passwort</label>
+    <label id="pwLabel">SAP-Passwort</label>
     <input type="password" id="inPassword" placeholder="Passwort eingeben…"
            autocomplete="current-password" onkeydown="if(event.key==='Enter')doLogin()">
   </div>
@@ -146,10 +145,18 @@ h2{font-size:16px;font-weight:700;margin:0 0 20px;text-align:center;color:var(--
 </div>
 
 <script>
-const ORC_URL = window.location.origin;
+const ORC_URL    = window.location.origin;
 const BRIDGE_URL = window.location.origin.replace(':8000',':8765');
 const REDIRECT   = 'startseite.html';
 const SESSION_KEY = 'yconn_user';
+
+// Bridge-Key-Cookie: App-weites Shared Secret (kein Nutzer-Geheimnis), schuetzt
+// Port 8765 vor blindem/externem LAN-Zugriff - siehe worker/bridge.py.
+// Muss schon vor dem Login gesetzt sein, da der SAP-Verbindungstest (/test_rfc)
+// waehrend doLogin() direkt gegen die Bridge geht.
+try {
+  document.cookie = 'bridge_key=gVLZh5MmXy6EllflKPSzQuEMZeobU3wQ5R7m5nWjoLo; path=/; SameSite=Lax';
+} catch (e) {}
 
 let users = [];
 
@@ -162,7 +169,7 @@ try {
 window.addEventListener('DOMContentLoaded', loadUsers);
 
 async function loadUsers() {
-  setStatus('Lade Benutzerliste…', 'warn');
+  setStatus(T('Lade Benutzerliste…'), 'warn');
   try {
     const r = await fetch(ORC_URL + '/sap-users?active_only=true',
                           { signal: AbortSignal.timeout(4000) });
@@ -172,13 +179,13 @@ async function loadUsers() {
     setStatus('');
   } catch(e) {
     document.getElementById('orcWarn').classList.add('show');
-    setStatus('Orchestrator nicht erreichbar.', 'err');
+    setStatus(T('Orchestrator nicht erreichbar.'), 'err');
   }
 }
 
 function fillSelect() {
   const sel = document.getElementById('selUser');
-  sel.innerHTML = '<option value="">– Benutzer auswählen –</option>';
+  sel.innerHTML = '<option value="">' + T('– Benutzer auswählen –') + '</option>';
   users.forEach(u => {
     const opt = document.createElement('option');
     opt.value = u.id;
@@ -202,14 +209,22 @@ function onUserChange() {
     return;
   }
 
+  // Passwort-Label je nach Login-Typ
+  const hasApp = u.has_app_login;
+  const hasSap = !!u.ashost;
+  document.getElementById('pwLabel').textContent =
+    hasApp && !hasSap ? T('App-Passwort') :
+    hasApp && hasSap  ? T('SAP- oder App-Passwort') :
+                        T('SAP-Passwort');
+
   // Preview
   const initials = u.display_name.split(' ').map(w=>w[0]).join('').slice(0,2).toUpperCase();
   document.getElementById('previewAvatar').textContent = initials;
   document.getElementById('previewName').textContent   = u.display_name;
   document.getElementById('previewMeta').textContent   =
-    `${u.sap_username} · ${u.sap_system} · Mandant ${u.client}`;
+    `${u.sap_username} · ${u.sap_system || '–'} · ${T('Mandant')} ${u.client || '–'}`;
   const roleEl = document.getElementById('previewRole');
-  roleEl.textContent = u.role;
+  roleEl.textContent = u.role === 'System' ? T('System-User') : u.role === 'Admin' ? T('Admin-User') : T('Standard-User');
   roleEl.className = 'role-badge role-' + u.role.toLowerCase();
   preview.classList.add('show');
 
@@ -223,15 +238,41 @@ async function doLogin() {
   const id  = parseInt(document.getElementById('selUser').value);
   const pw  = document.getElementById('inPassword').value.trim();
   const u   = users.find(x => x.id === id);
-  if (!u)  { setStatus('Bitte Benutzer auswählen.', 'err'); return; }
-  if (!pw) { setStatus('Bitte Passwort eingeben.', 'err'); return; }
+  if (!u)  { setStatus(T('Bitte Benutzer auswählen.'), 'err'); return; }
+  if (!pw) { setStatus(T('Bitte Passwort eingeben.'), 'err'); return; }
 
   const btn = document.getElementById('btnLogin');
   btn.disabled = true;
-  btn.innerHTML = '<span class="spinner"></span> Prüfe…';
+  btn.innerHTML = '<span class="spinner"></span> ' + T('Prüfe…');
   setStatus('');
 
-  // Verbindungstest via Bridge /test_rfc
+  const hasApp = u.has_app_login;
+  const hasSap = !!u.ashost;
+
+  // ── App-Login: kein SAP – Passwort via Orchestrator prüfen ───────────────
+  if (hasApp && !hasSap) {
+    try {
+      const resp = await fetch(ORC_URL + '/auth/app-login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ user_id: u.id, password: pw }),
+        signal: AbortSignal.timeout(8000)
+      });
+      if (!resp.ok) {
+        const d = await resp.json().catch(() => ({}));
+        throw new Error(d.detail || T('Falsches Passwort.'));
+      }
+      _saveSession(u, pw, false);
+      setStatus('✓ ' + T('Anmeldung erfolgreich…'), 'ok');
+      setTimeout(() => location.replace(REDIRECT), 600);
+    } catch(e) {
+      setStatus('✗ ' + e.message, 'err');
+      btn.disabled = false; btn.textContent = T('Anmelden');
+    }
+    return;
+  }
+
+  // ── SAP-Login (Standard) ─────────────────────────────────────────────────
   try {
     const resp = await fetch(BRIDGE_URL + '/test_rfc', {
       method: 'POST',
@@ -247,51 +288,60 @@ async function doLogin() {
     const rfcpingOnly = msg.includes('RFC_NO_AUTHORITY') && msg.includes('RFCPING');
 
     if (d.status === 'ok' || rfcpingOnly) {
-      // Session speichern (Passwort in Session für Buchungen)
-      const session = {
-        id:           u.id,
-        display_name: u.display_name,
-        sap_username: u.sap_username,
-        sap_system:   u.sap_system,
-        ashost:       u.ashost,
-        sysnr:        u.sysnr,
-        client:       u.client,
-        lang:         'EN',        // Globale Regel: SAP-Verbindung immer EN
-        role:         u.role,
-        passwd:       pw,          // nur sessionStorage – nie persistiert
-        login_time:   new Date().toISOString()
-      };
-      localStorage.setItem(SESSION_KEY, JSON.stringify(session));
-      localStorage.setItem('yconn_lang', 'en');  // App-UI immer EN nach Login
-      sessionStorage.setItem(SESSION_KEY, JSON.stringify(session)); // Fallback für API-Calls
-      setStatus('✓ Anmeldung erfolgreich…', 'ok');
+      _saveSession(u, pw, false);
+      setStatus('✓ ' + T('Anmeldung erfolgreich…'), 'ok');
       setTimeout(() => location.replace(REDIRECT), 600);
     } else {
-      setStatus('✗ ' + (msg || 'Anmeldung fehlgeschlagen.'), 'err');
-      btn.disabled = false;
-      btn.textContent = 'Anmelden';
+      // SAP fehlgeschlagen – App-Login als Fallback versuchen
+      if (hasApp) {
+        try {
+          const r2 = await fetch(ORC_URL + '/auth/app-login', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ user_id: u.id, password: pw }),
+            signal: AbortSignal.timeout(6000)
+          });
+          if (r2.ok) {
+            _saveSession(u, pw, false);
+            setStatus('✓ ' + T('Anmeldung via App-Passwort…'), 'ok');
+            setTimeout(() => location.replace(REDIRECT), 600);
+            return;
+          }
+          const d2 = await r2.json().catch(() => ({}));
+          const appMsg = d2.detail || T('App-Login fehlgeschlagen');
+          setStatus('✗ SAP: ' + (msg || T('Fehler')) + ' | App: ' + appMsg, 'err');
+        } catch(e2) {
+          setStatus('✗ ' + (msg || T('Anmeldung fehlgeschlagen.')), 'err');
+        }
+      } else {
+        setStatus('✗ ' + (msg || T('Anmeldung fehlgeschlagen.')), 'err');
+      }
+      btn.disabled = false; btn.textContent = T('Anmelden');
     }
   } catch(e) {
-    // Bridge nicht erreichbar – trotzdem einloggen (Passwort für später speichern)
-    const session = {
-      id:           u.id,
-      display_name: u.display_name,
-      sap_username: u.sap_username,
-      sap_system:   u.sap_system,
-      ashost:       u.ashost,
-      sysnr:        u.sysnr,
-      client:       u.client,
-      lang:         'EN',          // Globale Regel: SAP-Verbindung immer EN
-      role:         u.role,
-      passwd:       pw,
-      login_time:   new Date().toISOString(),
-      bridge_offline: true
-    };
-    localStorage.setItem('yconn_lang', 'en');  // App-UI immer EN nach Login
-    sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
-    setStatus('⚠ Bridge offline – Anmeldung ohne Verbindungstest.', 'warn');
+    _saveSession(u, pw, true);
+    setStatus('⚠ ' + T('Bridge offline – Anmeldung ohne Verbindungstest.'), 'warn');
     setTimeout(() => location.replace(REDIRECT), 900);
   }
+}
+
+function _saveSession(u, pw, bridgeOffline) {
+  const session = {
+    id:           u.id,
+    display_name: u.display_name,
+    sap_username: u.sap_username,
+    sap_system:   u.sap_system,
+    ashost:       u.ashost,
+    sysnr:        u.sysnr,
+    client:       u.client,
+    lang:         'EN',
+    role:         u.role,
+    passwd:       pw,
+    login_time:   new Date().toISOString(),
+    bridge_offline: !!bridgeOffline
+  };
+  localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+  localStorage.setItem('yconn_lang', 'en');
+  sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
 }
 
 function setStatus(msg, type='') {

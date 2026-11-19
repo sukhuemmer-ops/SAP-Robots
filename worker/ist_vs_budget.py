@@ -28,7 +28,7 @@ except ImportError:
 # ---------------------------------------------------------------------------
 
 def _data_dir() -> Path:
-    base = os.getenv("LUCANET_DATA_PATH", r"C:\WF\sap-robots\data")
+    base = os.getenv("LUCANET_DATA_PATH", r"C:\WF\sap-robots\data\Budget")
     return Path(base)
 
 def _reviews_dir() -> Path:

@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<script>
+if(location.protocol==='file:'){
+  var _fn=(location.pathname.split('/').pop()||location.pathname.split('\\').pop());
+  location.replace('http://localhost:8000/cockpit/'+_fn+location.search+location.hash);
+}
+</script>
+<title>YCONN | U.S. Tariff – Details-CBP</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--navy:#17365D;--blue:#2F75B5;--teal:#b45309;--teal-l:#f59e0b;
+      --bg:#F4F7FB;--white:#fff;--line:#D9E2F0;--muted:#6B7A99;
+      --ok:#1E7E34;--err:#C0392B;--warn:#856404;}
+html,body{height:100%;font-family:"Segoe UI",Arial,sans-serif;font-size:14px;background:var(--bg);}
+.sidebar{width:250px;background:linear-gradient(180deg,#17365D 0%,#204C78 100%);color:white;
+  padding:22px 16px;position:fixed;inset:0 auto 0 0;overflow-y:auto;z-index:100;}
+.brand{font-weight:800;font-size:27px;letter-spacing:1px;padding:4px 10px 22px;
+  border-bottom:1px solid rgba(255,255,255,.16);color:#fff;}
+.brand span{color:#7FD7D7;}
+.nav{margin-top:22px;}
+.nav a{display:flex;align-items:center;gap:11px;padding:12px 13px;margin:5px 0;
+  color:#E8F0F8;text-decoration:none;border-radius:9px;font-size:14px;font-weight:500;transition:.15s;}
+.nav a:hover:not(.active){background:rgba(255,255,255,.10);color:#fff;}
+.nav a.active{background:#fff;color:var(--navy);font-weight:700;}
+.nav-grp{display:block;font-size:10px;text-transform:uppercase;color:rgba(255,255,255,.45);
+  padding:10px 13px 3px;letter-spacing:.5px;}
+.content{margin-left:250px;padding:24px 28px;min-height:100vh;}
+.page-header{margin-bottom:20px;}
+.page-header h1{font-size:22px;color:var(--navy);font-weight:800;}
+.page-header p{color:var(--muted);font-size:13px;margin-top:3px;}
+#status-bar{padding:10px 16px;border-radius:8px;font-size:13px;margin-bottom:18px;
+  display:none;font-weight:500;}
+#status-bar.success{background:#E6F4EA;color:var(--ok);}
+#status-bar.error{background:#FDECEA;color:var(--err);}
+#status-bar.info{background:#EAF3FF;color:var(--teal);}
+.tab-bar{display:flex;gap:4px;margin-bottom:20px;border-bottom:2px solid var(--line);padding-bottom:0;}
+.tab-btn{padding:9px 20px;border:none;background:none;font-size:13px;font-weight:600;
+  color:var(--muted);cursor:pointer;border-bottom:3px solid transparent;margin-bottom:-2px;transition:.15s;}
+.tab-btn.active{color:var(--teal);border-bottom-color:var(--teal-l);}
+.tab-pane{display:none;}
+.tab-pane.active{display:block;}
+.panel{background:var(--white);border:1px solid var(--line);border-radius:12px;margin-bottom:20px;}
+.panel-head{padding:14px 20px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;}
+.panel-head h2{font-size:14px;color:var(--navy);font-weight:700;}
+.panel-body{padding:20px;}
+.drop-zone{border:2px dashed var(--line);border-radius:10px;padding:36px;text-align:center;
+  cursor:pointer;transition:.2s;background:#FFFBF2;}
+.drop-zone:hover,.drop-zone.drag{border-color:var(--teal-l);background:#FFF4DE;}
+.drop-zone .dz-icon{font-size:36px;margin-bottom:8px;}
+.drop-zone .dz-text{font-size:13px;color:var(--muted);}
+.drop-zone input{display:none;}
+.btn{padding:8px 18px;border-radius:7px;border:1px solid var(--line);font-size:13px;
+  font-weight:600;cursor:pointer;font-family:inherit;transition:.15s;}
+.btn.primary{background:var(--teal);color:#fff;border-color:var(--teal);}
+.btn.primary:hover{background:var(--teal-l);}
+.btn.secondary{background:#fff;color:var(--navy);}
+.btn.secondary:hover{background:#F0F5FA;}
+.btn.xs{padding:4px 10px;font-size:12px;}
+.btn:disabled{opacity:.55;cursor:not-allowed;}
+.stdaten-sub-btn.active{background:var(--teal);color:#fff;border-color:var(--teal);}
+.tbl-wrap{overflow-x:auto;}
+table{width:100%;border-collapse:collapse;font-size:12px;}
+th{padding:8px 10px;text-align:left;background:#FFF7EA;color:var(--navy);font-size:11px;
+  font-weight:700;text-transform:uppercase;letter-spacing:.04em;border-bottom:2px solid var(--line);
+  white-space:nowrap;}
+.th-sum{display:block;font-size:11px;font-weight:700;text-transform:none;letter-spacing:0;
+  color:var(--teal);margin-top:3px;}
+td{padding:7px 10px;border-bottom:1px solid #F0F4F8;color:#333;vertical-align:middle;}
+tr:hover td{background:#FFFBF2;}
+tr.clickable{cursor:pointer;}
+.badge{display:inline-block;padding:2px 9px;border-radius:99px;font-size:11px;font-weight:600;white-space:nowrap;}
+.badge.ok{background:#E6F4EA;color:var(--ok);}
+.badge.warn{background:#FFF3CD;color:var(--warn);}
+.badge.err{background:#FDECEA;color:var(--err);}
+.badge.muted{background:#EEF1F6;color:var(--muted);}
+.kpi-row{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:20px;}
+.kpi{background:var(--white);border:1px solid var(--line);border-radius:10px;padding:14px 20px;flex:1;min-width:140px;}
+.kpi-label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin-bottom:4px;}
+.kpi-value{font-size:22px;font-weight:800;color:var(--navy);}
+.kpi-sub{font-size:11px;color:var(--muted);margin-top:2px;}
+.spin{display:inline-block;width:16px;height:16px;border:2px solid rgba(180,83,9,.2);
+  border-top-color:var(--teal);border-radius:50%;animation:spin .7s linear infinite;vertical-align:middle;}
+@keyframes spin{to{transform:rotate(360deg)}}
+.field-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px 24px;}
+.field{font-size:12px;}
+.field label{display:block;font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;margin-bottom:2px;}
+.field .val{color:#222;font-weight:600;word-break:break-word;}
+.modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:500;
+  align-items:flex-start;justify-content:center;overflow-y:auto;padding:40px 20px;}
+.modal-overlay.open{display:flex;}
+.modal-box{background:#fff;border-radius:12px;max-width:980px;width:100%;max-height:92vh;overflow-y:auto;}
+.modal-head{padding:16px 22px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;background:#fff;border-radius:12px 12px 0 0;}
+.modal-head h3{font-size:15px;color:var(--navy);}
+.modal-body{padding:20px 22px;}
+select, input[type=text], input[type=password]{padding:7px 10px;border:1px solid var(--line);border-radius:7px;font-size:12px;font-family:inherit;}
+.conn-pill{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:99px;font-size:12px;font-weight:700;}
+.conn-pill.unknown{background:#EEF1F6;color:var(--muted);}
+.conn-pill.ok{background:#E6F4EA;color:var(--ok);}
+.conn-pill.err{background:#FDECEA;color:var(--err);}
+</style>
+</head>
+<body>
+
+<aside class="sidebar">
+  <div class="brand">Y<span>CONN</span></div>
+  <div class="nav">
+    <a href="startseite.html">← Startseite</a>
+    <div class="nav-grp">U.S. Tariff</div>
+    <a id="navlink-import" href="us-tariff.html">🛃 Übersicht</a>
+    <a id="navlink-detailscbp" href="us-tariff-details-cbp.html" class="active">📄 Details-CBP</a>
+    <a id="navlink-detailskunde" href="us-tariff-details-kunde.html">🏢 Details-Kunde</a>
+    <a id="navlink-detailszusammenfassung" href="us-tariff-details-zusammenfassung.html">📈 Details-Zusammenfassung</a>
+    <a id="navlink-verrechnung" href="us-tariff-verrechnung.html">📋 Erstattung Kunden/CBP</a>
+  </div>
+</aside>
+
+<div class="content">
+  <div class="page-header">
+    <h1>📄 Details-CBP</h1>
+    <p>Einzelpositionen des CBP-Reports · U.S. Tariff</p>
+  </div>
+
+  <div id="status-bar"></div>
+
+      <p style="font-size:12px;color:var(--muted);margin-bottom:16px;max-width:760px">
+      Alle Einzelpositionen des importierten CBP-Reports (Excel-Export aus dem CBP/ACE-Portal) –
+      jede Zeile einzeln, nicht nur je Entry-Nr. zusammengefasst wie unter „Finance-Report".
+    </p>
+
+    <div class="panel">
+      <div class="panel-head">
+        <h2>📥 CBP-Report importieren</h2>
+        <div style="display:flex;gap:8px;align-items:center">
+          <button class="btn secondary xs" onclick="document.getElementById('dcbp-excel-input').click()">📤 Excel hochladen</button>
+          <input type="file" id="dcbp-excel-input" accept=".xlsx,.xlsm" style="display:none" onchange="uploadDetailsCbpExcel(this)">
+        </div>
+      </div>
+      <div class="panel-body">
+        <p style="font-size:12px;color:var(--muted);margin:0 0 10px">
+          Export „PBC U.S. Customs and Border Protection Report (Main)" aus dem CBP/ACE-Portal,
+          unverändert als .xlsx. Ein erneuter Upload (auch nach einer Post Summary Correction)
+          ersetzt nur die betroffenen Positionen, bestehende Daten anderer Entries bleiben erhalten.
+        </p>
+        <div id="dcbp-import-result" style="display:none;padding:10px 12px;border-radius:8px;font-size:12px;font-weight:600;margin-bottom:10px"></div>
+        <div id="dcbp-imports-body" style="font-size:12px;color:var(--muted)"></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <h2>📄 CBP-Report – Einzelpositionen</h2>
+        <div style="display:flex;gap:8px;align-items:center">
+          <input type="text" id="dcbp-search" placeholder="Entry-Nr. / HTS / Port / Hersteller…"
+            oninput="debouncedLoadDetailsCbp()">
+          <button class="btn secondary xs" onclick="loadDetailsCbp()">↻ Aktualisieren</button>
+        </div>
+      </div>
+      <div class="panel-body tbl-wrap">
+        <table>
+          <thead><tr>
+            <th>Entry-Nr.</th><th>Entry-Datum</th><th>Pos.</th><th>HTS-Code</th><th>Port</th>
+            <th>Zollbetrag</th><th>HMF</th><th>MPF</th><th>Status</th><th>Filer</th>
+          </tr></thead>
+          <tbody id="dcbp-body"><tr><td colspan="10" style="text-align:center;color:var(--muted)">Lädt…</td></tr></tbody>
+        </table>
+      </div>
+      <div class="panel-body" style="padding-top:0;display:flex;justify-content:space-between;align-items:center">
+        <span id="dcbp-count" style="font-size:12px;color:var(--muted)"></span>
+        <div style="display:flex;gap:8px">
+          <button class="btn secondary xs" onclick="detailsCbpPage(-1)">‹ Zurück</button>
+          <button class="btn secondary xs" onclick="detailsCbpPage(1)">Weiter ›</button>
+        </div>
+      </div>
+    </div>
+
+</div>
+
+<script>
+var _ORCH = window.location.origin.replace(':8765',':8000');
+var AUTH = window.AUTH || {};
+
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function(c) {
+    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+  });
+}
+function fmtDate(iso) {
+  if (!iso) return '–';
+  var m = String(iso).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? (m[3] + '.' + m[2] + '.' + m[1]) : iso;
+}
+function fmtAmount(n) {
+  return n.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+// ─── CBP-Report-Import (G-58, 2026-10-16): Upload direkt auf dieser Seite,
+// damit nicht erst zum Finance-Report-Tab gewechselt werden muss, um einen
+// neuen CBP-Report zu importieren, bevor man seine Details hier ansieht.
+// Nutzt den bereits bestehenden Import-Endpunkt (siehe Finance-Report-Tab
+// in us-tariff.html) - derselbe Bericht/dieselbe Datenbanktabelle.
+async function uploadDetailsCbpExcel(input) {
+  const file = (input.files || [])[0];
+  if (!file) return;
+  const resultBox = document.getElementById('dcbp-import-result');
+  resultBox.style.display = 'block';
+  resultBox.style.background = '#FFF7EA';
+  resultBox.style.color = 'var(--navy)';
+  resultBox.innerHTML = '<span class="spin"></span> "' + esc(file.name) + '" wird eingelesen …';
+
+  const fd = new FormData();
+  fd.append('file', file);
+  try {
+    const r = await fetch(_ORCH + '/us-tariff/cbp-report/import-excel', { method: 'POST', body: fd });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.detail || ('HTTP ' + r.status));
+    resultBox.style.background = '#E8F8EE';
+    resultBox.style.color = '#1a7a3c';
+    resultBox.textContent = `✓ "${file.name}" (Blatt "${data.sheet}"): ${data.rows_imported} von ${data.rows_total} Zeilen `
+      + `importiert, ${data.distinct_entries} Entry Summaries betroffen.`;
+    loadDetailsCbpImports();
+    loadDetailsCbp();
+  } catch (e) {
+    resultBox.style.background = '#FDE8E8';
+    resultBox.style.color = 'var(--err)';
+    resultBox.textContent = '⚠ Import fehlgeschlagen: ' + e.message;
+  } finally {
+    input.value = '';
+  }
+}
+
+async function loadDetailsCbpImports() {
+  var box = document.getElementById('dcbp-imports-body');
+  try {
+    var r = await fetch(_ORCH + '/us-tariff/cbp-report/imports?limit=5');
+    var rows = await r.json();
+    if (!Array.isArray(rows) || !rows.length) {
+      box.innerHTML = 'Noch kein CBP-Report importiert.';
+      return;
+    }
+    box.innerHTML = '<b>Letzte Importe:</b><br>' + rows.map(function(x) {
+      return esc(x.file_name) + ' — ' + fmtDate(x.imported_at) + ' — ' + esc(x.detail || '');
+    }).join('<br>');
+  } catch (e) {
+    box.innerHTML = '';
+  }
+}
+
+var _dcbpOffset = 0;
+var _dcbpLimit = 100;
+var _dcbpSearchTimer = null;
+
+function debouncedLoadDetailsCbp() {
+  _dcbpOffset = 0;
+  clearTimeout(_dcbpSearchTimer);
+  _dcbpSearchTimer = setTimeout(loadDetailsCbp, 300);
+}
+function detailsCbpPage(dir) {
+  var next = _dcbpOffset + dir * _dcbpLimit;
+  if (next < 0) return;
+  _dcbpOffset = next;
+  loadDetailsCbp();
+}
+
+async function loadDetailsCbp() {
+  var body = document.getElementById('dcbp-body');
+  var search = (document.getElementById('dcbp-search').value || '').trim();
+  body.innerHTML = '<tr><td colspan="10" style="text-align:center;color:var(--muted)">Lädt…</td></tr>';
+  try {
+    var url = _ORCH + '/us-tariff/details/cbp?limit=' + _dcbpLimit + '&offset=' + _dcbpOffset
+      + (search ? '&search=' + encodeURIComponent(search) : '');
+    var r = await fetch(url);
+    var data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.detail || ('HTTP ' + r.status));
+    var rows = data.rows || [];
+    document.getElementById('dcbp-count').textContent = data.total
+      ? ('Zeige ' + (_dcbpOffset + 1) + '–' + Math.min(_dcbpOffset + _dcbpLimit, data.total) + ' von ' + data.total)
+      : '';
+    if (!rows.length) {
+      body.innerHTML = '<tr><td colspan="10" style="text-align:center;color:var(--muted)">Keine Treffer</td></tr>';
+      return;
+    }
+    body.innerHTML = rows.map(function(l) {
+      return '<tr>'
+        + '<td><b>' + esc(l.entry_summary_number || '–') + '</b></td>'
+        + '<td>' + fmtDate(l.entry_date) + '</td>'
+        + '<td>' + esc((l.entry_summary_line_number != null ? l.entry_summary_line_number : '–')
+                        + '.' + (l.tariff_ordinal_number != null ? l.tariff_ordinal_number : '')) + '</td>'
+        + '<td>' + esc(l.hts_number_full || '–') + '</td>'
+        + '<td>' + esc(l.port_of_entry_name || '–') + '</td>'
+        + '<td>' + (l.line_tariff_duty_amount != null ? fmtAmount(l.line_tariff_duty_amount) : '–') + '</td>'
+        + '<td>' + (l.line_hmf_amount != null ? fmtAmount(l.line_hmf_amount) : '–') + '</td>'
+        + '<td>' + (l.line_mpf_amount != null ? fmtAmount(l.line_mpf_amount) : '–') + '</td>'
+        + '<td>' + esc(l.entry_summary_status || '–') + '</td>'
+        + '<td style="font-size:11px;color:var(--muted)">' + esc(l.psc_filer_name || '–') + '</td>'
+        + '</tr>';
+    }).join('');
+  } catch (e) {
+    body.innerHTML = '<tr><td colspan="10" style="text-align:center;color:#ef4444">Fehler: ' + esc(e.message) + '</td></tr>';
+  }
+}
+
+(function init() {
+  loadDetailsCbpImports();
+  loadDetailsCbp();
+})();
+</script>
+
+</body>
+</html>

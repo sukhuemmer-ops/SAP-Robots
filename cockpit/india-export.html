@@ -1,0 +1,945 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>India Export Invoice</title>
+<script src="auth.js"></script>
+<style>
+  :root{
+    --bg:#0f1117;--card:#1a1d27;--border:#2a2d3a;
+    --accent:#f97316;--green:#22c55e;--red:#ef4444;--blue:#3b82f6;
+    --text:#e8eaf6;--muted:#8892a4;--radius:8px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--text);font-family:'Segoe UI',sans-serif;
+       font-size:13px;height:100vh;display:flex;flex-direction:column;overflow:hidden}
+
+  /* ── header ── */
+  header{background:var(--card);border-bottom:1px solid var(--border);
+    padding:10px 20px;display:flex;align-items:center;gap:12px;flex-shrink:0}
+  header h1{font-size:15px;font-weight:600}
+  .back{color:var(--accent);text-decoration:none;font-size:12px}
+
+  /* ── toolbar ── */
+  .toolbar{background:var(--card);border-bottom:2px solid var(--border);
+    padding:8px 16px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex-shrink:0}
+  .toolbar label{font-size:11px;color:var(--muted);white-space:nowrap}
+  .toolbar input[type=date]{background:#12151e;border:1px solid var(--border);border-radius:5px;
+    color:var(--text);padding:4px 7px;font-size:11px;width:116px}
+  .toolbar input[type=date]:focus{outline:none;border-color:var(--accent)}
+  .filter-input{background:#12151e;border:1px solid var(--border);border-radius:5px;
+    color:var(--text);padding:4px 8px;font-size:12px;width:140px}
+  .filter-input:focus{outline:none;border-color:var(--accent)}
+  .filter-input::placeholder{color:var(--muted)}
+  .toolbar-sep{width:1px;height:24px;background:var(--border);margin:0 4px}
+  .export-filter-on{background:var(--accent);color:#fff;border-color:var(--accent)}
+  .export-filter-off{background:transparent;color:var(--muted);border-color:var(--border)}
+  .count-tag{font-size:11px;color:var(--muted);margin-left:auto;white-space:nowrap}
+  .count-tag b{color:var(--accent)}
+
+  /* ── SAP status bar ── */
+  #sap-bar{padding:5px 16px;font-size:11px;color:var(--accent);
+    background:rgba(249,115,22,.06);border-bottom:1px solid var(--border);display:none}
+
+  /* ── main table area ── */
+  .table-wrap{flex:1;overflow-y:auto;padding:0}
+  table{width:100%;border-collapse:collapse}
+  thead tr{background:var(--card);position:sticky;top:0;z-index:1}
+  th{padding:8px 12px;font-size:11px;color:var(--muted);text-align:left;
+     border-bottom:2px solid var(--border);white-space:nowrap;font-weight:600;
+     text-transform:uppercase;letter-spacing:.04em}
+  th.right{text-align:right}
+  td{padding:6px 10px;border-bottom:1px solid rgba(255,255,255,.04);font-size:12px;
+     vertical-align:middle}
+  td.nowrap{white-space:nowrap}
+  tbody tr{cursor:pointer;transition:background .12s}
+  tbody tr:hover{background:rgba(249,115,22,.07)}
+  tbody tr.active{background:rgba(249,115,22,.13);border-left:3px solid var(--accent)}
+  .td-inv{font-weight:700;color:var(--accent)}
+  .td-tag{display:inline-block;background:#12151e;border:1px solid var(--border);
+    border-radius:3px;padding:1px 5px;font-size:10px;color:var(--muted)}
+  .td-cust{color:var(--muted);white-space:nowrap}
+  .td-land{color:var(--muted);font-size:11px;white-space:nowrap}
+  .td-name{max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .td-mat{max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+    color:var(--muted);font-size:11px}
+  .td-del{color:var(--muted);font-size:11px;white-space:nowrap}
+  .td-amt{text-align:right;font-weight:600;color:var(--green);white-space:nowrap}
+  .td-cur{color:var(--muted);font-size:11px;white-space:nowrap}
+  .td-date{color:var(--muted);white-space:nowrap}
+  .td-act{white-space:nowrap;text-align:center}
+  .empty-row td{padding:40px 20px;text-align:center;color:var(--muted);cursor:default}
+  .empty-row td:hover{background:none}
+  .row-pdf-btn{padding:3px 9px;font-size:11px;border:none;border-radius:5px;cursor:pointer;
+    background:var(--blue);color:#fff;font-weight:600;display:inline-flex;align-items:center;gap:3px}
+  .row-pdf-btn:disabled{opacity:.4;cursor:not-allowed}
+  .row-xls-btn{padding:3px 9px;font-size:11px;border:none;border-radius:5px;cursor:pointer;
+    background:var(--green);color:#000;font-weight:600;display:inline-flex;align-items:center;gap:3px;margin-right:4px}
+  .row-xls-btn:disabled{opacity:.4;cursor:not-allowed}
+
+  /* ── manual bar ── */
+  .manual-bar{background:var(--card);border-top:1px solid var(--border);
+    padding:6px 16px;display:flex;align-items:center;gap:7px;flex-shrink:0}
+  .manual-bar span{font-size:11px;color:var(--muted);white-space:nowrap}
+  .manual-bar input{background:#12151e;border:1px solid var(--border);border-radius:5px;
+    color:var(--text);padding:4px 9px;font-size:12px;width:160px;outline:none}
+  .manual-bar input:focus{border-color:var(--accent)}
+  #manual-msg{font-size:11px;color:var(--red)}
+
+  /* ── buttons ── */
+  .btn{padding:6px 13px;border:none;border-radius:6px;cursor:pointer;
+    font-size:12px;font-weight:500;display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+  .btn-primary{background:var(--accent);color:#fff}
+  .btn-success{background:var(--green);color:#000;font-weight:700}
+  .btn-blue{background:var(--blue);color:#fff}
+  .btn-outline{background:none;border:1px solid var(--border);color:var(--text)}
+  .btn-sap{background:rgba(249,115,22,.15);border:1px solid rgba(249,115,22,.4);
+    color:var(--accent)}
+  .btn-sm{padding:4px 10px;font-size:11px}
+  .btn:disabled{opacity:.4;cursor:not-allowed}
+
+  .spinner{display:inline-block;width:12px;height:12px;border:2px solid rgba(255,255,255,.25);
+    border-top-color:#fff;border-radius:50%;animation:spin .7s linear infinite;flex-shrink:0}
+  @keyframes spin{to{transform:rotate(360deg)}}
+
+  /* ════════════════════════════════════
+     MODAL
+  ════════════════════════════════════ */
+  .modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.65);
+    display:flex;align-items:center;justify-content:center;z-index:1000;
+    opacity:0;pointer-events:none;transition:opacity .2s}
+  .modal-overlay.open{opacity:1;pointer-events:all}
+  .modal-box{background:var(--card);border:1px solid var(--border);border-radius:12px;
+    width:min(900px,96vw);max-height:90vh;display:flex;flex-direction:column;
+    box-shadow:0 24px 80px rgba(0,0,0,.7);transform:translateY(10px);transition:transform .2s}
+  .modal-overlay.open .modal-box{transform:translateY(0)}
+
+  .modal-hdr{padding:14px 18px;border-bottom:1px solid var(--border);
+    display:flex;align-items:baseline;gap:12px;flex-shrink:0}
+  .modal-hdr h2{font-size:17px;font-weight:700;color:var(--accent)}
+  .modal-hdr .sub{font-size:12px;color:var(--muted);flex:1}
+  .modal-close{background:none;border:none;color:var(--muted);font-size:18px;
+    cursor:pointer;padding:2px 8px;border-radius:5px;transition:color .15s}
+  .modal-close:hover{color:var(--text)}
+
+  .modal-body{overflow-y:auto;padding:18px 20px;flex:1}
+
+  /* chips row */
+  .chips{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:14px}
+  .chip{background:#12151e;border:1px solid var(--border);border-radius:20px;
+    padding:3px 10px;font-size:11px;color:var(--muted)}
+  .chip b{color:var(--text)}
+  .db-note{font-size:10px;color:var(--muted);margin-top:4px}
+
+  /* items */
+  .block-title{font-size:11px;color:var(--muted);text-transform:uppercase;
+    letter-spacing:.05em;font-weight:600;margin-bottom:8px}
+  .items-block{margin-bottom:16px}
+  .item-card{background:#12151e;border:1px solid var(--border);border-radius:6px;
+    padding:8px 12px;margin-bottom:6px}
+  .item-card .desc{font-weight:600;font-size:12px}
+  .item-card .extras{font-size:11px;color:var(--muted);margin-top:2px}
+  .item-card .nums{display:flex;gap:16px;margin-top:5px;font-size:12px}
+  .item-card .nums span{color:var(--muted)}
+  .item-card .nums b{color:var(--text)}
+
+  /* fields grid */
+  .fields-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:14px}
+  .fields-grid.g2{grid-template-columns:1fr 1fr}
+  .field{display:flex;flex-direction:column;gap:3px}
+  .field label{font-size:11px;color:var(--muted)}
+  .field input{background:#12151e;border:1px solid var(--border);border-radius:5px;
+    color:var(--text);padding:5px 9px;font-size:12px;outline:none}
+  .field input:focus{border-color:var(--accent)}
+
+  /* pallets */
+  .pal-wrap{margin-bottom:16px}
+  .pal-tbl{width:100%;border-collapse:collapse}
+  .pal-tbl th{background:#12151e;padding:5px 8px;font-size:11px;color:var(--muted);
+    text-align:center;border-bottom:1px solid var(--border)}
+  .pal-tbl td{padding:4px 5px;border-bottom:1px solid rgba(255,255,255,.04);text-align:center}
+  .pal-tbl td input{background:#12151e;border:1px solid var(--border);border-radius:4px;
+    color:var(--text);padding:3px 5px;font-size:11px;text-align:center;width:100%;outline:none}
+  .pal-tbl td input:focus{border-color:var(--accent)}
+  .del-btn{background:none;border:none;color:var(--red);cursor:pointer;font-size:13px;padding:2px 6px}
+  .pal-actions{display:flex;gap:8px;margin-top:8px}
+
+  /* generate bar inside modal */
+  .gen-bar{padding:12px 0 0;border-top:1px solid var(--border);
+    display:flex;gap:8px;align-items:center;margin-top:4px}
+  .msg{padding:7px 11px;border-radius:5px;font-size:12px;margin-top:8px}
+  .msg-ok {background:rgba(34,197,94,.12);border:1px solid rgba(34,197,94,.3);color:var(--green)}
+  .msg-err{background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.3);color:var(--red)}
+</style>
+</head>
+<body>
+
+<!-- ── HEADER ───────────────────────────────────────────────────────── -->
+<header>
+  <a class="back" href="startseite.html">← Startseite</a>
+  <h1>🚢 India Export Invoice – Gesellschaft 0439</h1>
+</header>
+
+<!-- ── TOOLBAR ──────────────────────────────────────────────────────── -->
+<div class="toolbar">
+  <label>Von</label>
+  <input type="date" id="f-from" onchange="applyFilter()">
+  <label>bis</label>
+  <input type="date" id="f-to" onchange="applyFilter()">
+  <button class="btn btn-outline btn-sm" onclick="loadFromDb()" id="db-btn">
+    <span id="db-spin" style="display:none" class="spinner"></span>DB
+  </button>
+  <button class="btn btn-sap btn-sm" onclick="importFromSap()" id="sap-btn">
+    <span id="sap-spin" style="display:none" class="spinner"></span>Von SAP
+  </button>
+  <button class="btn btn-outline btn-sm" onclick="syncKna1()" id="kna1-btn"
+    title="KNA1-Kundenstamm (Land/Ort) für alle bestehenden Einträge aus SAP nachladen">
+    <span id="kna1-spin" style="display:none" class="spinner"></span>🔄 Sync KNA1
+  </button>
+  <div class="toolbar-sep"></div>
+
+  <input class="filter-input" id="flt-inv"  type="text" placeholder="🔍 Faktura-Nr."     oninput="applyFilter()">
+  <input class="filter-input" id="flt-del"  type="text" placeholder="🔍 Lieferschein-Nr." oninput="applyFilter()" style="width:140px">
+  <input class="filter-input" id="flt-cust" type="text" placeholder="🔍 Kunden-Nr."       oninput="applyFilter()">
+  <input class="filter-input" id="flt-name" type="text" placeholder="🔍 Kundenname"       oninput="applyFilter()" style="width:170px">
+  <button class="btn btn-sm export-filter-on" id="export-filter-btn"
+    onclick="toggleExportFilter()"
+    title="Standardmäßig aktiv: nur Auslandsfakturen (Land ≠ IN). Klicken zum Deaktivieren.">🌐 Nur Export</button>
+
+  <span class="count-tag" id="count-label"></span>
+</div>
+
+<!-- ── SAP IMPORT STATUS ─────────────────────────────────────────────── -->
+<div id="sap-bar"></div>
+
+<!-- ── INVOICE TABLE ─────────────────────────────────────────────────── -->
+<div class="table-wrap">
+  <table>
+    <thead>
+      <tr>
+        <th>Faktura-Nr. <span style="font-weight:400;color:var(--muted);font-size:10px">/ Datum</span></th>
+        <th>Typ</th>
+        <th>Kunden-Nr.</th>
+        <th>Kundenname</th>
+        <th>Land/Ort</th>
+        <th>Material</th>
+        <th>Lieferschein-Nr.</th>
+        <th class="right">Menge</th>
+        <th class="right">Betrag</th>
+        <th>Währ.</th>
+        <th style="text-align:center">Ausgabe</th>
+      </tr>
+    </thead>
+    <tbody id="inv-tbody">
+      <tr class="empty-row"><td colspan="11">⏳ Lade Fakturen…</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<!-- ── MANUAL FALLBACK ───────────────────────────────────────────────── -->
+<div class="manual-bar">
+  <span>Faktura direkt laden:</span>
+  <input id="manual-doc" type="text" placeholder="z. B. 90000441"
+    onkeydown="if(event.key==='Enter')loadManual()">
+  <button class="btn btn-outline btn-sm" onclick="loadManual()" id="manual-btn">
+    <span id="manual-spin" style="display:none" class="spinner"></span>Laden
+  </button>
+  <span id="manual-msg"></span>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════════
+     DETAIL MODAL
+══════════════════════════════════════════════════════════════════════ -->
+<div class="modal-overlay" id="modal-overlay" onclick="overlayClick(event)">
+  <div class="modal-box" id="modal-box">
+
+    <div class="modal-hdr">
+      <h2 id="m-title">Faktura</h2>
+      <span class="sub" id="m-sub"></span>
+      <button class="modal-close" onclick="closeModal()">✕</button>
+    </div>
+
+    <div class="modal-body">
+
+      <!-- chips -->
+      <div class="chips" id="m-chips"></div>
+      <div class="db-note" id="m-note" style="display:none">
+        📦 Daten aus Sales-Report DB · Adresse / PO / Liefernr. bitte manuell ergänzen
+      </div>
+
+      <!-- positions -->
+      <div class="items-block" style="margin-top:10px">
+        <div class="block-title">Positionen aus SAP</div>
+        <div id="m-items"></div>
+      </div>
+
+      <!-- logistics fields -->
+      <div class="block-title">Logistik-Daten</div>
+      <div class="fields-grid" style="margin-bottom:10px">
+        <div class="field"><label>LUT ARN</label>
+          <input id="d-lut-arn" type="text" placeholder="AD270325114713A"></div>
+        <div class="field"><label>PO-Nummer / Buyer Order No.</label>
+          <input id="d-po-number" type="text" placeholder="PO A6-B-25178 Date-07.11.2025"></div>
+        <div class="field"><label>Port of Discharge</label>
+          <input id="d-port" type="text" placeholder="NARITA"></div>
+        <div class="field"><label>Final Destination</label>
+          <input id="d-dest" type="text" placeholder="JAPAN"></div>
+        <div class="field"><label>Delivery Terms</label>
+          <input id="d-inco" type="text" value="FCA PUNE"></div>
+        <div class="field"><label>Payment Terms</label>
+          <input id="d-payment" type="text" placeholder="Before 15 in 2 months due net"></div>
+        <div class="field"><label>Exchange Rate (1 USD = ? INR)</label>
+          <input id="d-exc" type="number" step="0.01" placeholder="70.4"></div>
+      </div>
+      <div class="fields-grid g2" style="margin-bottom:16px">
+        <div class="field"><label>Case Ref.</label>
+          <input id="d-case-ref" type="text" value="CASE NO - 01 TO 08"></div>
+        <div class="field"><label>Goods Description</label>
+          <input id="d-goods" type="text" value="AUTOMOTIVE PARTS A"></div>
+        <div class="field"><label>Total Cases</label>
+          <input id="d-total-cases" type="number" value="8"></div>
+        <div class="field"><label>Pallet Size</label>
+          <input id="d-pallet-size" type="text" value="800 X 600 X 380 MM"></div>
+      </div>
+
+      <!-- pallets -->
+      <div class="pal-wrap">
+        <div class="block-title">Paletten</div>
+        <table class="pal-tbl">
+          <thead>
+            <tr>
+              <th>Nr.</th><th>Menge (Stk)</th><th>Bruttogewicht (kg)</th><th>Nettogewicht (kg)</th><th></th>
+            </tr>
+          </thead>
+          <tbody id="pal-body"></tbody>
+        </table>
+        <div class="pal-actions">
+          <button class="btn btn-outline btn-sm" onclick="addPallet()">+ Palette</button>
+          <button class="btn btn-outline btn-sm" onclick="addStdPallets()">
+            8 Standard (480 Stk / 53.5 / 41.5)
+          </button>
+        </div>
+      </div>
+
+      <p style="font-size:11px;color:var(--muted);margin-top:8px;padding-top:10px;
+        border-top:1px solid var(--border)">
+        Felder anpassen → Zeile in der Liste anklicken und dort 📥 / 📄 verwenden.
+      </p>
+
+    </div><!-- /modal-body -->
+  </div><!-- /modal-box -->
+</div><!-- /modal-overlay -->
+
+<script>
+const API = window.YCONN_API || 'http://localhost:8000';
+
+// ── init date range ──────────────────────────────────────────────────────────
+(function(){
+  const now = new Date(); const yr = now.getFullYear();
+  document.getElementById('f-from').value = `${yr}-01-01`;
+  document.getElementById('f-to').value   = now.toISOString().slice(0,10);
+})();
+
+function getSapAuth() {
+  try {
+    const raw = localStorage.getItem('yconn_user') || sessionStorage.getItem('yconn_user');
+    if (!raw) return null;
+    const u = JSON.parse(raw);
+    return { user:u.sap_username||'', sap_username:u.sap_username||'',
+             passwd:u.passwd||'', ashost:u.ashost||'172.28.189.8',
+             sysnr:u.sysnr||'06', client:u.client||'600', lang:'EN' };
+  } catch(e){ return null; }
+}
+
+async function apiGet(path) {
+  const r = await fetch(API + path);
+  if (!r.ok){let m=`HTTP ${r.status}`;try{m=(await r.json()).detail||m}catch{}throw new Error(m)}
+  return r.json();
+}
+async function apiPost(path, body) {
+  const r = await fetch(API+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  if (!r.ok){let m=`HTTP ${r.status}`;try{m=(await r.json()).detail||m}catch{}throw new Error(m)}
+  return r.json();
+}
+
+// ── state ─────────────────────────────────────────────────────────────────────
+let dbInvoices  = [];
+let filtered    = [];
+let sessionDocs = {};
+let selectedDoc = null;
+let dbMeta      = {};
+let detailData  = null;
+let palIdx      = 0;
+
+// ── load from DB ──────────────────────────────────────────────────────────────
+async function loadFromDb() {
+  const from = document.getElementById('f-from').value;
+  const to   = document.getElementById('f-to').value;
+  const spin = document.getElementById('db-spin');
+  spin.style.display = 'inline-block';
+  document.getElementById('db-btn').disabled = true;
+  try {
+    const params = new URLSearchParams();
+    if (from) params.set('date_from', from);
+    if (to)   params.set('date_to',   to);
+    const res  = await apiGet('/india-export/invoices-from-db?' + params.toString());
+    dbInvoices = res.invoices || [];
+    dbMeta     = res;
+    applyFilter();
+  } catch(e) {
+    document.getElementById('inv-tbody').innerHTML =
+      `<tr class="empty-row"><td colspan="11">✗ ${esc(e.message)}</td></tr>`;
+    document.getElementById('count-label').textContent = '';
+  } finally {
+    spin.style.display = 'none';
+    document.getElementById('db-btn').disabled = false;
+  }
+}
+
+// ── SAP import ────────────────────────────────────────────────────────────────
+async function importFromSap() {
+  const from    = document.getElementById('f-from').value;
+  const to      = document.getElementById('f-to').value;
+  const sapAuth = getSapAuth();
+  if (!sapAuth) { alert('Nicht eingeloggt – bitte neu anmelden.'); return; }
+
+  const spin  = document.getElementById('sap-spin');
+  const bar   = document.getElementById('sap-bar');
+  spin.style.display = 'inline-block';
+  document.getElementById('sap-btn').disabled = true;
+  document.getElementById('db-btn').disabled  = true;
+  bar.style.display   = 'block';
+  bar.style.color     = 'var(--accent)';
+  bar.textContent     = '⏳ Importiere aus SAP (VBRK/VBRP) – kann bis zu 2 Minuten dauern…';
+
+  try {
+    const importRes = await apiPost('/sales/import', {
+      comp_codes:'0439', date_from:from, date_to:to,
+      source:'vbrk', maxrows:5000, sap_auth:sapAuth,
+    });
+    const rows = importRes.rows || [];
+    if (!rows.length) { bar.textContent='⚠ SAP lieferte keine Zeilen für 0439.'; return; }
+    bar.textContent = `✓ ${rows.length} Zeilen aus SAP. Speichere in DB…`;
+
+    const saveRes = await apiPost('/sales/runs', {
+      label:`India Export 0439 ${from}–${to}`, date_from:from, date_to:to,
+      comp_codes:'0439', source:'vbrk', sap_system:sapAuth.ashost||'SEP',
+      created_by:sapAuth.sap_username||'', currency:'USD', rows, meta:importRes.meta||{},
+    });
+    bar.textContent = `✓ ${saveRes.row_count} Zeilen gespeichert (Run #${saveRes.id}). Lade Liste…`;
+    await loadFromDb();
+    bar.textContent = `✓ ${dbInvoices.length} Auslandsfakturen geladen.`;
+    setTimeout(()=>{ bar.style.display='none'; }, 5000);
+  } catch(e) {
+    bar.style.color = 'var(--red)';
+    bar.textContent = '✗ ' + e.message;
+  } finally {
+    spin.style.display = 'none';
+    document.getElementById('sap-btn').disabled = false;
+    document.getElementById('db-btn').disabled  = false;
+  }
+}
+
+// ── KNA1-Sync (Kundenstamm Land/Ort aus SAP nachladen) ───────────────────────
+async function syncKna1() {
+  const sapAuth = getSapAuth();
+  if (!sapAuth) { alert('Nicht eingeloggt – bitte neu anmelden.'); return; }
+
+  const spin = document.getElementById('kna1-spin');
+  const btn  = document.getElementById('kna1-btn');
+  const bar  = document.getElementById('sap-bar');
+  spin.style.display = 'inline-block';
+  btn.disabled = true;
+  bar.style.display = 'block';
+  bar.style.color   = 'var(--accent)';
+  bar.textContent   = '⏳ KNA1-Sync: Lade Kundenstamm (Land/Ort) aus SAP…';
+
+  try {
+    const res = await apiPost('/india-export/sync-kna1', { sap_auth: sapAuth });
+    bar.textContent = `✓ ${res.message}`;
+    await loadFromDb();   // Liste neu laden mit aktualisierten Daten
+    setTimeout(()=>{ bar.style.display='none'; }, 8000);
+  } catch(e) {
+    bar.style.color = 'var(--red)';
+    bar.textContent = '✗ KNA1-Sync fehlgeschlagen: ' + e.message;
+  } finally {
+    spin.style.display = 'none';
+    btn.disabled = false;
+  }
+}
+
+// ── Land-Filter (Nur Export / Alle Länder) ────────────────────────────────────
+let filterExportOnly = true;   // Standard: Land ≠ IN
+
+function toggleExportFilter() {
+  filterExportOnly = !filterExportOnly;
+  const btn = document.getElementById('export-filter-btn');
+  if (filterExportOnly) {
+    btn.textContent = '🌐 Nur Export';
+    btn.className = 'btn btn-sm export-filter-on';
+    btn.title = 'Aktiv: nur Auslandsfakturen (Land ≠ IN). Klicken zum Deaktivieren.';
+  } else {
+    btn.textContent = '🌏 Alle Länder';
+    btn.className = 'btn btn-sm export-filter-off';
+    btn.title = 'Deaktiviert: alle Länder werden angezeigt. Klicken zum Aktivieren.';
+  }
+  applyFilter();
+}
+
+// ── filter ────────────────────────────────────────────────────────────────────
+function applyFilter() {
+  const fi   = document.getElementById('flt-inv').value.trim().toLowerCase();
+  const fd   = document.getElementById('flt-del').value.trim().toLowerCase();
+  const fc   = document.getElementById('flt-cust').value.trim().toLowerCase();
+  const fn   = document.getElementById('flt-name').value.trim().toLowerCase();
+  const from = document.getElementById('f-from').value;   // YYYY-MM-DD
+  const to   = document.getElementById('f-to').value;     // YYYY-MM-DD
+
+  // session-only entries not in DB
+  const sessionOnly = Object.values(sessionDocs)
+    .filter(s => !dbInvoices.find(d => d.billing_doc === s.billing_doc));
+
+  const all = [...dbInvoices, ...sessionOnly.map(s => ({
+    billing_doc:  s.billing_doc,
+    date:         s.date         || '',
+    customer_no:  s.customer_no  || '',
+    buyer_name:   s.buyer_name   || '',
+    delivery_no:  s.delivery_no  || '',
+    amount:       s.net_value    || null,
+    currency:     s.currency     || 'USD',
+    billing_type: '',
+    _session_only: true,
+  }))];
+
+  filtered = all.filter(inv => {
+    // Datumsfilter (client-seitig, ISO-String-Vergleich)
+    if (from && inv.date && inv.date < from) return false;
+    if (to   && inv.date && inv.date > to)   return false;
+    // Textfilter
+    if (fi && !inv.billing_doc.toLowerCase().includes(fi)) return false;
+    if (fd && !(inv.delivery_no||'').toLowerCase().includes(fd)) return false;
+    if (fc && !(inv.customer_no||'').toLowerCase().includes(fc)) return false;
+    if (fn && !(inv.buyer_name||'').toLowerCase().includes(fn)) return false;
+    // Land-Filter: nur Auslandsrechnungen (Land ≠ IN)
+    if (filterExportOnly) {
+      let land = (inv.land1 || '').trim();
+      if (!land) { const d = _deriveLandOrt(inv.buyer_name||''); land = d[0]; }
+      if (land.toUpperCase() === 'IN') return false;
+    }
+    return true;
+  });
+
+  renderTable();
+}
+
+// ── render table ──────────────────────────────────────────────────────────────
+function renderTable() {
+  const tbody = document.getElementById('inv-tbody');
+  const lbl   = document.getElementById('count-label');
+
+  if (!filtered.length) {
+    const hasRuns  = dbMeta.run_count > 0;
+    const fltInv   = document.getElementById('flt-inv').value.trim();
+    // Sieht der Faktura-Filter wie eine SAP-Belegnummer aus?
+    const looksLikeDoc = /^\d{7,10}$/.test(fltInv);
+    let extraBtn = '';
+    if (!dbInvoices.length) {
+      extraBtn = `&nbsp;&nbsp;<button class="btn btn-primary btn-sm" onclick="importFromSap()">Von SAP laden</button>`;
+    } else if (looksLikeDoc) {
+      // Einzelbeleg aus SAP nachziehen ohne kompletten Re-Import
+      extraBtn = `&nbsp;&nbsp;<button class="btn btn-sap btn-sm" onclick="loadSingleInvoice('${esc(fltInv)}')">
+        ${esc(fltInv)} aus SAP laden</button>`;
+    }
+    const hint = dbInvoices.length
+      ? 'Keine Fakturen entsprechen dem Filter.'
+      : hasRuns ? 'Keine Fakturen für 0439 im gewählten Zeitraum.' : 'Noch keine SAP-Daten.';
+    tbody.innerHTML = `<tr class="empty-row"><td colspan="11">${esc(hint)}${extraBtn}</td></tr>`;
+    lbl.innerHTML = '';
+    return;
+  }
+
+  const stand = dbMeta.latest_run_date ? ' · Stand: ' + (dbMeta.latest_run_date||'').slice(0,10) : '';
+  lbl.innerHTML = `<b>${filtered.length}</b> / ${dbInvoices.length} Faktura(en)${esc(stand)}`;
+
+  tbody.innerHTML = filtered.map(inv => {
+    const amt = inv.amount != null
+      ? inv.amount.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})
+      : '—';
+    const active  = selectedDoc === inv.billing_doc ? ' active' : '';
+    const tag     = inv.billing_type
+      ? `<span class="td-tag">${esc(inv.billing_type)}</span>` : '';
+    const badge   = inv._session_only
+      ? `<span style="color:var(--accent);font-size:10px;margin-left:4px">●</span>` : '';
+    const matDesc = esc(inv.material_desc || '—');
+    const matNo   = esc(inv.material_no   || '');
+    // Lieferschein: session first (after detail load), then from list API, then '—'
+    const sess    = sessionDocs[inv.billing_doc];
+    const delNo   = esc(sess?.delivery_no || inv.delivery_no || '—');
+    const bd      = esc(inv.billing_doc);
+    let land    = inv.land1 || '';
+    let ort     = inv.ort01 || '';
+    if (!land && !ort) { const d = _deriveLandOrt(inv.buyer_name||''); land=d[0]; ort=d[1]; }
+    const landOrt = land && ort ? `${esc(land)} · ${esc(ort)}` : esc(land || ort || '—');
+    const invDate = inv.date ? `<span style="color:var(--muted);font-size:10px;margin-left:5px">${esc(inv.date)}</span>` : '';
+    const qty = inv.quantity != null
+      ? inv.quantity.toLocaleString('de-DE',{minimumFractionDigits:0,maximumFractionDigits:3})
+      : '—';
+    return `<tr class="${active}">
+      <td class="nowrap" onclick="selectInvoice('${bd}')"><span class="td-inv">${esc(inv.billing_doc)}</span>${badge}${invDate}</td>
+      <td class="nowrap" onclick="selectInvoice('${bd}')">${tag}</td>
+      <td class="td-cust" onclick="selectInvoice('${bd}')">${esc(inv.customer_no||'—')}</td>
+      <td class="td-name" title="${esc(inv.buyer_name||'')}" onclick="selectInvoice('${bd}')">${esc(inv.buyer_name||'—')}</td>
+      <td class="td-land" onclick="selectInvoice('${bd}')">${landOrt}</td>
+      <td class="td-mat"  title="${matDesc}" onclick="selectInvoice('${bd}')">${matDesc}${matNo ? `<br><span style="color:var(--muted);font-size:10px">${matNo}</span>` : ''}</td>
+      <td class="td-del"  onclick="selectInvoice('${bd}')">${delNo}</td>
+      <td class="td-amt"  onclick="selectInvoice('${bd}')">${qty}</td>
+      <td class="td-amt"  onclick="selectInvoice('${bd}')">${amt}</td>
+      <td class="td-cur"  onclick="selectInvoice('${bd}')">${esc(inv.currency||'')}</td>
+      <td class="td-act">
+        <button class="row-xls-btn" onclick="rowGenXls('${bd}',event)" title="Excel herunterladen">📥</button>
+        <button class="row-pdf-btn" onclick="rowGenPdf('${bd}',event)" title="PDF herunterladen">📄</button>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+// ── manual load ───────────────────────────────────────────────────────────────
+async function loadManual() {
+  const input = document.getElementById('manual-doc');
+  const doc   = (input?.value||'').trim();
+  if (!doc) return;
+  const spin = document.getElementById('manual-spin');
+  const msg  = document.getElementById('manual-msg');
+  spin.style.display = 'inline-block';
+  msg.textContent    = '';
+  document.getElementById('manual-btn').disabled = true;
+  try {
+    await selectInvoice(doc);
+    input.value = '';
+  } catch(e) {
+    msg.textContent = '✗ ' + e.message;
+  } finally {
+    spin.style.display = 'none';
+    document.getElementById('manual-btn').disabled = false;
+  }
+}
+
+// ── select invoice → open modal ───────────────────────────────────────────────
+async function selectInvoice(billingDoc) {
+  selectedDoc = billingDoc;
+  renderTable();
+  openModal();
+
+  document.getElementById('m-title').textContent = 'Faktura ' + billingDoc;
+  document.getElementById('m-sub').textContent   = '';
+  document.getElementById('m-chips').innerHTML   = '';
+  document.getElementById('m-note').style.display = 'none';
+  document.getElementById('m-items').innerHTML   =
+    '<div style="color:var(--muted);font-size:12px">Lade…</div>';
+  document.getElementById('gen-msg').style.display = 'none';
+
+  try {
+    let res;
+    try {
+      res = await apiGet('/india-export/invoice-from-db?billing_doc=' + encodeURIComponent(billingDoc));
+    } catch(dbErr) {
+      document.getElementById('m-items').innerHTML =
+        '<div style="color:var(--muted);font-size:12px">Nicht in DB – lese aus SAP…</div>';
+      res = await apiPost('/india-export/read-invoice', {billing_doc:billingDoc, sap_auth:getSapAuth()});
+    }
+
+    detailData = res;
+    sessionDocs[billingDoc] = {
+      billing_doc:  billingDoc,
+      customer_no:  res.customer_no  || '',
+      buyer_name:   res.buyer_name   || '',
+      net_value:    res.net_value    || res.amount || null,
+      currency:     res.currency     || 'USD',
+      date:         res.invoice_date || '',
+      delivery_no:  res.delivery_no  || '',
+      material_desc: (res.items && res.items[0]) ? (res.items[0].description || '') : '',
+    };
+    renderTable();
+    fillModal(res);
+  } catch(e) {
+    document.getElementById('m-items').innerHTML =
+      `<div class="msg msg-err">✗ ${esc(e.message)}</div>`;
+  }
+}
+
+function fillModal(d) {
+  document.getElementById('m-title').textContent = `Faktura ${d.billing_doc}`;
+  document.getElementById('m-sub').textContent =
+    d.buyer_name + (d.buyer_country ? ' · ' + d.buyer_country : '');
+
+  document.getElementById('m-chips').innerHTML = [
+    ['Datum',     d.invoice_date],
+    ['Kurs',      d.exchange_rate ? `1 USD = ${d.exchange_rate} INR` : '—'],
+    ['PO',        d.po_number  || '—'],
+    ['Lieferung', d.delivery_no || '—'],
+  ].map(([k,v])=>`<div class="chip"><b>${k}:</b> ${esc(String(v))}</div>`).join('');
+
+  if (d._source === 'db') {
+    document.getElementById('m-note').style.display = 'block';
+  }
+
+  // prefill logistics
+  setv('d-exc',       d.exchange_rate      || '');
+  setv('d-inco',      d.delivery_terms     || 'FCA PUNE');
+  setv('d-port',      d.port_of_discharge  || '');
+  setv('d-dest',      d.final_destination  || d.buyer_country || '');
+  setv('d-payment',   d.payment_terms      || '');
+  setv('d-lut-arn',   d.lut_arn            || '');
+  setv('d-po-number', d.po_number          || '');
+
+  // items
+  const el = document.getElementById('m-items');
+  if (!d.items || !d.items.length) {
+    el.innerHTML = '<div style="color:var(--muted);font-size:12px">Keine Positionen</div>';
+  } else {
+    el.innerHTML = d.items.map(it => {
+      const amt = ((it.qty||0) * (it.unit_price||0)).toFixed(2);
+      return `<div class="item-card">
+        <div class="desc">${esc(it.description||it.material||'—')}</div>
+        ${it.extra_nos&&it.extra_nos.length?`<div class="extras">${it.extra_nos.map(esc).join(' · ')}</div>`:''}
+        <div class="nums">
+          <span>Menge: <b>${fmt(it.qty)}</b></span>
+          <span>Preis: <b>USD ${fmt4(it.unit_price)}</b></span>
+          <span>Betrag: <b>USD ${fmt2(parseFloat(amt))}</b></span>
+          <span>HSN: <b>${esc(it.hsn_code||'—')}</b></span>
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  // reset pallets
+  document.getElementById('pal-body').innerHTML = '';
+  palIdx = 0;
+}
+
+// ── modal open/close ──────────────────────────────────────────────────────────
+function openModal() {
+  document.getElementById('modal-overlay').classList.add('open');
+  document.body.style.overflow = 'hidden';
+}
+function closeModal() {
+  document.getElementById('modal-overlay').classList.remove('open');
+  selectedDoc = null;
+  renderTable();
+}
+function overlayClick(e) {
+  if (e.target === document.getElementById('modal-overlay')) closeModal();
+}
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') closeModal();
+});
+
+// ── pallets ───────────────────────────────────────────────────────────────────
+function addPallet(p) {
+  p = p || {};
+  const idx = palIdx++;
+  const tbody = document.getElementById('pal-body');
+  const nr    = p.pallet_no || (tbody.children.length + 1);
+  const tr    = document.createElement('tr');
+  tr.dataset.idx = idx;
+  tr.innerHTML = `
+    <td><input type="number" id="pno-${idx}" value="${nr}" style="width:50px" min="1"></td>
+    <td><input type="number" id="pqt-${idx}" value="${p.qty||''}" min="0"></td>
+    <td><input type="number" id="pgw-${idx}" value="${p.gross_weight||''}" step="0.01" min="0"></td>
+    <td><input type="number" id="pnw-${idx}" value="${p.net_weight||''}" step="0.01" min="0"></td>
+    <td><button class="del-btn" onclick="this.closest('tr').remove()">✕</button></td>`;
+  tbody.appendChild(tr);
+}
+function addStdPallets() {
+  document.getElementById('pal-body').innerHTML = ''; palIdx = 0;
+  for (let i=1;i<=8;i++) addPallet({pallet_no:i, qty:480, gross_weight:53.5, net_weight:41.5});
+}
+
+// ── download helper ───────────────────────────────────────────────────────────
+function downloadBase64(b64, mime, filename) {
+  const bytes = atob(b64);
+  const ab = new Uint8Array(bytes.length);
+  for (let i=0;i<bytes.length;i++) ab[i]=bytes.charCodeAt(i);
+  const url = URL.createObjectURL(new Blob([ab],{type:mime}));
+  const a   = document.createElement('a');
+  a.href=url; a.download=filename;
+  document.body.appendChild(a); a.click();
+  document.body.removeChild(a); URL.revokeObjectURL(url);
+}
+
+// ── collect payload from modal fields (if modal is open) ─────────────────────
+function collectModalPayload(base) {
+  const pallets = [];
+  document.getElementById('pal-body').querySelectorAll('tr').forEach(tr => {
+    const idx = tr.dataset.idx;
+    pallets.push({
+      pallet_no:    parseInt(document.getElementById(`pno-${idx}`)?.value)||0,
+      qty:          parseInt(document.getElementById(`pqt-${idx}`)?.value)||0,
+      gross_weight: parseFloat(document.getElementById(`pgw-${idx}`)?.value)||0,
+      net_weight:   parseFloat(document.getElementById(`pnw-${idx}`)?.value)||0,
+    });
+  });
+  return {
+    ...base,
+    lut_arn:           gv('d-lut-arn'),
+    po_number:         gv('d-po-number'),
+    port_of_discharge: gv('d-port'),
+    final_destination: gv('d-dest'),
+    delivery_terms:    gv('d-inco')    || 'FCA PUNE',
+    payment_terms:     gv('d-payment'),
+    exchange_rate:     parseFloat(gv('d-exc')) || base?.exchange_rate || 0,
+    case_ref:          gv('d-case-ref') || 'CASE NO - 01 TO 08',
+    goods_desc:        gv('d-goods')   || 'AUTOMOTIVE PARTS A',
+    total_cases:       parseInt(gv('d-total-cases')) || 8,
+    pallet_size:       gv('d-pallet-size') || '800 X 600 X 380 MM',
+    pallets,
+  };
+}
+
+// ── Einzelbeleg aus SAP laden und in Sitzungsliste aufnehmen ─────────────────
+async function loadSingleInvoice(billingDoc) {
+  const sapAuth = getSapAuth();
+  if (!sapAuth) { alert('Nicht eingeloggt – bitte neu anmelden.'); return; }
+  const bar = document.getElementById('sap-bar');
+  bar.style.display = 'block';
+  bar.style.color   = 'var(--accent)';
+  bar.textContent   = `⏳ Lade Faktura ${billingDoc} aus SAP…`;
+  try {
+    // Zuerst DB-Endpoint versuchen, sonst SAP-Direktlesen
+    let inv;
+    try {
+      inv = await apiGet('/india-export/invoice-from-db?billing_doc=' + encodeURIComponent(billingDoc));
+    } catch(_) {
+      inv = await apiPost('/india-export/read-invoice', { billing_doc: billingDoc, sap_auth: sapAuth });
+    }
+    if (!inv || inv.status === 'error') throw new Error(inv?.message || 'Keine Daten erhalten');
+
+    // In Sitzungsliste aufnehmen
+    sessionDocs[billingDoc] = {
+      billing_doc:   billingDoc,
+      customer_no:   inv.customer_no    || '',
+      buyer_name:    inv.buyer_name     || '',
+      net_value:     inv.net_value      || inv.amount || null,
+      currency:      inv.currency       || 'USD',
+      date:          inv.invoice_date   || inv.date || '',
+      delivery_no:   inv.delivery_no    || '',
+      material_desc: (inv.items && inv.items[0]) ? (inv.items[0].description || '') : '',
+      _session_only: true,
+    };
+    // Auch als dbInvoices-ähnlicher Eintrag damit renderTable ihn zeigt
+    if (!dbInvoices.find(d => d.billing_doc === billingDoc)) {
+      dbInvoices.push({
+        billing_doc:   billingDoc,
+        vbeln_raw:     billingDoc.padStart(10, '0'),
+        date:          inv.invoice_date || inv.date || '',
+        customer_no:   inv.customer_no  || '',
+        buyer_name:    inv.buyer_name   || '',
+        material_desc: (inv.items && inv.items[0]) ? (inv.items[0].description || '') : '',
+        delivery_no:   inv.delivery_no  || '',
+        amount:        inv.net_value    || inv.amount || 0,
+        currency:      inv.currency     || 'USD',
+        billing_type:  inv.billing_type || '',
+        source_run:    null,
+        _session_only: true,
+      });
+    }
+    bar.textContent = `✓ Faktura ${billingDoc} geladen.`;
+    setTimeout(() => { bar.style.display = 'none'; }, 3000);
+    document.getElementById('flt-inv').value = billingDoc;
+    applyFilter();
+  } catch(e) {
+    bar.style.color = 'var(--red)';
+    bar.textContent = `✗ ${e.message}`;
+  }
+}
+
+// ── row-level PDF (direct from list, loads invoice then generates) ────────────
+async function rowGenPdf(billingDoc, evt) {
+  evt.stopPropagation();
+  const btn = evt.currentTarget;
+  btn.disabled = true;
+  btn.textContent = '⏳';
+  try {
+    // load invoice from DB (fast, no SAP)
+    let inv;
+    try {
+      inv = await apiGet('/india-export/invoice-from-db?billing_doc=' + encodeURIComponent(billingDoc));
+    } catch(e) {
+      inv = await apiPost('/india-export/read-invoice', {billing_doc: billingDoc, sap_auth: getSapAuth()});
+    }
+    // merge with modal fields if this invoice is currently open in modal
+    const payload = (detailData && detailData.billing_doc === billingDoc)
+      ? collectModalPayload(inv)
+      : { ...inv, delivery_terms:'FCA PUNE', case_ref:'CASE NO - 01 TO 08',
+          goods_desc:'AUTOMOTIVE PARTS A', total_cases:8,
+          pallet_size:'800 X 600 X 380 MM', pallets:[] };
+    const res = await apiPost('/india-export/generate-pdf', payload);
+    if (!res.data) throw new Error(res.message||'Kein PDF erhalten');
+    downloadBase64(res.data, 'application/pdf', res.filename||`India_Export_${billingDoc}.pdf`);
+    btn.textContent = '✓';
+    setTimeout(()=>{ btn.textContent='📄'; btn.disabled=false; }, 2000);
+  } catch(e) {
+    btn.textContent = '✗';
+    btn.title = e.message;
+    setTimeout(()=>{ btn.textContent='📄'; btn.disabled=false; btn.title='PDF herunterladen'; }, 3000);
+  }
+}
+
+// ── row-level Excel ───────────────────────────────────────────────────────────
+async function rowGenXls(billingDoc, evt) {
+  evt.stopPropagation();
+  const btn = evt.currentTarget;
+  btn.disabled = true;
+  btn.textContent = '⏳';
+  try {
+    let inv;
+    try {
+      inv = await apiGet('/india-export/invoice-from-db?billing_doc=' + encodeURIComponent(billingDoc));
+    } catch(e) {
+      inv = await apiPost('/india-export/read-invoice', {billing_doc: billingDoc, sap_auth: getSapAuth()});
+    }
+    const payload = (detailData && detailData.billing_doc === billingDoc)
+      ? collectModalPayload(inv)
+      : { ...inv, delivery_terms:'FCA PUNE', case_ref:'CASE NO - 01 TO 08',
+          goods_desc:'AUTOMOTIVE PARTS A', total_cases:8,
+          pallet_size:'800 X 600 X 380 MM', pallets:[] };
+    const res = await apiPost('/india-export/generate', payload);
+    if (!res.data) throw new Error(res.message||'Kein Excel erhalten');
+    downloadBase64(res.data,
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      res.filename||`India_Export_${billingDoc}.xlsx`);
+    btn.textContent = '✓';
+    setTimeout(()=>{ btn.textContent='📥'; btn.disabled=false; }, 2000);
+  } catch(e) {
+    btn.textContent = '✗';
+    btn.title = e.message;
+    setTimeout(()=>{ btn.textContent='📥'; btn.disabled=false; btn.title='Excel herunterladen'; }, 3000);
+  }
+}
+
+// ── boot ──────────────────────────────────────────────────────────────────────
+window.addEventListener('DOMContentLoaded', loadFromDb);
+
+// ── helpers ───────────────────────────────────────────────────────────────────
+function esc(s){return String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;')}
+
+function _deriveLandOrt(buyerName) {
+  const n = (buyerName||'').toUpperCase();
+  let land='', ort='';
+  if (n.includes('INDIA'))                               { land='IN'; ort='India'; }
+  else if (n.includes('KOREA'))                          { land='KR'; ort='Korea'; }
+  else if (n.includes('CHAIN')||n.includes('CHINA')||n.includes('CHINE')) { land='CN'; ort='China'; }
+  else if (n.includes('FRANCE'))                         { land='FR'; ort='France'; }
+  else if (n.includes('JAPAN'))                          { land='JP'; ort='Japan'; }
+  if (land) { const m=/\(([^)]+)\)/i.exec(buyerName||''); if(m) ort=m[1].trim(); }
+  return [land, ort];
+}
+function gv(id){return (document.getElementById(id)?.value||'').trim()}
+function setv(id,v){const e=document.getElementById(id);if(e)e.value=v??''}
+function fmt(n){return Number(n).toLocaleString('de-DE')}
+function fmt2(n){return Number(n).toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})}
+function fmt4(n){return Number(n).toLocaleString('de-DE',{minimumFractionDigits:4,maximumFractionDigits:4})}
+</script>
+</body>
+</html>

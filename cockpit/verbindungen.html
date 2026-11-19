@@ -241,11 +241,7 @@ code{background:var(--bg3);padding:1px 6px;border-radius:4px;font-size:12px;colo
 
 <div class="sub">Fuenf vorbereitete Profile fuer DEV / QAS / PRD. Daten werden lokal im Browser gespeichert.</div>
 
-<div class="warn">
-<b>Sicherheitshinweis:</b> Passwoerter, Client-Secrets und Zertifikate werden <b>nicht</b> im Browser gespeichert.
-Hier nur die Vault-Referenz eintragen (z. B. <code>azure-kv://sap-prd/RPA_AP_SERVICE</code>).
-Der Worker loest die Referenz zur Laufzeit gegen Azure Key Vault, HashiCorp Vault oder Windows DPAPI auf.
-</div>
+<div class="warn"><b>Sicherheitshinweis:</b> Passwoerter, Client-Secrets und Zertifikate werden nicht im Browser gespeichert. Hier nur die Vault-Referenz eintragen (z. B. azure-kv://sap-prd/RPA_AP_SERVICE). Der Worker loest die Referenz zur Laufzeit gegen Azure Key Vault, HashiCorp Vault oder Windows DPAPI auf.</div>
 
 <div id="status"></div>
 
@@ -354,13 +350,13 @@ function render() {
         "<div class=\"typ\">" + escapeHtml(c.typ) + "</div></div>" +
         "<span class=\"env env-" + c.env + "\">" + c.env + "</span>" +
       "</div>" +
-      "<details><summary>Felder anzeigen / bearbeiten (" + Object.keys(c.fields).length + ")</summary>" +
+      "<details><summary>" + T("Felder anzeigen / bearbeiten") + " (" + Object.keys(c.fields).length + ")</summary>" +
         fieldsHtml +
       "</details>" +
       "<div id=\"check-" + c.id + "\"></div>" +
       "<div class=\"actions\">" +
-        "<button class=\"primary\" onclick=\"testConn(" + idx + ")\">Verbindung pruefen</button>" +
-        "<button onclick=\"exportOne(" + idx + ")\">Als JSON</button>" +
+        "<button class=\"primary\" onclick=\"testConn(" + idx + ")\">" + T("Verbindung pruefen") + "</button>" +
+        "<button onclick=\"exportOne(" + idx + ")\">" + T("Als JSON") + "</button>" +
       "</div>";
     grid.appendChild(card);
   });
@@ -377,33 +373,33 @@ function testConn(idx) {
   var checks = [];
   // Universelle Checks
   if (c.typ.indexOf("RFC") >= 0) {
-    checks.push(["Host gesetzt", !!(c.fields["ASHOST (Application Server)"] || c.fields["ASHOST"] || c.fields["MSHOST (Message-Server)"])]);
-    checks.push(["Mandant gesetzt", !!(c.fields["CLIENT (Mandant)"] || c.fields["CLIENT"])]);
-    checks.push(["Service-User", !!c.fields["Service-User"]]);
-    checks.push(["Vault-Referenz", !!c.fields["Passwort-Vault-Ref"] && c.fields["Passwort-Vault-Ref"].indexOf("://") > 0]);
-    if (c.env === "PRD") checks.push(["SNC in PRD", c.fields["SNC aktiviert"] && c.fields["SNC aktiviert"].indexOf("Ja") === 0]);
+    checks.push([T("Host gesetzt"), !!(c.fields["ASHOST (Application Server)"] || c.fields["ASHOST"] || c.fields["MSHOST (Message-Server)"])]);
+    checks.push([T("Mandant gesetzt"), !!(c.fields["CLIENT (Mandant)"] || c.fields["CLIENT"])]);
+    checks.push([T("Service-User"), !!c.fields["Service-User"]]);
+    checks.push([T("Vault-Referenz"), !!c.fields["Passwort-Vault-Ref"] && c.fields["Passwort-Vault-Ref"].indexOf("://") > 0]);
+    if (c.env === "PRD") checks.push([T("SNC in PRD"), c.fields["SNC aktiviert"] && c.fields["SNC aktiviert"].indexOf("Ja") === 0]);
   } else if (c.typ.indexOf("GUI") >= 0) {
-    checks.push(["SAPLogon-Verbindung", !!c.fields["SAPLogon-Verbindung"]]);
-    checks.push(["Scripting Client", c.fields["Scripting auf Client"] === "Aktiviert"]);
-    checks.push(["Service-User", !!c.fields["Service-User"]]);
-    checks.push(["Vault-Referenz", !!c.fields["Passwort-Vault-Ref"] && c.fields["Passwort-Vault-Ref"].indexOf("://") > 0]);
+    checks.push([T("SAPLogon-Verbindung"), !!c.fields["SAPLogon-Verbindung"]]);
+    checks.push([T("Scripting Client"), c.fields["Scripting auf Client"] === "Aktiviert"]);
+    checks.push([T("Service-User"), !!c.fields["Service-User"]]);
+    checks.push([T("Vault-Referenz"), !!c.fields["Passwort-Vault-Ref"] && c.fields["Passwort-Vault-Ref"].indexOf("://") > 0]);
   } else if (c.typ.indexOf("OData") >= 0) {
-    checks.push(["Basis-URL https://", c.fields["Basis-URL"] && c.fields["Basis-URL"].indexOf("https") === 0]);
-    checks.push(["Auth-Methode", !!c.fields["Auth-Methode"]]);
-    checks.push(["Secret-Ref", !!c.fields["Secret-Vault-Ref"] && c.fields["Secret-Vault-Ref"].indexOf("://") > 0]);
-    if (c.env === "PRD") checks.push(["TLS PRD", (c.fields["TLS-Validierung"]||"").indexOf("Ja") === 0]);
+    checks.push([T("Basis-URL https://"), c.fields["Basis-URL"] && c.fields["Basis-URL"].indexOf("https") === 0]);
+    checks.push([T("Auth-Methode"), !!c.fields["Auth-Methode"]]);
+    checks.push([T("Secret-Ref"), !!c.fields["Secret-Vault-Ref"] && c.fields["Secret-Vault-Ref"].indexOf("://") > 0]);
+    if (c.env === "PRD") checks.push([T("TLS PRD"), (c.fields["TLS-Validierung"]||"").indexOf("Ja") === 0]);
   }
   var html = "<div class=\"check-list\">";
   var allOk = true;
   checks.forEach(function(ch) {
     if (!ch[1]) allOk = false;
     html += "<div class=\"check-item " + (ch[1] ? "check-ok" : "check-bad") + "\">" +
-      (ch[1] ? "OK" : "FEHLER") + " - " + escapeHtml(ch[0]) +
+      (ch[1] ? T("OK") : T("FEHLER")) + " - " + escapeHtml(ch[0]) +
     "</div>";
   });
   html += "</div>";
   box.innerHTML = html;
-  showStatus(c.name + ": " + (allOk ? "Alle Checks bestanden" : "Mind. ein Check fehlgeschlagen"), allOk);
+  showStatus(c.name + ": " + (allOk ? T("Alle Checks bestanden") : T("Mind. ein Check fehlgeschlagen")), allOk);
 }
 
 function exportOne(idx) {

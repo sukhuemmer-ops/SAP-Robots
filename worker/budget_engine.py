@@ -16,7 +16,7 @@ from openpyxl.utils import get_column_letter
 log = logging.getLogger("budget_engine")
 
 # ─── Pfade ────────────────────────────────────────────────────────────────────
-DATA_PATH = Path(os.getenv("LUCANET_DATA_PATH", r"C:\WF\sap-robots\data"))
+DATA_PATH = Path(os.getenv("LUCANET_DATA_PATH", r"C:\WF\sap-robots\data\Budget"))
 
 # ─── Entity-Mapping ───────────────────────────────────────────────────────────
 ENTITY_MAP = {

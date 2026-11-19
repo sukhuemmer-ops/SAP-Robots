@@ -73,6 +73,8 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--text);
   background:rgba(31,111,235,.15);color:#58a6ff;border:1px solid rgba(31,111,235,.3);letter-spacing:.3px}
 .art-ca{display:inline-block;padding:3px 9px;border-radius:6px;font-size:11px;font-weight:800;
   background:rgba(163,113,247,.12);color:var(--purple);border:1px solid rgba(163,113,247,.3);letter-spacing:.3px}
+.art-rt{display:inline-block;padding:3px 9px;border-radius:6px;font-size:11px;font-weight:800;
+  background:rgba(245,158,11,.12);color:#f59e0b;border:1px solid rgba(245,158,11,.3);letter-spacing:.3px}
 .typ-mm{display:inline-block;padding:2px 7px;border-radius:5px;font-size:10px;font-weight:700;
   background:rgba(31,111,235,.1);color:#58a6ff;border:1px solid rgba(31,111,235,.2)}
 .typ-fi{display:inline-block;padding:2px 7px;border-radius:5px;font-size:10px;font-weight:700;
@@ -115,6 +117,7 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--text);
 .btn:disabled{opacity:.35;cursor:not-allowed}
 .btn-book{background:var(--acc);color:#fff}
 .btn-book-ca{background:rgba(163,113,247,.7);color:#fff}
+.btn-book-rt{background:rgba(245,158,11,.75);color:#fff}
 .btn-preview{background:var(--bg3);color:var(--text);border:1px solid var(--border);font-size:11px;padding:5px 12px}
 .btn-all{background:#10b981;color:#fff;padding:8px 18px}
 .btn-reset{background:var(--bg3);color:var(--muted);border:1px solid var(--border)}
@@ -216,7 +219,7 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--text);
 
 <div class="page-header">
   <a href="startseite.html" style="color:var(--muted);text-decoration:none;font-size:12px">← Home</a>
-  <h1>📥 Erstellung der IC-Eingangsrechnungen</h1>
+  <h1>📥 Buchung der IC-Eingangsrechnungen</h1>
   <span class="badge badge-sep" id="sysBadge">SEP – Produktion</span>
   <div id="headerUser"></div>
 </div>
@@ -236,7 +239,7 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--text);
 
   <!-- Titel + Filter -->
   <div class="ic-block-head">
-    <h2>📋 Erstellung der IC-Eingangsrechnungen</h2>
+    <h2>📋 Buchung der IC-Eingangsrechnungen</h2>
     <div class="filter-row">
       <div class="filter-field">
         <label>Gesellschaften</label>
@@ -256,6 +259,7 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--text);
           <option value="">— Alle Arten —</option>
           <option value="MS">MS_Management Service</option>
           <option value="CA">CA_Cost Allocation</option>
+          <option value="RT">RT_Rental</option>
         </select>
       </div>
       <div class="filter-field">
@@ -324,6 +328,7 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--text);
   <div class="action-bar">
     <button class="btn btn-all" id="btnAllMs" onclick="bookAllMs()">▶ Alle MS buchen</button>
     <button class="btn btn-book-ca" id="btnAllCa" onclick="bookAllCa()">▶ Alle CA buchen</button>
+    <button class="btn btn-book-rt" id="btnAllRt" onclick="bookAllRental()">▶ Alle RT buchen</button>
     <button class="btn btn-reset" onclick="resetAll()">↺ Reset</button>
     <button class="btn btn-export" onclick="exportToExcel()" title="Tabelle als Excel exportieren">⬇ Excel Export</button>
     <div class="spacer"></div>
@@ -340,34 +345,90 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--text);
 
 <!-- ═══ TAB: JAHRESÜBERSICHT ═══ -->
 <div class="tab-panel" id="panel-jahres">
-  <div class="year-overview">
-    <div class="year-overview-head">
-      <h2>📅 Jahresübersicht Management Service</h2>
-      <select id="ovYear" onchange="renderOverview()" style="padding:6px 10px;background:var(--bg3);border:1px solid var(--border);border-radius:7px;color:var(--text);font-size:13px;font-family:inherit">
-        <option value="2026">2026</option><option value="2025">2025</option><option value="2027">2027</option>
-      </select>
-      <button class="btn btn-reset" onclick="renderOverview()">↺ Aktualisieren</button>
-    </div>
-    <div style="padding:12px 20px 8px">
-      <div id="statsChips" class="stats-chips"></div>
-      <div class="progress-row">
-        <span style="font-size:12px;color:var(--muted);min-width:90px" id="progressLabel">0 / 72</span>
-        <div class="progress-bar"><div class="progress-fill" id="progressFill" style="width:0%"></div></div>
+  <div style="display:flex;align-items:center;gap:12px;padding:20px 20px 4px">
+    <h2 style="margin:0;font-size:15px;font-weight:700;flex:1">📅 Jahresübersicht</h2>
+    <select id="ovYear" onchange="renderOverview()" style="padding:6px 10px;background:var(--bg3);border:1px solid var(--border);border-radius:7px;color:var(--text);font-size:13px;font-family:inherit">
+      <option value="2026">2026</option><option value="2025">2025</option><option value="2027">2027</option>
+    </select>
+    <button class="btn btn-reset" onclick="renderOverview()">↺ Aktualisieren</button>
+  </div>
+  <div style="display:flex;flex-direction:column;gap:20px;padding:16px 0 0">
+
+    <!-- ─ MS ─ -->
+    <div class="year-overview">
+      <div class="year-overview-head">
+        <h2><span class="art-ms">MS</span>&nbsp; Management Service</h2>
+      </div>
+      <div style="padding:12px 20px 8px">
+        <div id="msStatsChips" class="stats-chips"></div>
+        <div class="progress-row">
+          <span style="font-size:12px;color:var(--muted);min-width:90px" id="msProgressLabel">0 / 72</span>
+          <div class="progress-bar"><div class="progress-fill" id="msProgressFill" style="width:0%"></div></div>
+        </div>
+      </div>
+      <div class="matrix-wrap">
+        <table class="matrix-table">
+          <thead><tr>
+            <th class="entity-col">Gesellschaft</th>
+            <th>Jan</th><th>Feb</th><th>Mär</th><th>Apr</th><th>Mai</th><th>Jun</th>
+            <th>Jul</th><th>Aug</th><th>Sep</th><th>Okt</th><th>Nov</th><th>Dez</th>
+          </tr></thead>
+          <tbody id="msMatrixBody"><tr><td colspan="13" style="text-align:center;padding:24px;color:var(--muted)">Klicken Sie auf "Aktualisieren".</td></tr></tbody>
+        </table>
       </div>
     </div>
-    <div class="matrix-wrap">
-      <table class="matrix-table">
-        <thead><tr>
-          <th class="entity-col">Gesellschaft</th>
-          <th>Jan</th><th>Feb</th><th>Mär</th><th>Apr</th><th>Mai</th><th>Jun</th>
-          <th>Jul</th><th>Aug</th><th>Sep</th><th>Okt</th><th>Nov</th><th>Dez</th>
-        </tr></thead>
-        <tbody id="matrixBody"><tr><td colspan="13" style="text-align:center;padding:24px;color:var(--muted)">Klicken Sie auf "Aktualisieren".</td></tr></tbody>
-      </table>
+
+    <!-- ─ CA ─ -->
+    <div class="year-overview">
+      <div class="year-overview-head" style="background:rgba(163,113,247,.05)">
+        <h2><span class="art-ca">CA</span>&nbsp; Cost Allocation</h2>
+      </div>
+      <div style="padding:12px 20px 8px">
+        <div id="caStatsChips" class="stats-chips"></div>
+        <div class="progress-row">
+          <span style="font-size:12px;color:var(--muted);min-width:90px" id="caProgressLabel">–</span>
+          <div class="progress-bar"><div class="progress-fill" id="caProgressFill" style="width:0%;background:var(--purple)"></div></div>
+        </div>
+      </div>
+      <div class="matrix-wrap">
+        <table class="matrix-table">
+          <thead><tr>
+            <th class="entity-col">Gesellschaft</th>
+            <th>Jan</th><th>Feb</th><th>Mär</th><th>Apr</th><th>Mai</th><th>Jun</th>
+            <th>Jul</th><th>Aug</th><th>Sep</th><th>Okt</th><th>Nov</th><th>Dez</th>
+          </tr></thead>
+          <tbody id="caMatrixBody"><tr><td colspan="13" style="text-align:center;padding:24px;color:var(--muted)">Klicken Sie auf "Aktualisieren".</td></tr></tbody>
+        </table>
+      </div>
     </div>
-    <div style="padding:10px 20px;border-top:1px solid var(--border);display:flex;gap:16px;font-size:11px;color:var(--muted)">
-      <span>✓ Gebucht &nbsp;|&nbsp; ○ Offen &nbsp;|&nbsp; ! Fehler &nbsp;|&nbsp; → Aktueller Monat</span>
+
+    <!-- ─ RT ─ -->
+    <div class="year-overview">
+      <div class="year-overview-head" style="background:rgba(245,158,11,.05)">
+        <h2><span class="art-rt">RT</span>&nbsp; Rental</h2>
+      </div>
+      <div style="padding:12px 20px 8px">
+        <div id="rtStatsChips" class="stats-chips"></div>
+        <div class="progress-row">
+          <span style="font-size:12px;color:var(--muted);min-width:90px" id="rtProgressLabel">–</span>
+          <div class="progress-bar"><div class="progress-fill" id="rtProgressFill" style="width:0%;background:var(--warn)"></div></div>
+        </div>
+      </div>
+      <div class="matrix-wrap">
+        <table class="matrix-table">
+          <thead><tr>
+            <th class="entity-col">Gesellschaft</th>
+            <th>Jan</th><th>Feb</th><th>Mär</th><th>Apr</th><th>Mai</th><th>Jun</th>
+            <th>Jul</th><th>Aug</th><th>Sep</th><th>Okt</th><th>Nov</th><th>Dez</th>
+          </tr></thead>
+          <tbody id="rtMatrixBody"><tr><td colspan="13" style="text-align:center;padding:24px;color:var(--muted)">Klicken Sie auf "Aktualisieren".</td></tr></tbody>
+        </table>
+      </div>
     </div>
+
+  </div>
+  <div style="padding:10px 20px 20px;display:flex;gap:16px;font-size:11px;color:var(--muted)">
+    <span>✓ <span>Gebucht</span> &nbsp;|&nbsp; ○ <span>Offen</span> &nbsp;|&nbsp; ! <span>Fehler</span> &nbsp;|&nbsp; – <span>Kein Eintrag</span> &nbsp;|&nbsp; → <span>Aktueller Monat</span></span>
   </div>
 </div>
 
@@ -412,7 +473,7 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--text);
 <script src="auth.js"></script>
 <script src="bukrs.js"></script>
 <script>
-AUTH.requireRole(['Admin','User']);
+AUTH.requireRole(['Admin','System','Standard']);
 AUTH.renderHeader('headerUser');
 
 const ORC        = window.location.origin.replace(':8765',':8000');
@@ -469,6 +530,10 @@ function _fmtMonJahr(d){ // YYYY-MM-DD → Mmm YY
 // STAMMDATEN – Jahresbeträge (localStorage)
 // ══════════════════════════════════════════════════════════════════════
 const DEFAULT_AMOUNTS={
+  // WICHTIG: Reihenfolge = PO 4500017388 Positionsfolge (PO-Item 20/30/40 → KST 2009/3116/5019)
+  // PO-Item 10 ist leer (Header ohne Betrag) → Positionen beginnen bei 20!
+  // Falsche Reihenfolge → falsche KST-Zuordnung in SAP (MIRO bildet PO-Items ab, nicht KST-Namen)
+  // Korrigiert 09/2026: Pos.20=2009/9547€, Pos.30=3116/15157€, Pos.40=5019/5810€
   '0437':[{costcenter:'0437-2009',amount:9547.00},{costcenter:'0437-3116',amount:15157.00},{costcenter:'0437-5019',amount:5810.00}],
   '0436':[{costcenter:'0436-2009',amount:18602.00},{costcenter:'0436-3121',amount:31110.00},{costcenter:'0436-4022',amount:21717.00},{costcenter:'0436-5019',amount:55103.00}],
   '0438':[{costcenter:'0438-2009',amount:6398.00},{costcenter:'0438-3121',amount:10760.00},{costcenter:'0438-4022',amount:9807.00},{costcenter:'0438-5019',amount:29867.00}],
@@ -488,7 +553,9 @@ const COCO_NAMES={
   '0439':'Catensys India','0440':'Catensys US','0334':'Catensys France'
 };
 const ENTITY_META=[
-  {bukrs:'0437',name:'Catensys Slovakia',kunden_nr:'103070',transaction:'MIRO',tax_code:'S1',vendor:'L372961',business_place:'',gl_account:'619000',pon:'4500017388',po_unit:'',costcenters:['0437-2009','0437-3116','0437-5019']},
+  {bukrs:'0437',name:'Catensys Slovakia',kunden_nr:'103070',transaction:'MIRO',tax_code:'S1',vendor:'L372961',business_place:'',gl_account:'619000',pon:'4500017388',po_unit:'',po_item_offset:20,costcenters:['0437-2009','0437-3116','0437-5019']},
+  // po_item_offset:20 → PO 4500017388 Item 10 ist leer (Header), Positionen beginnen bei Item 20
+  // Korrekte Reihenfolge: Item 20=2009, Item 30=3116, Item 40=5019 (korrigiert 09/2026)
   {bukrs:'0436',name:'Catensys China',kunden_nr:'103052',transaction:'FB01',tax_code:'J0',vendor:'L372961',business_place:'C199',gl_account:'619000',costcenters:['0436-2009','0436-3121','0436-4022','0436-5019']},
   {bukrs:'0438',name:'Catensys Korea',kunden_nr:'103053',transaction:'FB01',tax_code:'V0',vendor:'L372961',business_place:'0438',gl_account:'619000',costcenters:['0438-2009','0438-3121','0438-4022','0438-5019']},
   {bukrs:'0439',name:'Catensys India',kunden_nr:'103056',transaction:'FB01',tax_code:'VQ',vendor:'L372961',business_place:'0004',section_code:'0004',gl_account:'619000',tax_by_item:true,tax_rate:0.18,tax_gl_input:'260003',tax_gl_output:'480003',tax_acct_key_input:'JII',tax_acct_key_output:'JRI',costcenters:['0439-2009','0439-3121','0439-4022','0439-5019']},
@@ -504,8 +571,15 @@ ENTITY_META.forEach(function(m){ _msState[m.bukrs]={status:'open',belnr:'',msg:'
 var _caRows=[];
 var _caState={}; // invoice_nr → {status,belnr}
 
+// RT (Rental) rows (from invoice_records)
+var _rentalRows=[];
+var _rentalState={}; // invoice_nr → {status,belnr,msg}
+
 // Invoice ref map
 var _invoiceRefMap={};
+
+// Aktuelle Periode (MM/YYYY) — wird in onPeriodeChange/onPeriodeFromHeader gesetzt
+var _currentPeriode='';
 
 // ══════════════════════════════════════════════════════════════════════
 // STATUS AUS DB LADEN
@@ -539,7 +613,7 @@ var CA_TAX_BY_BUKRS={
   "0436":{"tax_code":"J0","business_place":"C199"},
   "0437":{"tax_code":"S1","business_place":"",     "acq_rate":0.23,"acq_gl_h":"480600","acq_gl_s":"260600","acq_text":"Erwerbsteuer S1"},
   "0438":{"tax_code":"V0","business_place":"0438"},
-  "0439":{"tax_code":"VQ","business_place":"0004","section_code":"0004"},
+  "0439":{"tax_code":"VQ","business_place":"0004","section_code":"0004","tax_on_gl":true,"acq_rate":0.18,"acq_gl_s":"260003","acq_gl_h":"480003","acq_key_s":"JII","acq_key_h":"JRI","acq_text":"India IGST Reverse Charge VQ 18%"},
   "0440":{"tax_code":"U0","business_place":""},
 };
 
@@ -550,8 +624,12 @@ function _buildCaDetailHtml(ca, h){
   var bizPlc   = taxCfg.business_place||'';
   var sectCode = taxCfg.section_code||'';
   var kst      = ca.bukrs+'-5019';
+  // Datum + Periode aus Formular (h.doc_date) ableiten, nicht aus DB-Record
   var docDate = (h.doc_date||ca.doc_date||'').replace(/-/g,'');
   var dFmt    = docDate.length===8 ? docDate.substring(6,8)+'.'+docDate.substring(4,6)+'.'+docDate.substring(0,4) : docDate;
+  // FISC_YEAR + FIS_PERIOD aus Formulardatum ableiten (überschreibt DB-Werte wenn Formular gesetzt)
+  var dispGjahr   = docDate.length>=4 ? docDate.substring(0,4)                        : (ca.gjahr||'');
+  var dispPeriod  = docDate.length>=6 ? String(parseInt(docDate.substring(4,6),10))   : (ca.period_nr||'');
   var sys     = _getSapSystem()||'SEP';
   var user    = (_getSession()||{}).sap_username||'HUEMMKMA';
 
@@ -569,8 +647,8 @@ function _buildCaDetailHtml(ca, h){
     +row2('DOC_TYPE',   'KR',          true)
     +row2('DOC_DATE',   dFmt,          false)
     +row2('PSTNG_DATE', dFmt,          false)
-    +row2('FISC_YEAR',  ca.gjahr,      true)
-    +row2('FIS_PERIOD', ca.period_nr,  true)
+    +row2('FISC_YEAR',  dispGjahr,   true)
+    +row2('FIS_PERIOD', dispPeriod,  true)
     +row2('HEADER_TXT', ca.item_text.substring(0,25), false)
     +row2('REF_DOC_NO', ca.invoice_nr, true)
     +row2('USERNAME',   user,          true)
@@ -578,7 +656,7 @@ function _buildCaDetailHtml(ca, h){
     +'</tbody></table>';
 
   var ap='<table style="border-collapse:collapse;width:100%;margin-top:6px">'
-    +'<thead><tr><td colspan="2" style="padding:4px 4px 2px;font-weight:700;font-size:11px;color:#f0883e;letter-spacing:.04em">💳 ACCOUNTPAYABLE – Pos. 0001 (Haben / Lieferant KR)</td></tr></thead>'
+    +'<thead><tr><td colspan="2" style="padding:4px 4px 2px;font-weight:700;font-size:11px;color:#f0883e;letter-spacing:.04em">'+T('💳 ACCOUNTPAYABLE – Pos. 0001 (Haben / Lieferant KR)')+'</td></tr></thead>'
     +'<tbody>'
     +row2('VENDOR_NO',      'L372961', true)
     +row2('TAX_CODE',       taxCode,   true)
@@ -589,7 +667,7 @@ function _buildCaDetailHtml(ca, h){
     +'</tbody></table>';
 
   var gl='<table style="border-collapse:collapse;width:100%;margin-top:6px">'
-    +'<thead><tr><td colspan="2" style="padding:4px 4px 2px;font-weight:700;font-size:11px;color:var(--ok);letter-spacing:.04em">📊 ACCOUNTGL – Pos. 0002 (Soll / Aufwand)</td></tr></thead>'
+    +'<thead><tr><td colspan="2" style="padding:4px 4px 2px;font-weight:700;font-size:11px;color:var(--ok);letter-spacing:.04em">'+T('📊 ACCOUNTGL – Pos. 0002 (Soll / Aufwand)')+'</td></tr></thead>'
     +'<tbody>'
     +row2('GL_ACCOUNT',    '619000',  true)
     +row2('COSTCENTER',    kst,       true)
@@ -598,57 +676,176 @@ function _buildCaDetailHtml(ca, h){
     +row2('AMT_DOCCUR (S)', fmt(ca.amount)+' '+ca.currency, false)
     +'</tbody></table>';
 
-  // ── ACCOUNTTAX: Erwerbssteuer/Reverse-Charge (0437 Slovakia 23%, 0334 France 20%) ──
-  // Korrekte Struktur aus SAP Structure Editor: ACCOUNTTAX + TAX_AMT (nicht AMT_DOCCUR!)
+  // ── ACCOUNTTAX: Erwerbssteuer/Reverse-Charge ──────────────────────────
+  // 0437 Slovakia (S1 23%): VST/MWS + GL 260600/480600
+  // 0334 France   (WH 20%): VST/MWS + GL 260600/262800
+  // 0439 India    (VQ 18%): JII/JRI + GL 260003/480003 (IGST Reverse Charge)
   var acqHtml=''; var currHtml='';
   var acqAmt=0;
-  if(taxCfg.acq_rate){
+  var hasAcqTax=!!(taxCfg.acq_rate);
+  if(hasAcqTax){
     acqAmt=Math.round(ca.amount*taxCfg.acq_rate*100)/100;
+    var keySoll  = taxCfg.acq_key_s || 'VST';
+    var keyHaben = taxCfg.acq_key_h || 'MWS';
+    var labelSoll  = (keySoll==='JII')  ? T('IGST Input (Soll)')     : T('Vorsteuer (Soll)');
+    var labelHaben = (keyHaben==='JRI') ? T('IGST Payable (Haben)')  : T('Mehrwertsteuer (Haben)');
     acqHtml=
       '<table style="border-collapse:collapse;width:100%;margin-top:6px">'
       +'<thead><tr><td colspan="2" style="padding:4px 4px 2px;font-weight:700;font-size:11px;color:#e3a008;letter-spacing:.04em">'
-      +'⚖ ACCOUNTTAX – Pos. 3 + 4 (Reverse-Charge '+(taxCfg.acq_rate*100).toFixed(0)+'% / '+taxCfg.tax_code+')</td></tr></thead>'
+      +T('⚖ ACCOUNTTAX – Pos. 3 + 4 (')+(taxCfg.acq_text||(taxCfg.acq_rate*100).toFixed(0)+'% '+taxCfg.tax_code)+')</td></tr></thead>'
       +'<tbody>'
-      +row2('Pos.3 GL_ACCOUNT (SOLL)',  taxCfg.acq_gl_s.padStart(10,'0')+' — Vorsteuer',      true)
-      +row2('Pos.3 ACCT_KEY',           'VST',                                                 true)
-      +row2('Pos.3 TAX_CODE',           taxCfg.tax_code,                                       true)
-      +row2('Pos.4 GL_ACCOUNT (HABEN)', taxCfg.acq_gl_h.padStart(10,'0')+' — Mehrwertsteuer', true)
-      +row2('Pos.4 ACCT_KEY',           'MWS',                                                 true)
-      +row2('Pos.4 TAX_CODE',           taxCfg.tax_code,                                       true)
+      +row2(T('Pos.3 GL_ACCOUNT (SOLL)'),  String(taxCfg.acq_gl_s||'').padStart(10,'0')+' — '+labelSoll, true)
+      +row2('Pos.3 ACCT_KEY',           keySoll,          true)
+      +row2('Pos.3 TAX_CODE',           taxCfg.tax_code,  true)
+      +row2(T('Pos.4 GL_ACCOUNT (HABEN)'), String(taxCfg.acq_gl_h||'').padStart(10,'0')+' — '+labelHaben, true)
+      +row2('Pos.4 ACCT_KEY',           keyHaben,         true)
+      +row2('Pos.4 TAX_CODE',           taxCfg.tax_code,  true)
       +'</tbody></table>';
   }
 
-  // ── CURRENCYAMOUNT – vollständig mit TAX_AMT + AMT_BASE ──────────────
+  // ── CURRENCYAMOUNT – vollständig mit AMT_DOCCUR + AMT_BASE ───────────
   var currRows='<tr style="border-bottom:1px solid rgba(48,54,61,.3)">'
     +'<td class="klbl">Pos.</td><td class="klbl">Feld</td><td class="klbl" style="text-align:right">Betrag '+ca.currency+'</td></tr>';
-  currRows+='<tr><td class="klbl">0001</td><td class="kval" style="color:var(--muted);font-size:11px">AMT_DOCCUR</td>'
+  currRows+='<tr><td class="klbl">0001</td><td class="kval" style="color:var(--muted);font-size:11px">'+T('AMT_DOCCUR (AP Haben)')+'</td>'
     +'<td class="kval" style="text-align:right;color:var(--err)">−'+fmt(ca.amount)+'</td></tr>';
-  currRows+='<tr><td class="klbl">0002</td><td class="kval" style="color:var(--muted);font-size:11px">AMT_DOCCUR</td>'
+  currRows+='<tr><td class="klbl">0002</td><td class="kval" style="color:var(--muted);font-size:11px">'+T('AMT_DOCCUR (GL 619000 Soll)')+'</td>'
     +'<td class="kval" style="text-align:right;color:var(--ok)">+'+fmt(ca.amount)+'</td></tr>';
-  if(taxCfg.acq_rate){
+  if(hasAcqTax){
+    var keySoll2=taxCfg.acq_key_s||'VST';
+    var keyHaben2=taxCfg.acq_key_h||'MWS';
     currRows+='<tr style="background:rgba(227,160,8,.06)"><td class="klbl">0003</td>'
-      +'<td class="kval" style="color:#e3a008;font-size:11px">AMT_DOCCUR+AMT_BASE (VST SOLL)</td>'
+      +'<td class="kval" style="color:#e3a008;font-size:11px">AMT_DOCCUR+AMT_BASE ('+keySoll2+T(' SOLL)')+'</td>'
       +'<td class="kval" style="text-align:right;color:var(--ok)">+'+fmt(acqAmt)+' / Base:'+fmt(ca.amount)+'</td></tr>';
     currRows+='<tr style="background:rgba(227,160,8,.06)"><td class="klbl">0004</td>'
-      +'<td class="kval" style="color:#e3a008;font-size:11px">AMT_DOCCUR+AMT_BASE (MWS HABEN)</td>'
+      +'<td class="kval" style="color:#e3a008;font-size:11px">AMT_DOCCUR+AMT_BASE ('+keyHaben2+T(' HABEN)')+'</td>'
       +'<td class="kval" style="text-align:right;color:var(--err)">−'+fmt(acqAmt)+' / Base:'+fmt(ca.amount)+'</td></tr>';
     currRows+='<tr style="background:rgba(88,166,255,.06)"><td class="klbl">0005</td>'
-      +'<td class="kval" style="color:var(--acc);font-size:11px">AMT_DOCCUR=0 / AMT_BASE (Basis)</td>'
+      +'<td class="kval" style="color:var(--acc);font-size:11px">'+T('AMT_DOCCUR=0 / AMT_BASE (Steuerbasis)')+'</td>'
       +'<td class="kval" style="text-align:right">0 / '+fmt(ca.amount)+'</td></tr>';
   }
   currHtml='<table style="border-collapse:collapse;width:100%;margin-top:6px" class="ptable">'
     +'<thead><tr><td colspan="3" style="padding:4px 4px 2px;font-weight:700;font-size:11px;color:var(--acc);letter-spacing:.04em">'
-    +'💰 CURRENCYAMOUNT ('+(taxCfg.acq_rate?'5':'2')+' Einträge)</td></tr></thead>'
+    +'💰 CURRENCYAMOUNT ('+(hasAcqTax?'5':'2')+' '+T('Einträge')+')</td></tr></thead>'
+    +'<tbody>'+currRows+'</tbody></table>';
+
+  var taxInfo=hasAcqTax
+    ?T('Ja — ')+(taxCfg.acq_text||(taxCfg.acq_rate*100).toFixed(0)+'% '+taxCfg.tax_code)
+    :T('Nein');
+  var meta='<table style="border-collapse:collapse;width:100%;margin-top:6px">'
+    +'<thead><tr><td colspan="2" style="padding:4px 4px 2px;font-weight:700;font-size:11px;color:var(--muted);letter-spacing:.04em">⚙ SAP-Verbindung</td></tr></thead>'
+    +'<tbody>'
+    +row2('System',   sys,  true)
+    +row2(T('Mandant'),  '800',true)
+    +row2('RFC-User', 'Service-Account', false)
+    +row2('BAPI',     'BAPI_ACC_DOCUMENT_POST', true)
+    +row2('ACCOUNTTAX', taxInfo, false)
+    +'</tbody></table>';
+
+  return '<div class="detail-inner" style="display:grid;grid-template-columns:1fr 1fr;gap:10px">'
+    +'<div>'+hdr+acqHtml+'</div>'
+    +'<div>'+ap+gl+currHtml+meta+'</div>'
+    +'</div>';
+}
+
+// ── SAP-Übergabe Vorschau für eine RT (Rental)-Zeile ─────────────────
+function _buildRtDetailHtml(rt, h){
+  var gross   = rt.amount;
+  var ACQ_RATE= 0.20;
+  var acqAmt  = Math.round(gross*ACQ_RATE*100)/100;
+  var docDateRaw=(h.doc_date||rt.doc_date||rt.sap_date||'').replace(/-/g,'');
+  var dFmt    = docDateRaw.length===8
+    ? docDateRaw.substring(6,8)+'.'+docDateRaw.substring(4,6)+'.'+docDateRaw.substring(0,4)
+    : docDateRaw||'–';
+  var fiscYear= docDateRaw.substring(0,4)||'';
+  var fisPer  = String(parseInt(docDateRaw.substring(4,6)||'0',10));
+  var itemTxt = ('Rental '+(h.periode||rt.gjahr||'')).substring(0,50);
+  var sys     = _getSapSystem()||'SEP';
+  var user    = (_getSession()||{}).sap_username||'HUEMMKMA';
+
+  function row2(label,val,mono){
+    return '<tr>'
+      +'<td style="padding:3px 10px 3px 4px;color:var(--muted);white-space:nowrap;font-size:11px">'+esc(label)+'</td>'
+      +'<td style="padding:3px 4px;font-size:11px'+(mono?';font-family:monospace':'')+'">'+esc(String(val||'–'))+'</td>'
+      +'</tr>';
+  }
+
+  var hdr='<table style="border-collapse:collapse;width:100%">'
+    +'<thead><tr><td colspan="2" style="padding:4px 4px 2px;font-weight:700;font-size:11px;color:var(--accent);letter-spacing:.04em">📋 DOCUMENTHEADER (BAPI_ACC_DOCUMENT_POST)</td></tr></thead>'
+    +'<tbody>'
+    +row2('COMP_CODE',  '0334',     true)
+    +row2('DOC_TYPE',   'KR',       true)
+    +row2('DOC_DATE',   dFmt,       false)
+    +row2('PSTNG_DATE', dFmt,       false)
+    +row2('FISC_YEAR',  fiscYear,   true)
+    +row2('FIS_PERIOD', fisPer,     true)
+    +row2('HEADER_TXT', itemTxt.substring(0,25), false)
+    +row2('REF_DOC_NO', rt.invoice_nr, true)
+    +row2('USERNAME',   user.toUpperCase(), true)
+    +'</tbody></table>';
+
+  // ACCOUNTPAYABLE: TAX_CODE WH auf AP (Reverse Charge)
+  var ap='<table style="border-collapse:collapse;width:100%;margin-top:6px">'
+    +'<thead><tr><td colspan="2" style="padding:4px 4px 2px;font-weight:700;font-size:11px;color:#f0883e;letter-spacing:.04em">'+T('💳 ACCOUNTPAYABLE – Pos. 001 (Haben / Lieferant KR)')+'</td></tr></thead>'
+    +'<tbody>'
+    +row2('VENDOR_NO',      'L372961', true)
+    +row2('TAX_CODE',       'WH',      true)
+    +row2('BLINE_DATE',     dFmt,      false)
+    +row2('ITEM_TEXT',      itemTxt.substring(0,50), false)
+    +row2('AMT_DOCCUR (H)', '−'+fmt(gross)+' EUR', false)
+    +'</tbody></table>';
+
+  // ACCOUNTGL: GL 290000 Bilanzkonto — kein COSTCENTER, kein TAX_CODE (liegt auf AP)
+  var gl='<table style="border-collapse:collapse;width:100%;margin-top:6px">'
+    +'<thead><tr><td colspan="2" style="padding:4px 4px 2px;font-weight:700;font-size:11px;color:var(--ok);letter-spacing:.04em">'+T('📊 ACCOUNTGL – Pos. 002 (Soll / Rental-Bilanzkonto)')+'</td></tr></thead>'
+    +'<tbody>'
+    +row2('GL_ACCOUNT',     '0000290000', true)
+    +row2('ITEM_TEXT',      itemTxt.substring(0,50), false)
+    +row2('AMT_DOCCUR (S)', fmt(gross)+' EUR', false)
+    +'</tbody></table>';
+
+  var acqHtml='<table style="border-collapse:collapse;width:100%;margin-top:6px">'
+    +'<thead><tr><td colspan="2" style="padding:4px 4px 2px;font-weight:700;font-size:11px;color:#e3a008;letter-spacing:.04em">'
+    +'⚖ ACCOUNTTAX – Pos. 003 + 004 (Reverse-Charge 20% / WH)</td></tr></thead>'
+    +'<tbody>'
+    +row2(T('Pos.003 GL_ACCOUNT (SOLL)'),  T('0000260600 — Vorsteuer'),      true)
+    +row2('Pos.003 ACCT_KEY',           'VST',                          true)
+    +row2('Pos.003 TAX_CODE',           'WH',                           true)
+    +row2(T('Pos.004 GL_ACCOUNT (HABEN)'), T('0000262800 — Mehrwertsteuer'), true)
+    +row2('Pos.004 ACCT_KEY',           'MWS',                          true)
+    +row2('Pos.004 TAX_CODE',           'WH',                           true)
+    +'</tbody></table>';
+
+  // CURRENCYAMOUNT – 5 Positionen (Reverse Charge WH)
+  var currRows='<tr style="border-bottom:1px solid rgba(48,54,61,.3)">'
+    +'<td class="klbl">'+T('Pos.')+'</td><td class="klbl">'+T('Feld')+'</td><td class="klbl" style="text-align:right">'+T('Betrag EUR')+'</td></tr>';
+  currRows+='<tr><td class="klbl">001</td><td class="kval" style="color:var(--muted);font-size:11px">'+T('AMT_DOCCUR (Kreditor H)')+'</td>'
+    +'<td class="kval" style="text-align:right;color:var(--err)">−'+fmt(gross)+'</td></tr>';
+  currRows+='<tr><td class="klbl">002</td><td class="kval" style="color:var(--muted);font-size:11px">'+T('AMT_DOCCUR (GL 290000 S)')+'</td>'
+    +'<td class="kval" style="text-align:right;color:var(--ok)">+'+fmt(gross)+'</td></tr>';
+  currRows+='<tr style="background:rgba(227,160,8,.06)"><td class="klbl">003</td>'
+    +'<td class="kval" style="color:#e3a008;font-size:11px">'+T('AMT_DOCCUR + AMT_BASE (VST SOLL 260600)')+'</td>'
+    +'<td class="kval" style="text-align:right;color:var(--ok)">+'+fmt(acqAmt)+' / Base: '+fmt(gross)+'</td></tr>';
+  currRows+='<tr style="background:rgba(227,160,8,.06)"><td class="klbl">004</td>'
+    +'<td class="kval" style="color:#e3a008;font-size:11px">'+T('AMT_DOCCUR + AMT_BASE (MWS HABEN 262800)')+'</td>'
+    +'<td class="kval" style="text-align:right;color:var(--err)">−'+fmt(acqAmt)+' / Base: '+fmt(gross)+'</td></tr>';
+  currRows+='<tr style="background:rgba(88,166,255,.06)"><td class="klbl">005</td>'
+    +'<td class="kval" style="color:var(--acc);font-size:11px">'+T('AMT_DOCCUR=0 / AMT_BASE (Steuerbasis)')+'</td>'
+    +'<td class="kval" style="text-align:right">0 / '+fmt(gross)+'</td></tr>';
+  var currHtml='<table style="border-collapse:collapse;width:100%;margin-top:6px" class="ptable">'
+    +'<thead><tr><td colspan="3" style="padding:4px 4px 2px;font-weight:700;font-size:11px;color:var(--acc);letter-spacing:.04em">'
+    +'💰 CURRENCYAMOUNT (5 '+T('Einträge')+')</td></tr></thead>'
     +'<tbody>'+currRows+'</tbody></table>';
 
   var meta='<table style="border-collapse:collapse;width:100%;margin-top:6px">'
     +'<thead><tr><td colspan="2" style="padding:4px 4px 2px;font-weight:700;font-size:11px;color:var(--muted);letter-spacing:.04em">⚙ SAP-Verbindung</td></tr></thead>'
     +'<tbody>'
-    +row2('System',   sys,  true)
-    +row2('Mandant',  '800',true)
-    +row2('RFC-User', 'Service-Account', false)
-    +row2('BAPI',     'BAPI_ACC_DOCUMENT_POST', true)
-    +row2('ACCOUNTTAX', taxCfg.acq_rate ? 'Ja – VST/MWS Reverse-Charge' : 'Nein', false)
+    +row2('System',      sys,  true)
+    +row2(T('Mandant'),     '800',true)
+    +row2('RFC-User',    'Service-Account', false)
+    +row2('BAPI',        'BAPI_ACC_DOCUMENT_POST', true)
+    +row2('DOC_TYPE',    T('KR – Kreditorenrechnung'), false)
+    +row2('ACCOUNTTAX',  T('Ja – VST/MWS Reverse-Charge 20%'), false)
+    +row2(T('Steuercode'),  T('WH – Einfuhr-USt/Erwerbsteuer (auf AP)'), false)
     +'</tbody></table>';
 
   return '<div class="detail-inner" style="display:grid;grid-template-columns:1fr 1fr;gap:10px">'
@@ -695,8 +892,8 @@ async function loadAllInvoiceData(periode){
     if(refEl){
       var cnt=Object.keys(_invoiceRefMap).length;
       refEl.placeholder=cnt>0
-        ?'Auto: '+Object.entries(_invoiceRefMap).map(function(kv){return kv[0]+':'+kv[1];}).slice(0,3).join('|')+(cnt>3?'…':'')
-        :'Rechnungsnr. manuell';
+        ?T('Auto: ')+Object.entries(_invoiceRefMap).map(function(kv){return kv[0]+':'+kv[1];}).slice(0,3).join('|')+(cnt>3?'…':'')
+        :T('Rechnungsnr. manuell');
     }
 
     // ── CA: kunden_nr → Tochter-bukrs + invoice_nr ──────────────────
@@ -724,6 +921,34 @@ async function loadAllInvoiceData(periode){
         _caState[row.invoice_nr]={status:'booked',belnr:row.sap_belnr};
       } else {
         _caState[row.invoice_nr]={status:'open',belnr:''};
+      }
+    });
+
+    // ── RT: Rental-Eingangsrechnungen aus invoice_records ───────────────
+    _rentalRows=[];
+    _rentalState={};
+    var rtRecs=all.filter(function(x){ return (x.leistungsart||'').toLowerCase().indexOf('rental')>=0; });
+    rtRecs.forEach(function(rec){
+      var subBukrs=_knToBukrs[String(rec.kunden_nr||'')]||rec.bukrs||String(rec.kunden_nr||'');
+      _rentalRows.push({
+        db_id      : rec.id||null,
+        bukrs      : subBukrs,
+        invoice_nr : String(rec.invoice_nr||''),
+        amount     : parseFloat(rec.total||rec.amount||0),
+        currency   : rec.waehrung||rec.currency||'EUR',
+        doc_date   : h.doc_date||new Date().toISOString().substring(0,10),
+        sap_date   : rec.sap_date||'',
+        item_text  : 'Rental '+periode,
+        gjahr      : String(yyyy),
+        period_nr  : String(parseInt(mm,10)),
+        sap_belnr  : rec.sap_belnr||'',
+      });
+    });
+    _rentalRows.forEach(function(row){
+      if(row.sap_belnr){
+        _rentalState[row.invoice_nr]={status:'booked',belnr:row.sap_belnr};
+      } else {
+        _rentalState[row.invoice_nr]={status:'open',belnr:''};
       }
     });
 
@@ -755,7 +980,7 @@ function render(){
       var isMIRO=e.transaction==='MIRO';
       var docDate=h.doc_date||'';
       var statusHtml=st.status==='booked'
-        ?'<span class="st-booked">✓ gebucht'+(st.booked_at?' '+esc(st.booked_at.substring(0,10).split('-').reverse().join('.')):'')+'</span>'
+        ?'<span class="st-booked">'+T('✓ gebucht')+(st.booked_at?' '+esc(st.booked_at.substring(0,10).split('-').reverse().join('.')):'')+'</span>'
         :st.status==='error'?'<span class="st-error">✗ Fehler</span>'
         :'<span class="st-open">offen</span>';
       var belnrHtml=st.status==='booked'?'<strong style="font-family:monospace">'+esc(st.belnr)+'</strong>':'–';
@@ -812,7 +1037,7 @@ function render(){
               +'</tr>';
           }).join('')
           +'</tbody></table>'
-          +'<div class="detail-sum">∑ Soll: <strong id="detailSum_'+e.bukrs+'">'+fmt(gross)+' EUR</strong></div>'
+          +'<div class="detail-sum">'+T('∑ Soll: ')+'<strong id="detailSum_'+e.bukrs+'">'+fmt(gross)+' EUR</strong></div>'
           +'<div class="detail-actions">'
             +'<button class="btn btn-preview" onclick="showUbergabe(\'ms\',\''+e.bukrs+'\');event.stopPropagation()">● SAP-Übergabe</button>'
             +(st.status==='booked'&&ref
@@ -868,6 +1093,7 @@ function render(){
             ?'<button class="btn btn-book-ca" disabled><span class="spin"></span></button>'
             :caSt.status!=='booked'
             ?'<button class="btn btn-book-ca" onclick="bookCaOne(\''+esc(ca.invoice_nr)+'\')">▶ Buchen</button>'
+             +'&nbsp;<button class="btn btn-preview" style="font-size:10px;padding:4px 8px" onclick="fixCaBelnr(\''+esc(ca.invoice_nr)+'\',\''+(ca.db_id||'')+'\',\''+esc(ca.bukrs)+'\');event.stopPropagation()" title="Belegnummer manuell eintragen (bereits in SAP gebucht)">✏ Korr.</button>'
              +'&nbsp;<button class="btn btn-preview" style="font-size:10px;padding:4px 8px" onclick="showBapiCA(\''+esc(ca.invoice_nr)+'\');event.stopPropagation()" title="BAPI-Übergabe prüfen">🔍 BAPI</button>'
             :(ca.invoice_nr
               ?'<button class="btn btn-preview" disabled style="opacity:.5">✓ Gebucht</button>'
@@ -887,6 +1113,55 @@ function render(){
         +'<tr class="detail-row" id="'+expandId+'">'
         +'<td colspan="14">'
         +_buildCaDetailHtml(ca, h)
+        +'</td></tr>';
+    });
+  }
+
+  // RT Zeilen (Rental) — aufklappbar mit SAP-Übergabe-Detail
+  if(!fArt||fArt==='RT'){
+    _rentalRows.forEach(function(rt,ri){
+      if(fGesell&&fGesell!==rt.bukrs) return;
+      var rtSt    = _rentalState[rt.invoice_nr]||{status:'open',belnr:''};
+      var rtGjahr = (rt.doc_date||'').substring(0,4)||new Date().getFullYear().toString();
+      var rtId    = 'rt_'+(rt.invoice_nr||ri);
+      var expandId= 'detail_'+rtId;
+      var statusHtml=rtSt.status==='booked'?'<span class="st-booked">✓ gebucht</span>'
+        :rtSt.status==='error'?'<span class="st-error" title="'+esc(rtSt.msg||'')+'">✗ Fehler</span>'
+        :rtSt.status==='loading'?'<span class="st-open"><span class="spin"></span> ...</span>'
+        :'<span class="st-open">offen</span>';
+      var belnrHtml=rtSt.status==='booked'?'<strong style="font-family:monospace">'+esc(rtSt.belnr)+'</strong>':'–';
+
+      rows+='<tr class="main-row" id="row_'+rtId+'" style="background:rgba(245,158,11,.03)" onclick="toggleDetail(\'rt\',\''+esc(rt.invoice_nr||ri)+'\')">'
+        +'<td><span class="chevron" id="chev_'+rtId+'">▶</span></td>'
+        +'<td><span class="art-rt">RT</span></td>'
+        +'<td>'+esc(_fmtDate(rt.doc_date))+'</td>'
+        +'<td>'+esc(_fmtMonJahr(rt.doc_date))+'</td>'
+        +'<td><strong>'+esc(rt.bukrs)+'</strong> '+esc(COCO_NAMES[rt.bukrs]||rt.bukrs)+'</td>'
+        +'<td>'+esc(rt.item_text)+'</td>'
+        +'<td style="font-family:monospace;font-size:12px">L372961</td>'
+        +'<td>'+esc(rt.currency)+'</td>'
+        +'<td style="text-align:right;font-weight:700">'+fmt(rt.amount)+'</td>'
+        +'<td><span class="typ-fi">FI</span></td>'
+        +'<td><span style="color:var(--muted);font-size:11px">'+esc(rt.invoice_nr||'–')+'</span></td>'
+        +'<td>'+belnrHtml+'</td>'
+        +'<td>'+statusHtml+'</td>'
+        +'<td onclick="event.stopPropagation()" style="white-space:nowrap">'
+          +(rtSt.status==='loading'
+            ?'<button class="btn btn-book-rt" disabled><span class="spin"></span></button>'
+            :rtSt.status!=='booked'
+            ?'<button class="btn btn-book-rt" onclick="bookRentalOne(\''+esc(rt.invoice_nr)+'\')">▶ Buchen</button>'
+             +'&nbsp;<button class="btn btn-preview" style="font-size:10px;padding:4px 8px" onclick="toggleDetail(\'rt\',\''+esc(rt.invoice_nr||ri)+'\');event.stopPropagation()" title="BAPI-Übergabe prüfen">🔍 BAPI</button>'
+            :'<button class="btn btn-preview" disabled style="opacity:.5">✓ Gebucht</button>'
+             +'&nbsp;<button class="btn btn-storno" onclick="stornoAndReset(\'rt\',\''+esc(rt.invoice_nr)+'\',\''+esc(rt.bukrs)+'\',\''+esc(rtSt.belnr)+'\',\''+rtGjahr+'\',\''+(rt.db_id||'')+'\');event.stopPropagation()">↩ Storno</button>'
+             +'&nbsp;<button class="btn btn-preview" style="font-size:10px;padding:4px 8px" onclick="toggleDetail(\'rt\',\''+esc(rt.invoice_nr||ri)+'\');event.stopPropagation()" title="BAPI-Übergabe prüfen">🔍 BAPI</button>'
+          )
+        +'</td>'
+        +'</tr>'
+
+      // ── Detail-Zeile: SAP-Übergabe Vorschau ────────────────────────
+        +'<tr class="detail-row" id="'+expandId+'">'
+        +'<td colspan="14">'
+        +_buildRtDetailHtml(rt, h)
         +'</td></tr>';
     });
   }
@@ -922,9 +1197,11 @@ function updateMsTotal(bukrs){
 function updateGlobalStatus(){
   var bookedMs=ENTITY_META.filter(function(m){return _msState[m.bukrs].status==='booked';}).length;
   var bookedCa=_caRows.filter(function(r){return (_caState[r.invoice_nr]||{}).status==='booked';}).length;
+  var bookedRt=_rentalRows.filter(function(r){return (_rentalState[r.invoice_nr]||{}).status==='booked';}).length;
   var el=document.getElementById('globalStatus');
   if(el) el.innerHTML='MS: <strong style="color:'+(bookedMs===ENTITY_META.length?'var(--ok)':'var(--muted)')+'">'+bookedMs+'/'+ENTITY_META.length+'</strong>'
-    +(_caRows.length?' | CA: <strong style="color:'+(bookedCa===_caRows.length?'var(--ok)':'var(--muted)')+'">'+bookedCa+'/'+_caRows.length+'</strong>':'');
+    +(_caRows.length?' | CA: <strong style="color:'+(bookedCa===_caRows.length?'var(--ok)':'var(--muted)')+'">'+bookedCa+'/'+_caRows.length+'</strong>':'')
+    +(_rentalRows.length?' | RT: <strong style="color:'+(bookedRt===_rentalRows.length?'var(--ok)':'var(--muted)')+'">'+bookedRt+'/'+_rentalRows.length+'</strong>':'');
 }
 
 // ══════════════════════════════════════════════════════════════════════
@@ -947,10 +1224,10 @@ function _getRef(bukrs,h){ return _invoiceRefMap[bukrs]||h.ref_doc_no||''; }
 async function bookMs(evt,bukrs){
   if(evt) evt.stopPropagation();
   var h=_hdrVals();
-  if(!h.doc_date||!h.pstng_date){ alert('Bitte Rechnungsdatum und Buchungsdatum angeben.'); return; }
+  if(!h.doc_date||!h.pstng_date){ alert(T('Bitte Rechnungsdatum und Buchungsdatum angeben.')); return; }
   if(!Object.keys(_invoiceRefMap).length&&h.periode) await loadAllInvoiceData(h.periode);
   var ref=_getRef(bukrs,h);
-  if(!ref){ alert('Keine Rechnungsnummer für '+bukrs+' gefunden.'); return; }
+  if(!ref){ alert(T('Keine Rechnungsnummer für')+' '+bukrs+' '+T('gefunden.')); return; }
 
   var e=ENTITY_META.find(function(x){return x.bukrs===bukrs;});
   var yyyy=parseInt((h.pstng_date||'').substring(0,4),10)||new Date().getFullYear();
@@ -982,19 +1259,31 @@ async function bookMs(evt,bukrs){
     var bR=await fetch(BRIDGE_URL+'/run',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(sapPayload),signal:ctrl.signal});
     clearTimeout(timer);
     var raw=await bR.text(); var bd;
-    try{bd=JSON.parse(raw);}catch(_){throw new Error(!bR.ok?'Bridge nicht erreichbar':raw.substring(0,120));}
-    if(!bR.ok||bd.status==='error'||bd.error) throw new Error(bd.error||bd.result||bd.message||'SAP Fehler');
+    try{bd=JSON.parse(raw);}catch(_){throw new Error(!bR.ok?T('Bridge nicht erreichbar'):raw.substring(0,120));}
+    if(!bR.ok||bd.status==='error'||bd.error) throw new Error(bd.error||bd.result||bd.message||T('SAP Fehler'));
 
     var belnr=bd.doc_number||_extractBelnr(bd.result||bd.message||'');
     _msState[bukrs]={status:'booked',belnr:belnr,msg:bd.result||'OK',dbId:runId,booked_at:new Date().toISOString()};
     await fetch(ORC+'/mgmt-invoice/'+runId,{method:'PATCH',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({status:'booked',belnr:belnr,sap_msg:String(bd.result||'').substring(0,512)})});
+    // MAB Auto-Hook: Management-Service-Ausgangsrechnungen (fire-and-forget)
+    (function(){
+      var _hdrEl=document.getElementById('hdrPeriode');
+      var _now=new Date();
+      var _nowPer=String(_now.getMonth()+1).padStart(2,'0')+'/'+_now.getFullYear();
+      var _per=(_currentPeriode||(_hdrEl&&_hdrEl.value)||_nowPer).replace(/^(\d)\//, '0$1/');
+      var _usr=(window.AUTH&&AUTH.user&&AUTH.user.sap_username)||sessionStorage.getItem('username')||'';
+      fetch(window.location.origin+'/monatsabschluss/mark',{
+        method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({entity:bukrs,modul:'Management-Service-Ausgangsrechnungen',period:_per,status:'done',user:_usr,notes:'Auto: SAP '+belnr})
+      }).catch(function(){});
+    })();
   }catch(err){
     _msState[bukrs].status='error'; _msState[bukrs].msg=err.message;
     if(_msState[bukrs].dbId)
       await fetch(ORC+'/mgmt-invoice/'+_msState[bukrs].dbId,{method:'PATCH',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({status:'error',sap_msg:err.message.substring(0,512)})});
-    alert('Fehler '+bukrs+': '+err.message);
+    alert(T('Fehler')+' '+bukrs+': '+err.message);
   }finally{ render(); }
 }
 
@@ -1013,6 +1302,11 @@ async function bookCaOne(invoiceNr){
   var ca=_caRows.find(function(r){return r.invoice_nr===invoiceNr;});
   if(!ca) return;
   var sess=_getSession(); var sys=_getSapSystem(); var h=_hdrVals();
+  // Datum + Periode immer aus dem Formular ableiten (h.doc_date hat Vorrang vor DB-Record)
+  // So kann der Buchungsmonat (07/2026) korrekt gesetzt werden auch wenn DB-Record August zeigt
+  var _caDocRaw=(h.doc_date||ca.doc_date||'').replace(/-/g,'');
+  var _caGjahr  =_caDocRaw.length>=4?_caDocRaw.substring(0,4):(ca.gjahr||'');
+  var _caPeriod =_caDocRaw.length>=6?String(parseInt(_caDocRaw.substring(4,6),10)):(ca.period_nr||'');
   _caState[invoiceNr]={status:'loading',belnr:''};
   render();
   try{
@@ -1022,37 +1316,50 @@ async function bookCaOne(invoiceNr){
       body:JSON.stringify({method:'BAPI',tcode:'COST_ALLOC_EINGANG',payload:{
         _sap_auth:Object.assign({},sess,{sap_system:sys,user:sess.sap_username||sess.username||'',use_service_account:true}),
         items:[{bukrs:ca.bukrs,amount:ca.amount,currency:ca.currency,
-          doc_date:(h.doc_date||ca.doc_date).replace(/-/g,''),item_text:ca.item_text,
-          invoice_nr:ca.invoice_nr,gjahr:ca.gjahr,period_nr:ca.period_nr}]
+          doc_date:_caDocRaw,item_text:ca.item_text,
+          invoice_nr:ca.invoice_nr,gjahr:_caGjahr,period_nr:_caPeriod}]
       }})});
     clearTimeout(timer);
     var rawTxt=await resp.text(); var data;
-    try{data=JSON.parse(rawTxt);}catch(_){throw new Error('Bridge-Antwort: '+rawTxt.substring(0,150));}
+    try{data=JSON.parse(rawTxt);}catch(_){throw new Error(T('Bridge-Antwort: ')+rawTxt.substring(0,150));}
     var res=(data.results||[data])[0];
     // Fix 1: Klammern – Operator-Präzedenz
     var ok=(res.status||'ok')==='ok';
     // Fix 2: doc_nr ist das primäre Feld des Handlers
     var belnr=res.belnr||res.doc_number||res.doc_nr||'';
     if(!ok||res.error){
-      throw new Error(res.error||res.message||res.result||'SAP-Fehler (kein Beleg)');
+      throw new Error(res.error||res.message||res.result||T('SAP-Fehler (kein Beleg)'));
     }
     _caState[invoiceNr]={status:'booked',belnr:belnr};
-    // Fix 3: DB-Persistenz – sap_belnr speichern
+    // DB-Persistenz zuerst (vor MAB-Hook) — damit Fehler im Hook nicht den Persist verhindert
     if(ca.db_id){
       await fetch(ORC+'/invoice_records/'+ca.db_id,{method:'PATCH',
         headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({status:'gebucht',invoice_nr:ca.invoice_nr,sap_belnr:belnr})});
+        body:JSON.stringify({status:'gebucht',invoice_nr:ca.invoice_nr,sap_belnr:belnr})
+      }).catch(function(e){ console.warn('CA DB-Persist Fehler:',e); });
     }
+    // MAB Auto-Hook: fire-and-forget, Fehler dürfen Hauptablauf nicht unterbrechen
+    try{(function(){
+      var _hdrEl2=document.getElementById('hdrPeriode');
+      var _now2=new Date();
+      var _nowPer2=String(_now2.getMonth()+1).padStart(2,'0')+'/'+_now2.getFullYear();
+      var _per=(_currentPeriode||(_hdrEl2&&_hdrEl2.value)||_nowPer2).replace(/^(\d)\//, '0$1/');
+      var _usr=(window.AUTH&&AUTH.user&&AUTH.user.sap_username)||sessionStorage.getItem('username')||'';
+      fetch(window.location.origin+'/monatsabschluss/mark',{
+        method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({entity:ca.bukrs||'0439',modul:'Management-Service-Eingangsrechnungen',period:_per,status:'done',user:_usr,notes:'Auto: SAP '+belnr})
+      }).catch(function(){});
+    })();}catch(_mabErr){ console.warn('MAB-Hook CA Fehler:',_mabErr); }
   }catch(err){
     _caState[invoiceNr]={status:'error',belnr:'',msg:err.message};
-    alert('CA Buchungsfehler ('+ca.bukrs+'): '+err.message);
+    alert(T('CA Buchungsfehler')+' ('+ca.bukrs+'): '+err.message);
   }finally{ render(); }
 }
 
 async function bookAllCa(){
   var btn=document.getElementById('btnAllCa'); btn.disabled=true;
   var unbooked=_caRows.filter(function(r){return (_caState[r.invoice_nr]||{}).status!=='booked';});
-  if(!unbooked.length){ alert('Alle CA-Rechnungen bereits gebucht.'); btn.disabled=false; return; }
+  if(!unbooked.length){ alert(T('Alle CA-Rechnungen bereits gebucht.')); btn.disabled=false; return; }
   var sess=_getSession(); var sys=_getSapSystem(); var h=_hdrVals();
   unbooked.forEach(function(ca){ _caState[ca.invoice_nr]={status:'loading',belnr:''}; });
   render();
@@ -1062,13 +1369,17 @@ async function bookAllCa(){
       signal:ctrl.signal,
       body:JSON.stringify({method:'BAPI',tcode:'COST_ALLOC_EINGANG',payload:{
         _sap_auth:Object.assign({},sess,{sap_system:sys,user:sess.sap_username||sess.username||'',use_service_account:true}),
-        items:unbooked.map(function(ca){return {bukrs:ca.bukrs,amount:ca.amount,currency:ca.currency,
-          doc_date:(h.doc_date||ca.doc_date).replace(/-/g,''),item_text:ca.item_text,
-          invoice_nr:ca.invoice_nr,gjahr:ca.gjahr,period_nr:ca.period_nr};})
+        items:unbooked.map(function(ca){
+          var _dr=(h.doc_date||ca.doc_date||'').replace(/-/g,'');
+          var _gj=_dr.length>=4?_dr.substring(0,4):(ca.gjahr||'');
+          var _pr=_dr.length>=6?String(parseInt(_dr.substring(4,6),10)):(ca.period_nr||'');
+          return {bukrs:ca.bukrs,amount:ca.amount,currency:ca.currency,
+            doc_date:_dr,item_text:ca.item_text,
+            invoice_nr:ca.invoice_nr,gjahr:_gj,period_nr:_pr};})
       }})});
     clearTimeout(timer);
     var rawTxt=await resp.text(); var data;
-    try{data=JSON.parse(rawTxt);}catch(_){throw new Error('Bridge-Antwort: '+rawTxt.substring(0,150));}
+    try{data=JSON.parse(rawTxt);}catch(_){throw new Error(T('Bridge-Antwort: ')+rawTxt.substring(0,150));}
     var results=Array.isArray(data.results)?data.results:[data];
     var patches=[];
     results.forEach(function(res,i){
@@ -1088,16 +1399,116 @@ async function bookAllCa(){
     if(patches.length) await Promise.all(patches);
     var errors=unbooked.filter(function(ca){return (_caState[ca.invoice_nr]||{}).status==='error';});
     if(errors.length){
-      var msgs=errors.map(function(ca){return ca.bukrs+': '+(_caState[ca.invoice_nr].msg||'Fehler');});
-      alert('Fehler bei '+errors.length+' Buchung(en):\n'+msgs.join('\n'));
+      var msgs=errors.map(function(ca){return ca.bukrs+': '+(_caState[ca.invoice_nr].msg||T('Fehler'));});
+      alert(T('Fehler bei')+' '+errors.length+' '+T('Buchung(en):')+'\n'+msgs.join('\n'));
     }
-  }catch(err){ alert('CA-Sammelbuchung Fehler: '+err.message); }
+  }catch(err){ alert(T('CA-Sammelbuchung Fehler:')+' '+err.message); }
   finally{ btn.disabled=false; render(); }
+}
+
+// Manuelle Belegnummer-Korrektur (wenn SAP-Buchung erfolgreich war, App-Status aber nicht)
+async function fixCaBelnr(invoiceNr, dbId, bukrs){
+  var belnr=(prompt(T('SAP-Belegnummer für CA')+' '+bukrs+' / Ref. '+invoiceNr+' '+T('eingeben')+'\n'+T('(Buchung ist bereits in SAP vorhanden):'),'')||'').trim();
+  if(!belnr) return;
+  _caState[invoiceNr]={status:'booked',belnr:belnr};
+  if(dbId){
+    try{
+      await fetch(ORC+'/invoice_records/'+dbId,{method:'PATCH',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({status:'gebucht',invoice_nr:invoiceNr,sap_belnr:belnr})});
+    }catch(e){ console.warn('fixCaBelnr DB-Fehler:',e); }
+  }
+  render();
+}
+
+// ══════════════════════════════════════════════════════════════════════
+// RT (RENTAL) BUCHEN — BAPI_ACC_DOCUMENT_POST an 0334
+// Gleiche Buchungslogik wie _bookRentalIc0334 in rechnung.html:
+// DOC_TYPE KR, TAX_CODE WH, Reverse-Charge 20% (260600 VST / 262800 MWS)
+// ══════════════════════════════════════════════════════════════════════
+async function bookRentalOne(invoiceNr){
+  var rt=_rentalRows.find(function(r){return r.invoice_nr===invoiceNr;});
+  if(!rt) return;
+  var sess=_getSession(); var sys=_getSapSystem(); var h=_hdrVals();
+  _rentalState[invoiceNr]={status:'loading',belnr:''};
+  render();
+  try{
+    var gross=rt.amount;
+    var docDateRaw=(h.doc_date||rt.doc_date||rt.sap_date||'').replace(/-/g,'');
+    if(docDateRaw.length!==8) throw new Error(T('Rechnungsdatum')+' '+T('fehlt oder ungültig.'));
+    var fiscYear=docDateRaw.substring(0,4);
+    var fisPer=String(parseInt(docDateRaw.substring(4,6),10));
+    var itemTxt=('Rental '+(h.periode||rt.gjahr||'')).substring(0,50);
+    var username=(sess.sap_username||'').toUpperCase();
+    // G-9: GL-Konten 10-stellig
+    var GL_RENTAL='0000619000';
+    var GL_VST   ='0000260600';
+    var GL_MWS   ='0000262800';
+    var ACQ_RATE =0.20;
+    var acqAmt   =Math.round(gross*ACQ_RATE*100)/100;
+    function _pad3(n){return String(n).padStart(3,'0');}
+    // G-9: GL-Konto 10-stellig. TAX_CODE WH → auf AP-Position (Reverse Charge)
+    // GL 290000 = Bilanzkonto → kein CO-Objekt (keine Kostenstelle) erforderlich
+    var GL_RENTAL='0000290000';
+    var GL_VST   ='0000260600';
+    var GL_MWS   ='0000262800';
+    var ACQ_RATE =0.20;
+    var acqAmt   =Math.round(gross*ACQ_RATE*100)/100;
+    // Pos 1: ACCOUNTPAYABLE — TAX_CODE WH auf AP (Reverse Charge)
+    var accountAP=[{ITEMNO_ACC:'001',VENDOR_NO:'L372961',BLINE_DATE:docDateRaw,ITEM_TEXT:itemTxt,TAX_CODE:'WH'}];
+    var currAmt=[{ITEMNO_ACC:'001',CURRENCY:'EUR',AMT_DOCCUR:-gross}];
+    // Pos 2: ACCOUNTGL — 290000 Bilanzkonto, kein COSTCENTER, kein TAX_CODE (liegt auf AP)
+    var accountGL=[{ITEMNO_ACC:'002',GL_ACCOUNT:GL_RENTAL,ITEM_TEXT:itemTxt}];
+    currAmt.push({ITEMNO_ACC:'002',CURRENCY:'EUR',AMT_DOCCUR:gross,CURR_TYPE:'00'});
+    // Pos 3+4: ACCOUNTTAX — Reverse Charge WH (VST SOLL + MWS HABEN)
+    var accountTax=[{ITEMNO_ACC:'003',GL_ACCOUNT:GL_VST,ACCT_KEY:'VST',TAX_CODE:'WH'}];
+    currAmt.push({ITEMNO_ACC:'003',CURRENCY:'EUR',AMT_DOCCUR:acqAmt,AMT_BASE:gross,CURR_TYPE:'00'});
+    accountTax.push({ITEMNO_ACC:'004',GL_ACCOUNT:GL_MWS,ACCT_KEY:'MWS',TAX_CODE:'WH'});
+    currAmt.push({ITEMNO_ACC:'004',CURRENCY:'EUR',AMT_DOCCUR:-acqAmt,AMT_BASE:gross,CURR_TYPE:'00'});
+    // Pos 5: Steuerbemessungsgrundlage
+    currAmt.push({ITEMNO_ACC:'005',CURRENCY:'EUR',AMT_DOCCUR:0,AMT_BASE:gross,CURR_TYPE:'00'});
+    // Fix SAP-System: _getSapSystem() gibt String 'SEP'/'SEQ' zurück — sap_system:sys statt ashost/sysnr/client
+    var payload={method:'BAPI',tcode:'BAPI_ACC_DOCUMENT_POST',payload:{
+      _sap_auth:Object.assign({},sess,{sap_system:sys,lang:'EN',
+        user:sess.sap_username||sess.username||'',use_service_account:true}),
+      DOCUMENTHEADER:{COMP_CODE:'0334',DOC_DATE:docDateRaw,PSTNG_DATE:docDateRaw,
+        DOC_TYPE:'KR',FISC_YEAR:fiscYear,FIS_PERIOD:fisPer,
+        HEADER_TXT:itemTxt,REF_DOC_NO:invoiceNr,USERNAME:username},
+      ACCOUNTPAYABLE:accountAP,ACCOUNTGL:accountGL,ACCOUNTTAX:accountTax,CURRENCYAMOUNT:currAmt
+    }};
+    var ctrl=new AbortController(); var timer=setTimeout(function(){ctrl.abort();},120000);
+    var resp=await fetch(ORC+'/bridge/run',{method:'POST',headers:{'Content-Type':'application/json'},
+      signal:ctrl.signal,body:JSON.stringify(payload)});
+    clearTimeout(timer);
+    var data=await resp.json();
+    if(!resp.ok||data.status==='error') throw new Error(data.message||data.error||T('SAP-Fehler'));
+    var belnr=data.doc_number||data.belnr||data.BELNR||'';
+    _rentalState[invoiceNr]={status:'booked',belnr:belnr};
+    if(rt.db_id){
+      await fetch(ORC+'/invoice_records/'+rt.db_id,{method:'PATCH',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({status:'gebucht',invoice_nr:invoiceNr,sap_belnr:belnr})});
+    }
+  }catch(err){
+    _rentalState[invoiceNr]={status:'error',belnr:'',msg:err.message};
+    alert(T('RT Buchungsfehler')+' ('+rt.bukrs+'): '+err.message);
+  }finally{ render(); }
+}
+
+async function bookAllRental(){
+  var btn=document.getElementById('btnAllRt'); btn.disabled=true;
+  var unbooked=_rentalRows.filter(function(r){return (_rentalState[r.invoice_nr]||{}).status!=='booked';});
+  if(!unbooked.length){ alert(T('Alle RT-Rechnungen bereits gebucht.')); btn.disabled=false; return; }
+  for(var i=0;i<unbooked.length;i++){
+    await bookRentalOne(unbooked[i].invoice_nr);
+  }
+  btn.disabled=false;
 }
 
 function resetAll(){
   ENTITY_META.forEach(function(m){ _msState[m.bukrs]={status:'open',belnr:'',msg:'',dbId:null}; });
   _caRows.forEach(function(r){ _caState[r.invoice_nr]={status:'open',belnr:''}; });
+  _rentalRows.forEach(function(r){ _rentalState[r.invoice_nr]={status:'open',belnr:''}; });
   render();
 }
 
@@ -1108,6 +1519,10 @@ async function _resetDbStatus(art, key, dbId, belnr){
     _msState[key]={status:'open',belnr:'',msg:'',dbId:null};
     if(numId) await fetch(ORC+'/mgmt-invoice/'+numId,{method:'PATCH',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({status:'offen',belnr:'',sap_msg:'Storniert: '+belnr})});
+  } else if(art==='rt'){
+    _rentalState[key]={status:'open',belnr:''};
+    if(numId) await fetch(ORC+'/invoice_records/'+numId,{method:'PATCH',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({status:'offen',invoice_nr:key,sap_belnr:'',sap_msg:'Storniert: '+belnr})});
   } else {
     _caState[key]={status:'open',belnr:''};
     if(numId) await fetch(ORC+'/invoice_records/'+numId,{method:'PATCH',headers:{'Content-Type':'application/json'},
@@ -1116,9 +1531,26 @@ async function _resetDbStatus(art, key, dbId, belnr){
 }
 
 async function stornoAndReset(art, key, bukrs, belnr, gjahr, dbId){
-  if(!belnr){ alert('Keine Belegnummer vorhanden.'); return; }
-  var doSap=confirm('SAP-Beleg '+belnr+' ('+bukrs+') stornieren und Status zurücksetzen?\n\n'
-    +'OK = SAP-Storno + DB-Reset\nAbbrechen = Nur DB-Status zurücksetzen (wenn SAP bereits manuell storniert)');
+  if(!belnr){ alert(T('Keine Belegnummer vorhanden.')); return; }
+
+  // Storno-Buchungsdatum: letzter Tag der Originalperiode → Storno bleibt in der richtigen Periode
+  var stornoPstngDate = '';
+  if(art==='ca'){
+    var caRow=_caRows.find(function(r){return r.invoice_nr===key;});
+    if(caRow&&caRow.period_nr&&caRow.gjahr){
+      var lastDay=new Date(parseInt(caRow.gjahr),parseInt(caRow.period_nr),0); // Tag 0 nächster Monat = letzter Tag
+      stornoPstngDate=caRow.gjahr
+        +String(parseInt(caRow.period_nr)).padStart(2,'0')
+        +String(lastDay.getDate()).padStart(2,'0');
+    }
+  }
+  // Bestätigungs-Dialog mit Storno-Datum-Info
+  var stornoDateInfo=stornoPstngDate
+    ?'\n'+T('Storno-Buchungsdatum:')+' '+stornoPstngDate.substring(6,8)+'.'+stornoPstngDate.substring(4,6)+'.'+stornoPstngDate.substring(0,4)+' '+T('(Originalperiode)')
+    :'\n'+T('Storno-Buchungsdatum:')+' '+T('Heute');
+  var doSap=confirm(T('SAP-Beleg')+' '+belnr+' ('+bukrs+') '+T('stornieren und Status zurücksetzen?')
+    +stornoDateInfo+'\n\n'+T('OK = SAP-Storno + DB-Reset')+'\n'+T('Abbrechen = Nur DB-Status zurücksetzen (wenn SAP bereits manuell storniert)'));
+
   var sess=_getSession(); var sys=_getSapSystem();
   if(art==='ms') _msState[key]={status:'loading',belnr:belnr,dbId:dbId};
   else           _caState[key]={status:'loading',belnr:belnr};
@@ -1126,17 +1558,19 @@ async function stornoAndReset(art, key, bukrs, belnr, gjahr, dbId){
   try{
     if(doSap){
       var ctrl=new AbortController(); setTimeout(function(){ctrl.abort();},60000);
+      var stornoPayload={
+        _sap_auth:Object.assign({},sess,{sap_system:sys,user:sess.sap_username||sess.username||'',use_service_account:false}),
+        BELNR:belnr, BUKRS:bukrs, GJAHR:gjahr
+      };
+      if(stornoPstngDate) stornoPayload.PSTNG_DATE=stornoPstngDate;
       var resp=await fetch(BRIDGE_URL+'/run',{method:'POST',headers:{'Content-Type':'application/json'},signal:ctrl.signal,
-        body:JSON.stringify({method:'BAPI',tcode:'BAPI_ACC_DOCUMENT_REV',payload:{
-          _sap_auth:Object.assign({},sess,{sap_system:sys,user:sess.sap_username||sess.username||'',use_service_account:false}),
-          BELNR:belnr, BUKRS:bukrs, GJAHR:gjahr
-        }})});
+        body:JSON.stringify({method:'BAPI',tcode:'BAPI_ACC_DOCUMENT_REV',payload:stornoPayload})});
       var bd=await resp.json();
       if(bd.status==='error'){
         // SAP-Fehler: Fallback auf DB-only wenn Beleg bereits storniert
-        if(confirm('SAP-Fehler: '+bd.message+'\n\nNur DB-Status zurücksetzen?')){
+        if(confirm(T('SAP-Fehler:')+' '+bd.message+'\n\n'+T('Nur DB-Status zurücksetzen?'))){
           await _resetDbStatus(art, key, dbId, belnr);
-          alert('DB-Status zurückgesetzt.');
+          alert(T('DB-Status zurückgesetzt.'));
         } else {
           if(art==='ms') _msState[key]={status:'booked',belnr:belnr,dbId:dbId};
           else           _caState[key]={status:'booked',belnr:belnr};
@@ -1144,14 +1578,14 @@ async function stornoAndReset(art, key, bukrs, belnr, gjahr, dbId){
         render(); return;
       }
       await _resetDbStatus(art, key, dbId, belnr);
-      alert('Storno erfolgreich!\n'+(bd.message||''));
+      alert(T('Storno erfolgreich!')+'\n'+(bd.message||''));
     } else {
       // Nur DB zurücksetzen (SAP bereits manuell storniert)
       await _resetDbStatus(art, key, dbId, belnr);
-      alert('DB-Status zurückgesetzt. Buchung kann neu durchgeführt werden.');
+      alert(T('DB-Status zurückgesetzt. Buchung kann neu durchgeführt werden.'));
     }
   }catch(err){
-    alert('Fehler: '+err.message);
+    alert(T('Fehler:')+' '+err.message);
     if(art==='ms') _msState[key]={status:'booked',belnr:belnr,dbId:dbId};
     else           _caState[key]={status:'booked',belnr:belnr};
   }
@@ -1182,9 +1616,11 @@ function _buildFb01Payload(e,h,lines,gross,sess,sys){
   var accountAP=[apItem];
   lines.forEach(function(l){
     itemNo++;
-    // Bei Erwerbssteuer: kein TAX_CODE auf GL-Items (TAX_CODE liegt auf AP)
+    // TAX_CODE auf ALLEN GL-Items setzen — auch bei hasAcqTax (EU Reverse Charge 0334/0437)
+    // und tax_by_item (0439 India). Ohne TAX_CODE weist SAP V0 zu (Belegfehler, Screenshot 30.07.2026).
+    // Konsistent mit handlers.py (cost_allocation_eingang): TAX_CODE immer auf GL-Position.
     var glPos={ITEMNO_ACC:_pad(itemNo),GL_ACCOUNT:glAcc,COSTCENTER:l.costcenter,ITEM_TEXT:itemTxt};
-    if(!hasAcqTax) glPos.TAX_CODE=e.tax_code;
+    if(e.tax_code) glPos.TAX_CODE=e.tax_code;
     if(e.taxjurcode) glPos.TAXJURCODE=e.taxjurcode;
     currAmt.push({ITEMNO_ACC:_pad(itemNo),CURRENCY:'EUR',AMT_DOCCUR:l.amount,CURR_TYPE:'00'});
     accountGL.push(glPos);
@@ -1211,7 +1647,10 @@ function _buildFb01Payload(e,h,lines,gross,sess,sys){
   // Erwerbssteuer / Reverse-Charge: ACCOUNTTAX VST (SOLL 260600) + MWS (HABEN 262800)
   // Buchungsmuster bestätigt durch SAP Structure Editor Test (0334, WH, 20%)
   // CURRENCYAMOUNT: AMT_DOCCUR=±Steuerbetrag + AMT_BASE=Brutto (nicht TAX_AMT!)
-  if(hasAcqTax){
+  // WICHTIG: tax_by_item (0439 India) behandelt Steuer über JII/JRI-Block (oben) —
+  // dieser VST/MWS-Block ist nur für EU Reverse-Charge (0437 Slovakia, 0334 France).
+  // Beide Blöcke für 0439 führen zu 10 ACCOUNTTAX-Einträgen, davon 2 ohne ITEMNO_TAX → FF/818.
+  if(hasAcqTax && !e.tax_by_item){
     var acqAmt=Math.round(gross*acqTaxCfg.acq_rate*100)/100;
     // Pos. VST SOLL — Vorsteuer-Erstattungsanspruch
     itemNo++;
@@ -1241,7 +1680,7 @@ function _buildMiroPayload(e,h,lines,gross,sess,sys){
   var sapSys=sys||_getSapSystem(), poUnit=e.po_unit||'';
   var items=lines.map(function(l,i){
     var poItemRaw=(document.getElementById('poi_'+e.bukrs+'_'+i)||{}).value||'';
-    var poItemNum=poItemRaw?parseInt(poItemRaw,10):(i+1)*10;
+    var poItemNum=poItemRaw?parseInt(poItemRaw,10):(e.po_item_offset||10)+i*10;
     var item={INVOICE_DOC_ITEM:String(poItemNum).padStart(6,'0'),PO_NUMBER:e.pon,PO_ITEM:String(poItemNum).padStart(5,'0'),ITEM_AMOUNT:l.amount,TAX_CODE:e.tax_code};
     if(poUnit){item.QUANTITY=1;item.PO_UNIT=poUnit;}
     return item;
@@ -1343,7 +1782,7 @@ function showUbergabe(art,bukrs){
 
 function showBapiCA(invoiceNr){
   var ca=_caRows.find(function(r){return r.invoice_nr===invoiceNr;});
-  if(!ca){ alert('CA-Zeile nicht gefunden'); return; }
+  if(!ca){ alert(T('CA-Zeile nicht gefunden')); return; }
   var h=_hdrVals();
   document.getElementById('modalTitle').textContent='BAPI – CA '+esc(ca.bukrs)+' '+esc(ca.invoice_nr||'');
   var isProd=_getSapSystem()==='SEP';
@@ -1367,36 +1806,62 @@ function closeUbergabe(){ document.getElementById('sapUbergabeModal').classList.
 // ══════════════════════════════════════════════════════════════════════
 async function renderOverview(){
   var year=document.getElementById('ovYear').value;
-  var allRows=[];
-  try{ var r=await fetch(ORC+'/mgmt-invoice?limit=500'); allRows=await r.json(); }catch(e){}
-  var months=['Jan','Feb','Mär','Apr','Mai','Jun','Jul','Aug','Sep','Okt','Nov','Dez'];
   var now=new Date(); var curMM=now.getMonth()+1; var curYYYY=now.getFullYear();
+  var msRows=[];
+  try{ var r1=await fetch(ORC+'/mgmt-invoice?limit=500'); msRows=await r1.json(); }catch(e){}
+  var invRecs=[];
+  try{ var r2=await fetch(ORC+'/invoice_records?limit=2000'); invRecs=await r2.json(); }catch(e){}
+  // MS: historical bookings may only exist in invoice_records (pre-module era)
+  var msInvRecs=invRecs.filter(function(x){ return (x.leistungsart||'').toLowerCase().indexOf('management')>=0; });
+  var caRecs=invRecs.filter(function(x){ var l=(x.leistungsart||'').toLowerCase(); return l.indexOf('cost')>=0||l.indexOf('alloc')>=0; });
+  var rtRecs=invRecs.filter(function(x){ return (x.leistungsart||'').toLowerCase().indexOf('rental')>=0; });
+  _renderMsMatrix(year, msRows, msInvRecs, curMM, curYYYY);
+  _renderArtMatrix('ca', year, caRecs, curMM, curYYYY);
+  _renderArtMatrix('rt', year, rtRecs, curMM, curYYYY);
+}
+
+function _renderMsMatrix(year, allRows, msInvRecs, curMM, curYYYY){
+  // Primary lookup: mgmt_invoice_runs
   var lookup={};
-  allRows.forEach(function(row){ var k=row.bukrs+'|'+row.periode; if(!lookup[k]||row.id>lookup[k].id) lookup[k]=row; });
-  var total=ENTITY_META.length*12, booked=0, err=0;
+  allRows.forEach(function(row){
+    var k=row.bukrs+'|'+row.periode;
+    if(!lookup[k]||row.id>lookup[k].id) lookup[k]=row;
+  });
+  // Fallback: invoice_records for MS (historical bookings – sap_belnr set = booked)
+  msInvRecs.forEach(function(rec){
+    var per=rec.periode||''; if(!per) return;
+    var subBukrs=_knToBukrs[String(rec.kunden_nr||'')]||rec.bukrs||String(rec.kunden_nr||'');
+    var k=subBukrs+'|'+per;
+    if(!lookup[k] && (rec.sap_belnr||'')!==''){
+      lookup[k]={bukrs:subBukrs,periode:per,status:'booked',belnr:rec.sap_belnr,sap_msg:''};
+    }
+  });
+  var total=ENTITY_META.length*12, booked=0, errs=0;
   ENTITY_META.forEach(function(m){
     for(var mm=1;mm<=12;mm++){
       var p=String(mm).padStart(2,'0')+'/'+year;
       var rec=lookup[m.bukrs+'|'+p];
-      if(rec&&rec.status==='booked') booked++;
-      if(rec&&rec.status==='error')  err++;
+      // booked: status='booked' OR belnr set (fallback for older records)
+      if(rec&&(rec.status==='booked'||(rec.belnr&&rec.belnr!==''))) booked++;
+      else if(rec&&rec.status==='error') errs++;
     }
   });
-  document.getElementById('progressLabel').textContent=booked+' / '+total;
-  document.getElementById('progressFill').style.width=Math.round(booked/total*100)+'%';
-  document.getElementById('statsChips').innerHTML=
-    '<div class="stat-chip ok">✓ '+booked+' gebucht</div>'
-    +(err?'<div class="stat-chip err">✗ '+err+' Fehler</div>':'')
-    +'<div class="stat-chip open">○ '+(total-booked-err)+' offen</div>';
+  document.getElementById('msProgressLabel').textContent=booked+' / '+total;
+  document.getElementById('msProgressFill').style.width=Math.round(booked/total*100)+'%';
+  document.getElementById('msStatsChips').innerHTML=
+    '<div class="stat-chip ok">✓ '+booked+' '+T('gebucht')+'</div>'
+    +(errs?'<div class="stat-chip err">✗ '+errs+' '+T('Fehler')+'</div>':'')
+    +'<div class="stat-chip open">○ '+(total-booked-errs)+' '+T('offen')+'</div>';
   var html='';
   ENTITY_META.forEach(function(m){
     html+='<tr><td class="entity-name"><strong>'+esc(m.bukrs)+'</strong><br><span style="font-size:11px;color:var(--muted)">'+esc(m.name)+'</span></td>';
     for(var mm=1;mm<=12;mm++){
       var p=String(mm).padStart(2,'0')+'/'+year;
       var rec=lookup[m.bukrs+'|'+p];
+      var isBooked=rec&&(rec.status==='booked'||(rec.belnr&&rec.belnr!==''));
       var isNow=(mm===curMM&&parseInt(year)===curYYYY);
       var isFut=(parseInt(year)>curYYYY)||(parseInt(year)===curYYYY&&mm>curMM);
-      var dot=rec&&rec.status==='booked'?'<span class="dot dot-ok" title="'+esc(rec.belnr||'–')+'">✓</span>'
+      var dot=isBooked?'<span class="dot dot-ok" title="'+esc(rec.belnr||'–')+'">✓</span>'
         :rec&&rec.status==='error'?'<span class="dot dot-err" title="'+esc((rec.sap_msg||'').substring(0,50))+'">!</span>'
         :isFut&&!isNow?'<span class="dot dot-open" style="opacity:.3">–</span>'
         :isNow?'<span class="dot dot-cur">→</span>'
@@ -1405,7 +1870,65 @@ async function renderOverview(){
     }
     html+='</tr>';
   });
-  document.getElementById('matrixBody').innerHTML=html;
+  document.getElementById('msMatrixBody').innerHTML=html;
+}
+
+function _renderArtMatrix(pfx, year, rows, curMM, curYYYY){
+  // Build lookup: normalize bukrs via _knToBukrs (same as loadAllInvoiceData)
+  var lookup={};
+  rows.forEach(function(rec){
+    var per=rec.periode||'';
+    if(!per.endsWith('/'+year)) return;
+    var subBukrs=_knToBukrs[String(rec.kunden_nr||'')]||rec.bukrs||String(rec.kunden_nr||'');
+    var k=subBukrs+'|'+per;
+    if(!lookup[k]||rec.id>lookup[k].id) lookup[k]=rec;
+  });
+  // Count (entity, month) pairs that have a record
+  var total=0, booked=0, errs=0;
+  ENTITY_META.forEach(function(m){
+    for(var mm=1;mm<=12;mm++){
+      var p=String(mm).padStart(2,'0')+'/'+year;
+      var rec=lookup[m.bukrs+'|'+p];
+      if(rec){
+        total++;
+        // booked: status='gebucht'/'booked' OR sap_belnr is set
+        var isB=rec.status==='gebucht'||rec.status==='booked'||(rec.sap_belnr&&rec.sap_belnr!=='');
+        if(isB) booked++;
+        else if(rec.status==='error') errs++;
+      }
+    }
+  });
+  document.getElementById(pfx+'ProgressLabel').textContent=total>0?booked+' / '+total:'–';
+  document.getElementById(pfx+'ProgressFill').style.width=total>0?Math.round(booked/total*100)+'%':'0%';
+  document.getElementById(pfx+'StatsChips').innerHTML=
+    '<div class="stat-chip ok">✓ '+booked+' '+T('gebucht')+'</div>'
+    +(errs?'<div class="stat-chip err">✗ '+errs+' '+T('Fehler')+'</div>':'')
+    +'<div class="stat-chip open">○ '+(total-booked-errs)+' '+T('offen')+'</div>';
+  var html='';
+  ENTITY_META.forEach(function(m){
+    html+='<tr><td class="entity-name"><strong>'+esc(m.bukrs)+'</strong><br><span style="font-size:11px;color:var(--muted)">'+esc(m.name)+'</span></td>';
+    for(var mm=1;mm<=12;mm++){
+      var p=String(mm).padStart(2,'0')+'/'+year;
+      var rec=lookup[m.bukrs+'|'+p];
+      var isNow=(mm===curMM&&parseInt(year)===curYYYY);
+      var isFut=(parseInt(year)>curYYYY)||(parseInt(year)===curYYYY&&mm>curMM);
+      var dot;
+      if(!rec){
+        dot=isFut&&!isNow?'<span class="dot dot-open" style="opacity:.2">–</span>'
+          :isNow?'<span class="dot dot-cur">→</span>'
+          :'<span class="dot dot-open" style="opacity:.25;font-size:9px">–</span>';
+      } else {
+        var isB=rec.status==='gebucht'||rec.status==='booked'||(rec.sap_belnr&&rec.sap_belnr!=='');
+        dot=isB?'<span class="dot dot-ok" title="'+esc(rec.sap_belnr||rec.belnr||'–')+'">✓</span>'
+          :rec.status==='error'?'<span class="dot dot-err" title="'+esc((rec.sap_msg||rec.message||'').substring(0,60))+'">!</span>'
+          :isNow?'<span class="dot dot-cur">→</span>'
+          :'<span class="dot dot-open">○</span>';
+      }
+      html+='<td style="'+(isNow&&rec?'background:rgba(31,111,235,.06)':'')+'">'+dot+'</td>';
+    }
+    html+='</tr>';
+  });
+  document.getElementById(pfx+'MatrixBody').innerHTML=html;
 }
 
 // ══════════════════════════════════════════════════════════════════════
@@ -1464,7 +1987,7 @@ function saveStammdaten(){
   saveAmountsToStorage(year,newCfg);
   cancelSdEdit();
   render();
-  alert('Beträge für '+year+' gespeichert.');
+  alert(T('Beträge für')+' '+year+' '+T('gespeichert.'));
 }
 
 // ══════════════════════════════════════════════════════════════════════
@@ -1489,7 +2012,7 @@ async function doAttachPdf(bukrs, belnr, invoice_nr, stKey){
     var r=await fetch(ORC+'/invoices/file?invoice_nr='+encodeURIComponent(invoice_nr));
     if(!r.ok){
       var errJson={}; try{ errJson=await r.json(); }catch(_){}
-      throw new Error(errJson.detail||('Invoice_'+invoice_nr+'.pdf nicht gefunden'));
+      throw new Error(errJson.detail||('Invoice_'+invoice_nr+'.pdf '+T('nicht gefunden')));
     }
     var fileData=await r.json();
 
@@ -1518,7 +2041,7 @@ async function doAttachPdf(bukrs, belnr, invoice_nr, stKey){
     });
     var data=await resp.json();
     if(!resp.ok||data.status==='error'||data.error){
-      throw new Error(data.error||data.message||'SAP-Fehler');
+      throw new Error(data.error||data.message||T('SAP-Fehler'));
     }
     if(stEl){ stEl.textContent='✓ Angehängt'; stEl.style.color='var(--ok)'; }
     if(btnEl){ btnEl.textContent='📎 Erneut anhängen'; btnEl.disabled=false; btnEl.className='btn btn-attach-ok'; }
@@ -1539,7 +2062,7 @@ function exportToExcel(){
   var fArt   =document.getElementById('filterArt').value;
 
   // ── Sheet 1: Übersicht ─────────────────────────────────────────────
-  var overview=[['Art','Datum','Monat/Jahr','Gesellschaft','Buchungstext','Konto','Währung','Betrag','typ','Invoice-Nr.','Buchungsnummer','Status']];
+  var overview=[[T('Art'),T('Datum'),T('Monat/Jahr'),T('Gesellschaft'),T('Buchungstext'),T('Konto'),T('Währung'),T('Betrag'),T('typ'),T('Invoice-Nr.'),T('Buchungsnummer'),T('Status')]];
   ENTITY_META.forEach(function(e){
     if(fGesell&&fGesell!==e.bukrs) return;
     if(fArt&&fArt!=='MS') return;
@@ -1559,7 +2082,7 @@ function exportToExcel(){
       e.transaction==='MIRO'?'MM':'FI',
       arRef,
       st.belnr||'',
-      st.status==='booked'?'Gebucht':st.status==='error'?'Fehler':'Offen'
+      st.status==='booked'?T('Gebucht'):st.status==='error'?T('Fehler'):T('Offen')
     ]);
   });
   _caRows.forEach(function(ca){
@@ -1578,12 +2101,12 @@ function exportToExcel(){
       'FI',
       ca.invoice_nr||'',
       caSt.belnr||'',
-      caSt.status==='booked'?'Gebucht':caSt.status==='error'?'Fehler':'Offen'
+      caSt.status==='booked'?T('Gebucht'):caSt.status==='error'?T('Fehler'):T('Offen')
     ]);
   });
 
   // ── Sheet 2: MS-Details (Kostenstellen) ────────────────────────────
-  var details=[['Gesellschaft','Kostenstelle','Steuerkennzeichen','Buchungsnummer','Betrag EUR']];
+  var details=[[T('Gesellschaft'),T('Kostenstelle'),T('Steuerkennzeichen'),T('Buchungsnummer'),T('Betrag EUR')]];
   ENTITY_META.forEach(function(e){
     if(fGesell&&fGesell!==e.bukrs) return;
     if(fArt&&fArt!=='MS') return;
@@ -1603,11 +2126,11 @@ function exportToExcel(){
   // Spaltenbreiten
   ws1['!cols']=[{wch:6},{wch:12},{wch:11},{wch:28},{wch:30},{wch:12},{wch:10},{wch:14},{wch:6},{wch:14},{wch:16},{wch:10}];
   // Kopfzeile fett (cell styles nur mit xlsx-style, hier nur Daten)
-  XLSX.utils.book_append_sheet(wb,ws1,'Buchungen');
+  XLSX.utils.book_append_sheet(wb,ws1,T('Buchungen'));
 
   var ws2=XLSX.utils.aoa_to_sheet(details);
   ws2['!cols']=[{wch:28},{wch:16},{wch:14},{wch:16},{wch:14}];
-  XLSX.utils.book_append_sheet(wb,ws2,'MS-Kostenstellen');
+  XLSX.utils.book_append_sheet(wb,ws2,T('MS-Kostenstellen'));
 
   // ── Dateiname ──────────────────────────────────────────────────────
   var per=(h.periode||'').replace('/','_')||'Export';
@@ -1620,11 +2143,34 @@ function exportToExcel(){
 // ══════════════════════════════════════════════════════════════════════
 // PERIODE CHANGE
 // ══════════════════════════════════════════════════════════════════════
+// G-74 (2026-10-26, Nutzer-Wunsch): Rechnungsdatum und Buchungsdatum
+// (hdrDocDate/hdrPstngDate) sollen immer das TATSAECHLICHE Erstellungs-/
+// Buchungsdatum (also das heutige Datum) sein - unabhaengig davon, fuer
+// welche Periode gebucht wird. Vorher wurde hier der letzte Tag der
+// gewaehlten Periode eingetragen (_periodeLastDay()), was einerseits
+// fachlich nicht gewollt war und andererseits durch die UTC-Konvertierung
+// in toISOString() zusaetzlich einen Tag zu frueh anzeigen konnte (z.B.
+// 30.10. statt 31.10. in Zeitzonen mit positivem UTC-Offset). Ersetzt durch
+// eine lokale "heute"-Berechnung ohne toISOString()/UTC-Umweg.
+function _todayIso(){
+  var n=new Date();
+  return n.getFullYear()+'-'+String(n.getMonth()+1).padStart(2,'0')+'-'+String(n.getDate()).padStart(2,'0');
+}
+// Datum- und Kopftextfelder bei Periodenänderung automatisch setzen
+// (G-74: auf das heutige Datum, nicht mehr auf das Periodenende)
+function _applyPeriodeToDates(p){
+  var td=_todayIso();
+  document.getElementById('hdrDocDate').value=td;
+  document.getElementById('hdrPstngDate').value=td;
+}
+
 function onPeriodeChange(){
   var p=document.getElementById('hdrPeriode').value.trim();
   if(!p) return;
+  _currentPeriode=p;
   var flt=document.getElementById('hdrPeriodeFilter');
   if(flt&&flt.value!==p) flt.value=p;
+  _applyPeriodeToDates(p);   // ← Datums-Auto-Fill
   ENTITY_META.forEach(function(m){ _msState[m.bukrs]={status:'open',belnr:'',msg:'',dbId:null}; });
   Promise.all([loadAllInvoiceData(p),loadCurrentStatus(p)]).then(function(){ render(); });
 }
@@ -1636,6 +2182,8 @@ function onPeriodeFromHeader(val){
   var main=document.getElementById('hdrPeriode');
   if(main) main.value=val;
   if(!val) return;
+  _currentPeriode=val;
+  _applyPeriodeToDates(val);   // ← Datums-Auto-Fill
   var parts=val.split('/');
   if(parts.length===2){
     var mNames=['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
@@ -1654,8 +2202,10 @@ function onPeriodeFromHeader(val){
 // ══════════════════════════════════════════════════════════════════════
 (function init(){
   var now=new Date();
-  var lastDay=new Date(now.getFullYear(),now.getMonth()+1,0);
-  var ld=lastDay.toISOString().substring(0,10);
+  // G-74 (2026-10-26, Nutzer-Wunsch): Rechnungs-/Buchungsdatum beim Laden
+  // der Seite auf das heutige Datum vorbelegen (_todayIso(), siehe oben),
+  // nicht mehr auf das Ende des aktuellen Monats.
+  var ld=_todayIso();
   var mm=String(now.getMonth()+1).padStart(2,'0'),yyyy=now.getFullYear();
   var mName=['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'][now.getMonth()];
   document.getElementById('hdrPeriode').value   =mm+'/'+yyyy;

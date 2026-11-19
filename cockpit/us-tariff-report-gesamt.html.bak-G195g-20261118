@@ -1,0 +1,599 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<script>
+if(location.protocol==='file:'){
+  var _fn=(location.pathname.split('/').pop()||location.pathname.split('\\').pop());
+  location.replace('http://localhost:8000/cockpit/'+_fn+location.search+location.hash);
+}
+</script>
+<title>YCONN | U.S. Tariff – Report-Gesamt</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--navy:#17365D;--blue:#2F75B5;--teal:#b45309;--teal-l:#f59e0b;
+      --bg:#F4F7FB;--white:#fff;--line:#D9E2F0;--muted:#6B7A99;
+      --ok:#1E7E34;--err:#C0392B;--warn:#856404;--bg3:#FFF7EA;}
+html,body{height:100%;font-family:"Segoe UI",Arial,sans-serif;font-size:14px;background:var(--bg);}
+.sidebar{width:250px;background:linear-gradient(180deg,#17365D 0%,#204C78 100%);color:white;
+  padding:22px 16px;position:fixed;inset:0 auto 0 0;overflow-y:auto;z-index:100;}
+.brand{font-weight:800;font-size:27px;letter-spacing:1px;padding:4px 10px 22px;
+  border-bottom:1px solid rgba(255,255,255,.16);color:#fff;}
+.brand span{color:#7FD7D7;}
+.nav{margin-top:22px;}
+.nav a{display:flex;align-items:center;gap:11px;padding:12px 13px;margin:5px 0;
+  color:#E8F0F8;text-decoration:none;border-radius:9px;font-size:14px;font-weight:500;transition:.15s;}
+.nav a:hover:not(.active){background:rgba(255,255,255,.10);color:#fff;}
+.nav a.active{background:#fff;color:var(--navy);font-weight:700;}
+.nav-grp{display:block;font-size:10px;text-transform:uppercase;color:rgba(255,255,255,.45);
+  padding:10px 13px 3px;letter-spacing:.5px;}
+.content{margin-left:250px;padding:24px 28px;min-height:100vh;}
+.page-header{margin-bottom:20px;}
+.page-header h1{font-size:22px;color:var(--navy);font-weight:800;}
+.page-header p{color:var(--muted);font-size:13px;margin-top:3px;}
+#status-bar{padding:10px 16px;border-radius:8px;font-size:13px;margin-bottom:18px;
+  display:none;font-weight:500;}
+.panel{background:var(--white);border:1px solid var(--line);border-radius:12px;margin-bottom:20px;}
+.panel-head{padding:14px 20px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;}
+.panel-head h2{font-size:14px;color:var(--navy);font-weight:700;}
+.panel-body{padding:20px;}
+.btn{padding:8px 18px;border-radius:7px;border:1px solid var(--line);font-size:13px;
+  font-weight:600;cursor:pointer;font-family:inherit;transition:.15s;}
+.btn.secondary{background:#fff;color:var(--navy);}
+.btn.secondary:hover{background:#F0F5FA;}
+.btn.xs{padding:4px 10px;font-size:12px;}
+.tbl-wrap{overflow-x:auto;}
+table{width:100%;border-collapse:collapse;font-size:12px;}
+th{padding:8px 10px;text-align:left;background:var(--bg3);color:var(--navy);font-size:11px;
+  font-weight:700;text-transform:uppercase;letter-spacing:.04em;border-bottom:2px solid var(--line);
+  white-space:nowrap;}
+td{padding:7px 10px;border-bottom:1px solid #F0F4F8;color:#333;vertical-align:middle;}
+tr:hover td{background:#FFFBF2;}
+.rg-filter-row th{padding:4px 6px;background:#fff;}
+.rg-filter-input{width:100%;box-sizing:border-box;font-size:11px;font-weight:400;
+  text-transform:none;letter-spacing:normal;padding:3px 6px;border:1px solid var(--line);
+  border-radius:4px;color:var(--navy);}
+.rg-enrich-col{background:#F3F8F4;}
+th.rg-enrich-col{background:#E6F4EA;color:#1a7a3c;}
+/* G-190: eigene Farbe fuer die PDF-Import-Abgleich-Spalte - andere
+   Datenquelle/Bedeutung als die gruenen Material/Lieferant/Kunde/
+   Wareneingang-Spalten (dort geht es um SAP-Anreicherung, hier nur darum,
+   ob zur Entry-Nr. ein eigener PDF-Import existiert). */
+.rg-pdf-col{background:#EEF4FC;}
+th.rg-pdf-col{background:#DCE9FA;color:#1b4f8a;}
+/* G-192: eigene Farbe fuer die neuen "Extra-Spalten" (Nutzer-Excel-Vorlage
+   "Extra-Spalten01.xlsx") - eigene dritte Spaltengruppe neben den gruenen
+   SAP-Anreicherungs- und den blauen PDF-Import-Spalten. */
+.rg-xtra-col{background:#F6F0FA;}
+th.rg-xtra-col{background:#E9DBF2;color:#5b2a86;}
+/* G-186: zweite, oben eingeblendete Scrollleiste (synchron zur Tabelle) -
+   damit der horizontale Schieber bei vielen Zeilen nicht erst ganz unten
+   auf der Seite gesucht werden muss. */
+.tbl-scroll-top{overflow-x:auto;overflow-y:hidden;height:14px;margin:6px 20px 0;}
+.tbl-scroll-top > div{height:1px;}
+.rg-datum-filters{display:flex;gap:3px;margin-top:3px;}
+.rg-datum-filters select.rg-filter-input{padding:2px 2px;font-size:10px;}
+</style>
+</head>
+<body>
+
+<aside class="sidebar">
+  <div class="brand">Y<span>CONN</span></div>
+  <div class="nav">
+    <a href="startseite.html">← Startseite</a>
+    <div class="nav-grp">U.S. Tariff</div>
+    <a id="navlink-import" href="us-tariff.html">🛃 Übersicht</a>
+    <a id="navlink-detailscbp" href="us-tariff-details-cbp.html">📄 Details-CBP</a>
+    <a id="navlink-detailskunde" href="us-tariff-details-kunde.html">🏢 Details-Kunde</a>
+    <a id="navlink-detailszusammenfassung" href="us-tariff-details-zusammenfassung.html">📈 Details-Zusammenfassung</a>
+    <a id="navlink-verrechnung" href="us-tariff-verrechnung.html">📋 Erstattung Kunden/CBP</a>
+    <a id="navlink-reportgesamt" href="us-tariff-report-gesamt.html" class="active">🧾 Report-Gesamt</a>
+  </div>
+</aside>
+
+<div class="content">
+  <div class="page-header">
+    <h1>🧾 Report-Gesamt</h1>
+    <p>CBP-Einzelpositionen (Details-CBP) · erweitert um Material, Lieferant und Kunde · U.S. Tariff</p>
+  </div>
+
+  <div id="status-bar"></div>
+
+  <p style="font-size:12px;color:var(--muted);margin-bottom:16px;max-width:900px">
+    Alle Einzelpositionen des CBP-Reports (wie „Details-CBP"), je Zeile zusätzlich um die
+    verknüpfte(n) <b>Material-Nr.</b>, <b>Lieferant</b>, <b>Kunde</b> sowie <b>Bestellung (PO)</b>,
+    <b>Menge</b>, <b>Wert</b> und <b>Datum</b> aus dem Wareneingang angereichert (grün hinterlegte
+    Spalten). Die Verknüpfung läuft über die eigenen CBP-Entry-Summary-PDF-Importe und darüber
+    gefundene Rechnungen – bevorzugt aus dem Wareneingang (SAP MIGO, laufend aktuell), ersatzweise
+    aus der Rechnungsprüfung (SAP MIRO, falls dort kein Wareneingang vorliegt). Nicht jeder
+    CBP-Entry hat dort eine Entsprechung; ohne Treffer steht „–" in den entsprechenden Spalten.
+    Hat ein Entry mehrere Materialien/Lieferanten/Kunden, werden diese kommagetrennt aufgelistet.
+    Zusätzlich (violett hinterlegt, G-192): <b>Dachser Dokument</b>, <b>Vendor</b>/<b>Vendor Name</b>,
+    <b>Invoiceno /Delivery note Origin</b>, <b>MatNo.Sap</b>/<b>Material CATSAP</b>, <b>Rate</b>
+    (HTS-Zollsatz je Position) sowie <b>InvoiceDoc Value</b>/<b>Doc. Currency</b> (dieselbe Quelle
+    wie „Wert", nur aufgeteilt).
+  </p>
+
+  <!-- G-187 (Nutzer-Wunsch: "aus dem Report welche Betraege haben wir im
+  Jahr oder Monat bezahlt haben und soll uebersichtlich dargestellt
+  werden"): monatliche Summen, nach Jahr gruppiert (gleiches Muster wie
+  "Monatliche Zusammenfassung" in Details-CBP, G-181/G-183) - respektiert
+  ALLE Filter der Tabelle unten, inkl. Material/Lieferant/Kunde. -->
+  <div class="panel">
+    <div class="panel-head">
+      <h2>📅 Monatliche Zusammenfassung – bezahlte Beträge</h2>
+      <span style="font-size:11px;color:var(--muted)">folgt denselben Filtern wie die Einzelpositionen unten — nach Jahr gruppiert, Zeile anklicken zum Auf-/Zuklappen</span>
+    </div>
+    <div class="panel-body tbl-wrap">
+      <table>
+        <thead>
+        <tr>
+          <th>Jahr / Monat</th><th>Positionen</th><th>Verzollter Wert (Σ)</th><th>Zollbetrag (Σ)</th><th>HMF (Σ)</th><th>MPF (Σ)</th>
+        </tr>
+        </thead>
+        <tbody id="rg-monthly-body"><tr><td colspan="6" style="text-align:center;color:var(--muted)">Lädt…</td></tr></tbody>
+        <tfoot id="rg-monthly-foot"></tfoot>
+      </table>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head">
+      <h2>🧾 Report-Gesamt – Einzelpositionen</h2>
+      <div style="display:flex;gap:8px;align-items:center">
+        <input type="text" id="rg-search" placeholder="Entry-Nr. / HTS / Port / Hersteller…"
+          oninput="debouncedLoadReportGesamt()">
+        <button class="btn secondary xs" onclick="loadReportGesamt()">↻ Aktualisieren</button>
+      </div>
+    </div>
+    <div class="tbl-scroll-top" id="rg-scroll-top"><div id="rg-scroll-top-inner"></div></div>
+    <div class="panel-body tbl-wrap" id="rg-tbl-wrap">
+      <table>
+        <thead>
+        <tr>
+          <!-- Dieselben 36 Spalten wie "Details-CBP" (Excel-Originalreihenfolge,
+          siehe dortiger G-182-Kommentar), zusätzlich 3 angereicherte Spalten
+          am Ende (G-184). -->
+          <th>Entry Summary Number</th><th>Entry Summary Status</th><th>Entry Type Code</th>
+          <th>Importer Number</th><th>Entry Date</th><th>Entry Summary Date</th>
+          <th>Initial Entry Summary Create Date</th><th>Country of Origin Code</th>
+          <th>Country of Export Code</th><th>Entry Summary Line Number</th><th>Tariff Ordinal Number</th>
+          <th>HTS Number - Full</th><th>HTS Number - First 8</th><th>HTS Number - First 6</th>
+          <th>IEEPA Tariff Indicator</th><th>Claim Number</th><th>Claim Status</th>
+          <th>Line Tariff Goods Value Amount</th><th>Line Tariff Duty Amount</th>
+          <th>Line HMF Amount</th><th>Line MPF Amount</th>
+          <th>Post Summary Correction Filer Code</th><th>Post Summary Correction Filer Name</th>
+          <th>Post Summary Correction Indicator</th><th>PSC Filing Explanation</th>
+          <th>PSC Reason</th><th>PSC Reason Code</th><th>Protest Number</th><th>Protest Status</th>
+          <th>Continuous Bond Number</th><th>Port of Entry Code</th><th>Port of Entry Name</th>
+          <th>Master BOL Number</th><th>House BOL Number</th><th>Manufacturer ID</th><th>Manufacturer Name</th>
+          <th class="rg-enrich-col">Material</th><th class="rg-enrich-col">Lieferant</th><th class="rg-enrich-col">Kunde</th>
+          <!-- G-185: Wareneingang/Rechnungspruefung (SAP MIGO bevorzugt, SAP MIRO Fallback) -->
+          <th class="rg-enrich-col">Bestellung (PO)</th><th class="rg-enrich-col">Menge</th>
+          <th class="rg-enrich-col">Wert</th><th class="rg-enrich-col">Datum</th>
+          <!-- G-190 (Nutzer-Wunsch: "einen neuen Spalte einfuegen und den
+          Abgleich Status zu PDF Import ergaenzen"): zeigt je Entry, ob dazu
+          ein eigener PDF-Import (Dachser) existiert - unabhaengig von der
+          Material/Lieferant-Anreicherung oben. -->
+          <th class="rg-pdf-col">PDF-Import</th>
+          <!-- G-192 (Nutzer-Wunsch: "ergaenze mir diese Spalten", Excel-
+          Vorlage "Extra-Spalten01.xlsx"): neun weitere Spalten - teils aus
+          SAP (Vendor/Vendor Name/MatNo.Sap/Material CATSAP/InvoiceDoc
+          Value/Doc. Currency, dieselbe Quelle wie die gruenen Spalten oben,
+          nur aufgeteilt), teils aus dem eigenen PDF-Import (Dachser
+          Dokument, Invoiceno /Delivery note Origin, Rate = HTS-Zollsatz).
+          Drei Vorlagen-Spalten (Entry Document, PO/OrderNo., Quantity) und
+          zwei weitere (Vendor oigin O/E) entsprechen bereits vorhandenen
+          Spalten und wurden nicht dupliziert. -->
+          <th class="rg-xtra-col">Dachser Dokument</th>
+          <th class="rg-xtra-col">Vendor</th>
+          <th class="rg-xtra-col">Vendor Name</th>
+          <th class="rg-xtra-col">Invoiceno /Delivery note Origin</th>
+          <th class="rg-xtra-col">MatNo.Sap</th>
+          <th class="rg-xtra-col">Material CATSAP</th>
+          <th class="rg-xtra-col">Rate</th>
+          <th class="rg-xtra-col">InvoiceDoc Value</th>
+          <th class="rg-xtra-col">Doc. Currency</th>
+        </tr>
+        <tr class="rg-filter-row">
+          <th>
+            <input type="text" id="rgf-entry-nr" class="rg-filter-input" list="rgf-entry-nr-list" placeholder="Suchen…" autocomplete="off" oninput="debouncedLoadReportGesamt()">
+            <datalist id="rgf-entry-nr-list"></datalist>
+          </th>
+          <th>
+            <input type="text" id="rgf-status" class="rg-filter-input" list="rgf-status-list" placeholder="Suchen…" autocomplete="off" oninput="debouncedLoadReportGesamt()">
+            <datalist id="rgf-status-list"></datalist>
+          </th>
+          <th></th><th></th>
+          <th>
+            <input type="text" id="rgf-entry-datum" class="rg-filter-input" list="rgf-entry-datum-list" placeholder="Suchen…" autocomplete="off" oninput="debouncedLoadReportGesamt()">
+            <datalist id="rgf-entry-datum-list"></datalist>
+            <!-- G-186 (Nutzer-Wunsch: "Filter für Entry Date (nach monate
+            oder/und Jahr)"): zusaetzlich zur Freitextsuche oben zwei eigene
+            Jahr-/Monat-Dropdowns, einzeln oder kombiniert nutzbar. -->
+            <div class="rg-datum-filters">
+              <select id="rgf-entry-jahr" class="rg-filter-input" onchange="debouncedLoadReportGesamt()">
+                <option value="">Jahr</option>
+              </select>
+              <select id="rgf-entry-monat" class="rg-filter-input" onchange="debouncedLoadReportGesamt()">
+                <option value="">Monat</option>
+              </select>
+            </div>
+          </th>
+          <th></th><th></th><th></th><th></th><th></th><th></th>
+          <th>
+            <input type="text" id="rgf-hts" class="rg-filter-input" list="rgf-hts-list" placeholder="Suchen…" autocomplete="off" oninput="debouncedLoadReportGesamt()">
+            <datalist id="rgf-hts-list"></datalist>
+          </th>
+          <th></th><th></th><th></th><th></th><th></th>
+          <th><span style="font-weight:400;color:var(--muted)">Σ</span> <span id="rgf-sum-value">0,00</span></th>
+          <th><span style="font-weight:400;color:var(--muted)">Σ</span> <span id="rgf-sum">0,00</span></th>
+          <th></th><th></th><th></th><th></th><th></th><th></th><th></th><th></th><th></th>
+          <th></th><th></th><th></th><th></th><th></th><th></th><th></th><th></th>
+          <th class="rg-enrich-col">
+            <input type="text" id="rgf-matnr" class="rg-filter-input" list="rgf-matnr-list" placeholder="Suchen…" autocomplete="off" oninput="debouncedLoadReportGesamt()">
+            <datalist id="rgf-matnr-list"></datalist>
+          </th>
+          <th class="rg-enrich-col">
+            <input type="text" id="rgf-lieferant" class="rg-filter-input" list="rgf-lieferant-list" placeholder="Suchen…" autocomplete="off" oninput="debouncedLoadReportGesamt()">
+            <datalist id="rgf-lieferant-list"></datalist>
+          </th>
+          <th class="rg-enrich-col">
+            <input type="text" id="rgf-kunde" class="rg-filter-input" list="rgf-kunde-list" placeholder="Suchen…" autocomplete="off" oninput="debouncedLoadReportGesamt()">
+            <datalist id="rgf-kunde-list"></datalist>
+          </th>
+          <th class="rg-enrich-col"></th><th class="rg-enrich-col"></th>
+          <th class="rg-enrich-col"></th><th class="rg-enrich-col"></th>
+          <th class="rg-pdf-col"></th>
+          <th class="rg-xtra-col"></th><th class="rg-xtra-col"></th><th class="rg-xtra-col"></th>
+          <th class="rg-xtra-col"></th><th class="rg-xtra-col"></th><th class="rg-xtra-col"></th>
+          <th class="rg-xtra-col"></th><th class="rg-xtra-col"></th><th class="rg-xtra-col"></th>
+        </tr>
+        </thead>
+        <tbody id="rg-body"><tr><td colspan="53" style="text-align:center;color:var(--muted)">Lädt…</td></tr></tbody>
+      </table>
+    </div>
+    <div class="panel-body" style="padding-top:0;display:flex;justify-content:space-between;align-items:center">
+      <span id="rg-count" style="font-size:12px;color:var(--muted)"></span>
+      <div style="display:flex;gap:8px">
+        <button class="btn secondary xs" onclick="reportGesamtPage(-1)">‹ Zurück</button>
+        <button class="btn secondary xs" onclick="reportGesamtPage(1)">Weiter ›</button>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+var _ORCH = window.location.origin.replace(':8765',':8000');
+var AUTH = window.AUTH || {};
+
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function(c) {
+    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+  });
+}
+function fmtDate(iso) {
+  if (!iso) return '–';
+  var m = String(iso).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? (m[3] + '.' + m[2] + '.' + m[1]) : iso;
+}
+function fmtAmount(n) {
+  return n.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+// G-187: Monatsnamen fuer die "Monatliche Zusammenfassung" (wie in
+// Details-CBP, G-181/G-183).
+var _RG_MONTH_FULL_NAMES = ['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
+function fmtMonthOnly(ym) {
+  var m = /^(\d{4})-(\d{2})$/.exec(ym || '');
+  if (!m) return ym || '–';
+  var idx = parseInt(m[2], 10) - 1;
+  return _RG_MONTH_FULL_NAMES[idx] || m[2];
+}
+
+var _rgOffset = 0;
+var _rgLimit = 100;
+var _rgSearchTimer = null;
+var _rgFilterOptionsLoaded = false;
+
+function debouncedLoadReportGesamt() {
+  _rgOffset = 0;
+  clearTimeout(_rgSearchTimer);
+  _rgSearchTimer = setTimeout(loadReportGesamt, 300);
+}
+
+// G-184 (Nutzer-Wunsch: "Auf Basis CBP-Input Data Details ... Report
+// 'Report-Gesamt' ... Erweiterung der Information auf Material und
+// Lieferanten und Kundenbeziehungen"): dieselben Spalten-Filter wie
+// "Details-CBP" (Entry-Nr./-Datum/HTS-Code/Status), zusätzlich Material/
+// Lieferant/Kunde auf den neuen angereicherten Spalten.
+async function loadReportGesamtFilterOptions() {
+  if (_rgFilterOptionsLoaded) return;
+  try {
+    var r = await fetch(_ORCH + '/us-tariff/report-gesamt/filter-options');
+    var opts = await r.json();
+    fillRgDatalist('rgf-entry-nr-list', opts.entry_nr || []);
+    fillRgDatalist('rgf-entry-datum-list', opts.entry_datum || []);
+    fillRgDatalist('rgf-hts-list', opts.hts_code || []);
+    fillRgDatalist('rgf-status-list', opts.status || []);
+    fillRgDatalist('rgf-matnr-list', opts.matnr || []);
+    fillRgDatalist('rgf-lieferant-list', opts.lieferant || []);
+    fillRgDatalist('rgf-kunde-list', opts.kunde || []);
+    // G-186: Jahr-/Monat-Dropdowns (echte <select>, keine Vorschlagsliste -
+    // die Werte selbst sind der Filter, nicht nur ein Vorschlag).
+    fillRgSelect('rgf-entry-jahr', opts.entry_jahr || [], 'Jahr');
+    fillRgSelect('rgf-entry-monat', opts.entry_monat || [], 'Monat', _RG_MONTH_NAMES);
+    _rgFilterOptionsLoaded = true;
+  } catch (e) { /* Vorschlagsliste bleibt dann leer - Freitextsuche geht trotzdem */ }
+}
+function fillRgDatalist(id, values) {
+  var dl = document.getElementById(id);
+  dl.innerHTML = values.map(function(v) { return '<option value="' + esc(v) + '"></option>'; }).join('');
+}
+var _RG_MONTH_NAMES = { '01':'Januar','02':'Februar','03':'März','04':'April','05':'Mai','06':'Juni',
+  '07':'Juli','08':'August','09':'September','10':'Oktober','11':'November','12':'Dezember' };
+function fillRgSelect(id, values, placeholder, labelMap) {
+  var sel = document.getElementById(id);
+  var current = sel.value;
+  sel.innerHTML = '<option value="">' + esc(placeholder) + '</option>' + values.map(function(v) {
+    var label = labelMap && labelMap[v] ? (labelMap[v] + ' (' + v + ')') : v;
+    return '<option value="' + esc(v) + '">' + esc(label) + '</option>';
+  }).join('');
+  if (current && values.indexOf(current) !== -1) sel.value = current;
+}
+function reportGesamtPage(dir) {
+  var next = _rgOffset + dir * _rgLimit;
+  if (next < 0) return;
+  _rgOffset = next;
+  loadReportGesamt();
+}
+
+// Dieselben 36 Excel-Spalten wie "Details-CBP" (gleiche Reihenfolge, siehe
+// dortiger G-182-Kommentar), zusätzlich 3 angereicherte Spalten am Ende.
+var _RG_COLS = [
+  ["entry_summary_number", "txt"], ["entry_summary_status", "txt"], ["entry_type_code", "txt"],
+  ["importer_number", "txt"], ["entry_date", "date"], ["entry_summary_date", "date"],
+  ["initial_entry_summary_create_date", "date"], ["country_of_origin_code", "txt"],
+  ["country_of_export_code", "txt"], ["entry_summary_line_number", "txt"], ["tariff_ordinal_number", "txt"],
+  ["hts_number_full", "txt"], ["hts_number_first8", "txt"], ["hts_number_first6", "txt"],
+  ["ieepa_tariff_indicator", "txt"], ["claim_number", "txt"], ["claim_status", "txt"],
+  ["line_tariff_goods_value_amount", "num"], ["line_tariff_duty_amount", "num"],
+  ["line_hmf_amount", "num"], ["line_mpf_amount", "num"],
+  ["psc_filer_code", "txt"], ["psc_filer_name", "txt"], ["psc_indicator", "txt"],
+  ["psc_filing_explanation", "txt"], ["psc_reason", "txt"], ["psc_reason_code", "txt"],
+  ["protest_number", "txt"], ["protest_status", "txt"], ["continuous_bond_number", "txt"],
+  ["port_of_entry_code", "txt"], ["port_of_entry_name", "txt"],
+  ["master_bol_number", "txt"], ["house_bol_number", "txt"],
+  ["manufacturer_id", "txt"], ["manufacturer_name", "txt"],
+  ["materialien", "enrich"], ["lieferanten", "enrich"], ["kunden", "enrich"],
+  // G-185: Bestellung/Menge/Wert/Datum aus Wareneingang (SAP MIGO) bzw.
+  // Rechnungspruefung (SAP MIRO) als Fallback - reine Anzeigespalten, kein
+  // eigener Zahlenformat-Typ noetig, da Backend bereits fertig formatiert
+  // ("63.360,00 EA", "18.09.2026" o.ae.) liefert.
+  ["bestellungen", "enrich"], ["wareneingang_menge", "enrich"],
+  ["wareneingang_wert", "enrich"], ["wareneingang_datum", "enrich"],
+  // G-190: Abgleich-Status zum eigenen PDF-Import - eigene Spaltenart "pdf"
+  // (eigene Farbe, siehe .rg-pdf-col), da andere Bedeutung/Quelle als die
+  // gruenen "enrich"-Spalten oben.
+  ["pdf_abgleich", "pdf"],
+  // G-192 (Nutzer-Wunsch: Excel-Spaltenvorlage "Extra-Spalten01.xlsx") -
+  // neun weitere Spalten, eigene Spaltenart "xtra" (eigene Farbe, siehe
+  // .rg-xtra-col): Backend liefert bereits fertige Anzeige-Strings wie bei
+  // "enrich"/"pdf", kein eigener Zahlenformat-Typ noetig.
+  ["dachser_dokument", "xtra"], ["vendor_code", "xtra"], ["vendor_name", "xtra"],
+  ["invoiceno_delivery_note", "xtra"], ["matno_sap", "xtra"], ["material_catsap", "xtra"],
+  ["rate_hts_zollsatz", "xtra"], ["invoicedoc_value", "xtra"], ["doc_currency", "xtra"],
+];
+
+// G-187 (Nutzer-Wunsch: "aus dem Report welche Betraege haben wir im Jahr
+// oder Monat bezahlt haben und soll uebersichtlich dargestellt werden"):
+// clientseitig nach Jahr gruppiert, auf-/zuklappbar - identisches Muster
+// wie "Monatliche Zusammenfassung" in Details-CBP (G-181/G-183).
+var _rgMonthlyRows = [];
+var _rgExpandedYears = null; // lazy: beim ersten Laden wird nur das juengste Jahr aufgeklappt
+
+function _rgGroupByYear(rows) {
+  var order = [];
+  var map = {};
+  rows.forEach(function(m) {
+    var year = (m.year_month || '').slice(0, 4) || '–';
+    if (!map[year]) {
+      map[year] = { year: year, months: [], agg: { v: 0, d: 0, h: 0, p: 0, n: 0 } };
+      order.push(year);
+    }
+    map[year].months.push(m);
+    map[year].agg.v += m.goods_value_total || 0;
+    map[year].agg.d += m.duty_total || 0;
+    map[year].agg.h += m.hmf_total || 0;
+    map[year].agg.p += m.mpf_total || 0;
+    map[year].agg.n += m.lines_count || 0;
+  });
+  return order.map(function(y) { return map[y]; });
+}
+
+function toggleRgYear(year) {
+  if (_rgExpandedYears.has(year)) _rgExpandedYears.delete(year);
+  else _rgExpandedYears.add(year);
+  renderRgMonthlyGrouped(_rgMonthlyRows);
+}
+
+function renderRgMonthlyGrouped(rows) {
+  var body = document.getElementById('rg-monthly-body');
+  var foot = document.getElementById('rg-monthly-foot');
+  var groups = _rgGroupByYear(rows);
+  if (_rgExpandedYears === null) {
+    _rgExpandedYears = new Set(groups.length ? [groups[0].year] : []);
+  }
+  body.innerHTML = groups.map(function(g) {
+    var expanded = _rgExpandedYears.has(g.year);
+    var arrow = expanded ? '▼' : '▶';
+    var yearRow = '<tr onclick="toggleRgYear(\'' + g.year + '\')" '
+      + 'style="cursor:pointer;background:var(--bg3);font-weight:700">'
+      + '<td>' + arrow + ' ' + esc(g.year) + '</td>'
+      + '<td>' + g.agg.n + '</td>'
+      + '<td>' + fmtAmount(g.agg.v) + '</td>'
+      + '<td>' + fmtAmount(g.agg.d) + '</td>'
+      + '<td>' + fmtAmount(g.agg.h) + '</td>'
+      + '<td>' + fmtAmount(g.agg.p) + '</td>'
+      + '</tr>';
+    var monthRows = !expanded ? '' : g.months.map(function(m) {
+      return '<tr>'
+        + '<td style="padding-left:28px;color:var(--muted)">' + esc(fmtMonthOnly(m.year_month)) + '</td>'
+        + '<td>' + (m.lines_count != null ? m.lines_count : '–') + '</td>'
+        + '<td>' + fmtAmount(m.goods_value_total || 0) + '</td>'
+        + '<td>' + fmtAmount(m.duty_total || 0) + '</td>'
+        + '<td>' + fmtAmount(m.hmf_total || 0) + '</td>'
+        + '<td>' + fmtAmount(m.mpf_total || 0) + '</td>'
+        + '</tr>';
+    }).join('');
+    return yearRow + monthRows;
+  }).join('');
+
+  var tot = rows.reduce(function(acc, m) {
+    acc.v += m.goods_value_total || 0; acc.d += m.duty_total || 0;
+    acc.h += m.hmf_total || 0; acc.p += m.mpf_total || 0; acc.n += m.lines_count || 0;
+    return acc;
+  }, { v: 0, d: 0, h: 0, p: 0, n: 0 });
+  foot.innerHTML = '<tr style="font-weight:700;background:#FFF7EA">'
+    + '<td>Gesamt</td><td>' + tot.n + '</td>'
+    + '<td>' + fmtAmount(tot.v) + '</td><td>' + fmtAmount(tot.d) + '</td>'
+    + '<td>' + fmtAmount(tot.h) + '</td><td>' + fmtAmount(tot.p) + '</td></tr>';
+}
+
+async function loadReportGesamtMonthly(params) {
+  var body = document.getElementById('rg-monthly-body');
+  var foot = document.getElementById('rg-monthly-foot');
+  body.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--muted)">Lädt…</td></tr>';
+  foot.innerHTML = '';
+  try {
+    var url = _ORCH + '/us-tariff/report-gesamt/monthly-summary?' + params;
+    var r = await fetch(url);
+    var rows = await r.json().catch(() => []);
+    if (!r.ok) throw new Error((rows && rows.detail) || ('HTTP ' + r.status));
+    if (!Array.isArray(rows) || !rows.length) {
+      body.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--muted)">Keine Treffer</td></tr>';
+      _rgMonthlyRows = [];
+      return;
+    }
+    _rgMonthlyRows = rows;
+    renderRgMonthlyGrouped(rows);
+  } catch (e) {
+    body.innerHTML = '<tr><td colspan="6" style="text-align:center;color:#ef4444">Fehler: ' + esc(e.message) + '</td></tr>';
+  }
+}
+
+async function loadReportGesamt() {
+  await loadReportGesamtFilterOptions();
+  var body = document.getElementById('rg-body');
+  var search = (document.getElementById('rg-search').value || '').trim();
+  var entryNr = (document.getElementById('rgf-entry-nr').value || '').trim();
+  var entryDatum = (document.getElementById('rgf-entry-datum').value || '').trim();
+  var htsCode = (document.getElementById('rgf-hts').value || '').trim();
+  var status = (document.getElementById('rgf-status').value || '').trim();
+  var matnr = (document.getElementById('rgf-matnr').value || '').trim();
+  var lieferant = (document.getElementById('rgf-lieferant').value || '').trim();
+  var kunde = (document.getElementById('rgf-kunde').value || '').trim();
+  // G-186: Jahr-/Monat-Filter auf Entry-Date, unabhaengig voneinander oder
+  // kombiniert nutzbar (zusaetzlich zur Freitext-Datumssuche oben).
+  var entryJahr = (document.getElementById('rgf-entry-jahr').value || '').trim();
+  var entryMonat = (document.getElementById('rgf-entry-monat').value || '').trim();
+  // G-187: dieselben Filter gehen auch an die Monatliche Zusammenfassung oben.
+  var _filterParams = (search ? '&search=' + encodeURIComponent(search) : '')
+    + (entryNr ? '&entry_nr=' + encodeURIComponent(entryNr) : '')
+    + (entryDatum ? '&entry_datum=' + encodeURIComponent(entryDatum) : '')
+    + (htsCode ? '&hts_code=' + encodeURIComponent(htsCode) : '')
+    + (status ? '&status=' + encodeURIComponent(status) : '')
+    + (matnr ? '&matnr=' + encodeURIComponent(matnr) : '')
+    + (lieferant ? '&lieferant=' + encodeURIComponent(lieferant) : '')
+    + (kunde ? '&kunde=' + encodeURIComponent(kunde) : '')
+    + (entryJahr ? '&entry_jahr=' + encodeURIComponent(entryJahr) : '')
+    + (entryMonat ? '&entry_monat=' + encodeURIComponent(entryMonat) : '');
+  loadReportGesamtMonthly(_filterParams.replace(/^&/, ''));
+  body.innerHTML = '<tr><td colspan="53" style="text-align:center;color:var(--muted)">Lädt…</td></tr>';
+  try {
+    var url = _ORCH + '/us-tariff/report-gesamt?limit=' + _rgLimit + '&offset=' + _rgOffset
+      + (search ? '&search=' + encodeURIComponent(search) : '')
+      + (entryNr ? '&entry_nr=' + encodeURIComponent(entryNr) : '')
+      + (entryDatum ? '&entry_datum=' + encodeURIComponent(entryDatum) : '')
+      + (htsCode ? '&hts_code=' + encodeURIComponent(htsCode) : '')
+      + (status ? '&status=' + encodeURIComponent(status) : '')
+      + (matnr ? '&matnr=' + encodeURIComponent(matnr) : '')
+      + (lieferant ? '&lieferant=' + encodeURIComponent(lieferant) : '')
+      + (kunde ? '&kunde=' + encodeURIComponent(kunde) : '')
+      + (entryJahr ? '&entry_jahr=' + encodeURIComponent(entryJahr) : '')
+      + (entryMonat ? '&entry_monat=' + encodeURIComponent(entryMonat) : '');
+    var r = await fetch(url);
+    var data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.detail || ('HTTP ' + r.status));
+    var rows = data.rows || [];
+    document.getElementById('rg-count').textContent = data.total
+      ? ('Zeige ' + (_rgOffset + 1) + '–' + Math.min(_rgOffset + _rgLimit, data.total) + ' von ' + data.total)
+      : '';
+    document.getElementById('rgf-sum').textContent = fmtAmount(data.duty_sum || 0);
+    document.getElementById('rgf-sum-value').textContent = fmtAmount(data.goods_value_sum || 0);
+    if (!rows.length) {
+      body.innerHTML = '<tr><td colspan="53" style="text-align:center;color:var(--muted)">Keine Treffer</td></tr>';
+      return;
+    }
+    body.innerHTML = rows.map(function(l) {
+      return '<tr>' + _RG_COLS.map(function(c, i) {
+        var key = c[0], kind = c[1], v = l[key];
+        var inner = kind === 'date' ? fmtDate(v)
+          : kind === 'num' ? (v != null ? fmtAmount(v) : '–')
+          : kind === 'enrich' ? esc(v != null && v !== '' ? v : '–')
+          : kind === 'pdf' ? esc(v != null && v !== '' ? v : '–')
+          : kind === 'xtra' ? esc(v != null && v !== '' ? v : '–')
+          : esc(v != null && v !== '' ? v : '–');
+        var cls = kind === 'enrich' ? ' class="rg-enrich-col"' : kind === 'pdf' ? ' class="rg-pdf-col"'
+          : kind === 'xtra' ? ' class="rg-xtra-col"' : '';
+        return '<td' + cls + '>' + (i === 0 ? ('<b>' + inner + '</b>') : inner) + '</td>';
+      }).join('') + '</tr>';
+    }).join('');
+  } catch (e) {
+    body.innerHTML = '<tr><td colspan="53" style="text-align:center;color:#ef4444">Fehler: ' + esc(e.message) + '</td></tr>';
+  }
+  updateRgScrollTopWidth();
+}
+
+// G-186 (Nutzer-Wunsch, Skizze: Pfeil von oben zur Scrollleiste unten):
+// eine zweite, direkt unter dem Panel-Kopf eingeblendete horizontale
+// Scrollleiste, synchron mit der eigentlichen Tabellen-Scrollleiste -
+// erspart bei vielen Zeilen das Herunterscrollen zur echten Scrollleiste
+// nur um die Tabelle seitlich zu verschieben.
+function setupRgScrollSync() {
+  var top = document.getElementById('rg-scroll-top');
+  var wrap = document.getElementById('rg-tbl-wrap');
+  if (!top || !wrap) return;
+  var syncing = false;
+  top.addEventListener('scroll', function() {
+    if (syncing) return;
+    syncing = true;
+    wrap.scrollLeft = top.scrollLeft;
+    syncing = false;
+  });
+  wrap.addEventListener('scroll', function() {
+    if (syncing) return;
+    syncing = true;
+    top.scrollLeft = wrap.scrollLeft;
+    syncing = false;
+  });
+  window.addEventListener('resize', updateRgScrollTopWidth);
+}
+function updateRgScrollTopWidth() {
+  var wrap = document.getElementById('rg-tbl-wrap');
+  var inner = document.getElementById('rg-scroll-top-inner');
+  if (!wrap || !inner) return;
+  var table = wrap.querySelector('table');
+  if (!table) return;
+  inner.style.width = table.scrollWidth + 'px';
+}
+
+(function init() {
+  setupRgScrollSync();
+  loadReportGesamt();
+})();
+</script>
+
+</body>
+</html>

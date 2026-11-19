@@ -1,0 +1,418 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<script>
+if(location.protocol==='file:'){
+  var _fn=(location.pathname.split('/').pop()||location.pathname.split('\\').pop());
+  location.replace('http://localhost:8000/cockpit/'+_fn+location.search+location.hash);
+}
+</script>
+<title>YCONN | Gewährleistung – IFRS-Rückstellung</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--navy:#17365D;--blue:#2F75B5;--teal:#6d28d9;--teal-l:#8b5cf6;
+      --bg:#F4F7FB;--white:#fff;--line:#D9E2F0;--muted:#6B7A99;
+      --ok:#1E7E34;--err:#C0392B;--warn:#856404;}
+html,body{height:100%;font-family:"Segoe UI",Arial,sans-serif;font-size:14px;background:var(--bg);}
+.sidebar{width:250px;background:linear-gradient(180deg,#17365D 0%,#204C78 100%);color:white;
+  padding:22px 16px;position:fixed;top:36px;left:0;bottom:0;overflow-y:auto;z-index:100;}
+.brand{font-weight:800;font-size:27px;letter-spacing:1px;padding:4px 10px 22px;
+  border-bottom:1px solid rgba(255,255,255,.16);color:#fff;}
+.brand span{color:#7FD7D7;}
+.nav{margin-top:22px;}
+.nav a{display:flex;align-items:center;gap:11px;padding:12px 13px;margin:5px 0;
+  color:#E8F0F8;text-decoration:none;border-radius:9px;font-size:14px;font-weight:500;transition:.15s;}
+.nav a:hover:not(.active){background:rgba(255,255,255,.10);color:#fff;}
+.nav a.active{background:#fff;color:var(--navy);font-weight:700;}
+.nav-grp{display:block;font-size:10px;text-transform:uppercase;color:rgba(255,255,255,.45);
+  padding:10px 13px 3px;letter-spacing:.5px;}
+.content{margin-left:250px;padding:24px 28px;min-height:100vh;}
+.page-header{margin-bottom:20px;display:flex;align-items:flex-end;justify-content:space-between;flex-wrap:wrap;gap:10px;}
+.page-header h1{font-size:22px;color:var(--navy);font-weight:800;}
+.page-header p{color:var(--muted);font-size:13px;margin-top:3px;}
+.export-bar{display:flex;align-items:center;gap:6px;}
+.export-label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin-right:2px;}
+.export-btn{background:var(--white);border:1px solid var(--line);color:var(--navy);padding:7px 13px;
+  border-radius:8px;font-size:12px;font-weight:600;cursor:pointer;transition:.15s;white-space:nowrap;}
+.export-btn:hover{background:var(--teal);color:#fff;border-color:var(--teal);}
+#status-bar{padding:10px 16px;border-radius:8px;font-size:13px;margin-bottom:18px;
+  display:none;font-weight:500;}
+#status-bar.success{background:#E6F4EA;color:var(--ok);}
+#status-bar.error{background:#FDECEA;color:var(--err);}
+#status-bar.info{background:#EAF3FF;color:var(--teal);}
+.panel{background:var(--white);border:1px solid var(--line);border-radius:12px;margin-bottom:20px;}
+.panel-head{padding:14px 20px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;}
+.panel-head h2{font-size:14px;color:var(--navy);font-weight:700;}
+.panel-sub{font-size:11px;color:var(--muted);margin-top:2px;}
+.panel-body{padding:20px;}
+.tbl-wrap{overflow-x:auto;max-height:480px;overflow-y:auto;}
+table{width:100%;border-collapse:collapse;font-size:12px;}
+th{padding:8px 10px;text-align:left;background:#F5F0FF;color:var(--navy);font-size:11px;
+  font-weight:700;text-transform:uppercase;letter-spacing:.04em;border-bottom:2px solid var(--line);
+  white-space:nowrap;position:sticky;top:0;}
+td{padding:7px 10px;border-bottom:1px solid #F0F4F8;color:#333;vertical-align:middle;}
+tr:hover td{background:#FAF5FF;}
+tr.clickable{cursor:pointer;}
+.kpi-row{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:20px;}
+.kpi{background:var(--white);border:1px solid var(--line);border-radius:10px;padding:14px 20px;flex:1;min-width:170px;}
+.kpi.group{border-color:var(--teal-l);background:#FAF6FF;}
+.kpi-label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin-bottom:4px;}
+.kpi-value{font-size:22px;font-weight:800;color:var(--navy);}
+.kpi-sub{font-size:11px;color:var(--muted);margin-top:2px;}
+.notice{padding:12px 16px;border-radius:8px;font-size:12px;line-height:1.5;margin-bottom:16px;}
+.notice.warn{background:#FFF8E6;border:1px solid #F5D98B;color:#7A5900;}
+.notice.info{background:#EFF6FF;border:1px solid #BFDBFE;color:#1E3A8A;}
+.era-tag{display:inline-block;padding:2px 9px;border-radius:99px;font-size:11px;font-weight:700;margin-left:8px;cursor:pointer;}
+.era-tag.active{background:var(--teal);color:#fff;}
+.era-tag:not(.active){background:#EEF1F6;color:var(--muted);}
+.bk-pills{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px;}
+.bk-pill{display:inline-flex;flex-direction:column;align-items:flex-start;gap:2px;padding:9px 15px;
+  border-radius:10px;font-size:12px;font-weight:600;cursor:pointer;border:1px solid var(--line);
+  background:var(--white);color:var(--navy);transition:.15s;}
+.bk-pill:hover{border-color:var(--teal-l);}
+.bk-pill.active{background:var(--teal);color:#fff;border-color:var(--teal);}
+.bk-pill .bk-code{font-size:13px;font-weight:800;}
+.bk-pill .bk-sub{font-size:10px;font-weight:500;opacity:.85;}
+.bk-pill.active .bk-sub{color:#EDE4FF;}
+.bk-pill:not(.active) .bk-sub{color:var(--muted);}
+.badge-fallback{display:inline-block;background:#FFF3CD;color:var(--warn);border-radius:6px;
+  padding:1px 7px;font-size:10px;font-weight:700;margin-left:6px;}
+.section-divider{font-size:12px;font-weight:700;color:var(--teal);text-transform:uppercase;
+  letter-spacing:.04em;margin:4px 0 12px;padding-top:4px;border-top:1px dashed var(--line);}
+.section-divider:first-child{border-top:none;padding-top:0;}
+</style>
+</head>
+<body>
+
+<aside class="sidebar">
+  <div class="brand">Y<span>CONN</span></div>
+  <div class="nav">
+    <a href="startseite.html">← Startseite</a>
+    <div class="nav-grp">Gewährleistung</div>
+    <a id="navlink-uebersicht" href="gewaehrleistung.html">⛓️ Übersicht</a>
+    <a id="navlink-rd" href="gewaehrleistung-rd.html">🔬 R+D-Feedback</a>
+    <a id="navlink-sales" href="gewaehrleistung-sales.html">🤝 Sales-Argument</a>
+    <a id="navlink-kunde" href="gewaehrleistung-kunde.html">💶 Kunde-Argument</a>
+    <a id="navlink-ifrs" href="gewaehrleistung-ifrs.html" class="active">📐 IFRS-Rückstellung</a>
+  </div>
+</aside>
+
+<div class="content">
+  <div class="page-header">
+    <div>
+      <h1>📐 IFRS-Gewährleistungsrückstellung</h1>
+      <p>Primäre Methode je Buchungskreis: Survival-Analyse (Stückzahl) sobald verfügbar, sonst Weibull-Näherung · eigene Währung je Einheit · Chain-Ladder als unabhängige Vergleichsrechnung</p>
+    </div>
+    <div class="export-bar">
+      <span class="export-label">Export:</span>
+      <button class="export-btn" onclick="exportReport('xlsx')">⬇ Excel</button>
+      <button class="export-btn" onclick="exportReport('docx')">⬇ Word</button>
+      <button class="export-btn" onclick="exportReport('pdf')">⬇ PDF</button>
+    </div>
+  </div>
+
+  <div id="status-bar"></div>
+
+  <div class="notice warn" id="disclaimer-box"></div>
+
+  <div class="kpi-row">
+    <div class="kpi group"><div class="kpi-label">Konzern · Gemeldet (EUR)</div><div class="kpi-value" id="kpi-g-reported">—</div></div>
+    <div class="kpi group"><div class="kpi-label">Konzern · Ultimate (EUR)</div><div class="kpi-value" id="kpi-g-ultimate">—</div></div>
+    <div class="kpi group"><div class="kpi-label">Konzern · Rückstellung (EUR)</div><div class="kpi-value" id="kpi-g-reserve" style="color:var(--teal)">—</div>
+      <div class="kpi-sub" id="kpi-g-sub"></div></div>
+    <div class="kpi group"><div class="kpi-label">Vergleich Chain-Ladder (EUR)</div><div class="kpi-value" id="kpi-g-cl" style="color:var(--muted)">—</div>
+      <div class="kpi-sub">unabhängige Vergleichsrechnung, konsolidiert</div></div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head"><h2>🌍 Übersicht je Buchungskreis</h2></div>
+    <div class="panel-body tbl-wrap"><table>
+      <thead><tr><th>Buchungskreis</th><th>Kunde</th><th>Land</th><th>Währung</th>
+        <th>Gemeldet</th><th>Ultimate</th><th>Methode</th><th>Rückstellung (Landesw.)</th>
+        <th>Rückstellung (EUR)</th><th>Vergleich CL (EUR)</th></tr></thead>
+      <tbody id="tbl-bk-overview"></tbody>
+    </table></div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head">
+      <h2>📐 Rückstellung je Buchungskreis (Detail)</h2>
+      <div class="panel-sub">Buchungskreis wählen →</div>
+    </div>
+    <div class="panel-body">
+      <div class="bk-pills" id="bk-pills"></div>
+
+      <div class="kpi-row">
+        <div class="kpi"><div class="kpi-label">Gemeldet bis heute</div><div class="kpi-value" id="kpi-reported">—</div></div>
+        <div class="kpi"><div class="kpi-label">Geschätzter Endschaden (Ultimate)</div><div class="kpi-value" id="kpi-ultimate">—</div></div>
+        <div class="kpi"><div class="kpi-label">Rückstellung (Landeswährung)</div><div class="kpi-value" id="kpi-reserve-native" style="color:var(--teal)">—</div></div>
+        <div class="kpi"><div class="kpi-label">Rückstellung (EUR)</div><div class="kpi-value" id="kpi-reserve-eur" style="color:var(--teal)">—</div><div class="kpi-sub" id="kpi-fx-sub"></div><div class="kpi-sub" id="kpi-terms-note"></div></div>
+      </div>
+      <div class="notice info" id="method-params-box" style="margin-bottom:0"></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head"><h2>🏭 Rückstellung nach Hersteller-Ära (primäre Methode, ausgewählter Buchungskreis)</h2></div>
+    <div class="panel-body tbl-wrap"><table>
+      <thead><tr><th>Ära</th><th>Gemeldet</th><th>Ultimate</th><th>Rückstellung (Landeswährung)</th><th>Rückstellung (EUR)</th><th>Anteil Rückstellung</th></tr></thead>
+      <tbody id="tbl-era"></tbody>
+    </table></div>
+    <div class="panel-body" style="padding-top:0">
+      <p style="font-size:11px;color:var(--muted)">Hinweis: Die Summe der Ära-Rückstellungen weicht von der Gesamtrechnung dieses Buchungskreises ab – übliche Eigenschaft einer segmentierten Rechnung (andere Kohorten-/Reifegrad-Struktur je Ära). Für die bilanzielle Rückstellung ist die Gesamtrechnung des Buchungskreises maßgeblich, die Ära-Aufteilung dient der Haftungs-Zuordnung.</p>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head">
+      <h2>📊 Kohorten-Detail je Verkaufsmonat</h2>
+      <div id="era-tags"></div>
+    </div>
+    <div class="panel-body">
+      <div class="section-divider" id="primary-method-divider">Primäre Methode</div>
+    </div>
+    <div class="panel-body tbl-wrap" style="padding-top:0"><table>
+      <thead><tr><th>Verkaufsmonat</th><th>Reifegrad (Monate)</th><th>Gemeldet bis heute</th><th>Melde-/Ausfallquote F(t)</th><th>Geschätzter Ultimate</th><th>Rückstellung</th></tr></thead>
+      <tbody id="tbl-cohorts-wb"></tbody>
+    </table></div>
+
+    <div class="panel-body" style="padding-bottom:4px">
+      <div class="section-divider">Vergleichsrechnung: Chain-Ladder / Schadenentwicklungsverfahren</div>
+      <p class="panel-sub" id="cl-dev-factors" style="margin-bottom:10px"></p>
+    </div>
+    <div class="panel-body tbl-wrap" style="padding-top:0"><table>
+      <thead><tr><th>Verkaufsmonat</th><th>Reifegrad (Monate)</th><th>Gemeldet bis heute</th><th>Entwicklungsfaktor → Ultimate</th><th>Geschätzter Ultimate</th><th>Rückstellung</th></tr></thead>
+      <tbody id="tbl-cohorts-cl"></tbody>
+    </table></div>
+  </div>
+
+</div>
+
+<script src="i18n.js"></script>
+<script src="cockpit-bar.js"></script>
+
+<script>
+var _ORCH = window.location.origin.replace(':8765',':8000');
+var _ifrsData = null;
+var _selectedBk = null;
+var _selectedEra = 'total';
+
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function(c) {
+    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+  });
+}
+function fmtNum(n) {
+  if (n == null) return '–';
+  return Number(n).toLocaleString('de-DE', { maximumFractionDigits: 2 });
+}
+
+function currentEntity() {
+  if (!_ifrsData || !_selectedBk) return null;
+  return (_ifrsData.by_buchungskreis || {})[_selectedBk];
+}
+
+var _METHOD_LABEL_SHORT = { survival: 'Survival (Stückzahl)', weibull_approx: 'Weibull (Näherung)', chain_ladder: 'Chain-Ladder' };
+
+function renderBkOverview() {
+  var rows = Object.keys(_ifrsData.by_buchungskreis || {}).map(function(code) {
+    var e = _ifrsData.by_buchungskreis[code];
+    var t = e.total || {};
+    var cl = (e.chain_ladder_comparison || {}).total || {};
+    var methodShort = _METHOD_LABEL_SHORT[t.method] || (t.method || '–');
+    return '<tr class="clickable" onclick="selectBk(' + JSON.stringify(code) + ')">'
+      + '<td><b>' + esc(code) + '</b></td><td>' + esc(e.kunde_label) + '</td><td>' + esc(e.land) + '</td>'
+      + '<td>' + esc(e.native_currency) + '</td>'
+      + '<td>' + fmtNum(t.total_reported_native) + '</td><td>' + fmtNum(t.total_estimated_ultimate_native) + '</td>'
+      + '<td>' + esc(methodShort) + '</td>'
+      + '<td>' + fmtNum(t.total_reserve_native) + ' ' + esc(e.native_currency) + '</td>'
+      + '<td><b>' + fmtNum(t.total_reserve_eur) + ' EUR</b></td>'
+      + '<td>' + fmtNum(cl.total_reserve_eur) + ' EUR</td></tr>';
+  });
+  document.getElementById('tbl-bk-overview').innerHTML = rows.join('')
+    || '<tr><td colspan="10" style="text-align:center;color:var(--muted)">Keine Daten</td></tr>';
+}
+
+function renderBkPills() {
+  var codes = Object.keys(_ifrsData.by_buchungskreis || {});
+  document.getElementById('bk-pills').innerHTML = codes.map(function(code) {
+    var e = _ifrsData.by_buchungskreis[code];
+    var active = code === _selectedBk ? ' active' : '';
+    var methodShort = _METHOD_LABEL_SHORT[(e.total || {}).method] || ((e.total || {}).method || '–');
+    return '<div class="bk-pill' + active + '" onclick="selectBk(' + JSON.stringify(code) + ')">'
+      + '<span class="bk-code">' + esc(code) + '</span>'
+      + '<span class="bk-sub">' + esc(e.kunde_label) + ' · ' + esc(e.land) + ' · ' + esc(e.native_currency) + ' · ' + esc(methodShort) + '</span></div>';
+  }).join('');
+}
+
+function selectBk(code) {
+  _selectedBk = code;
+  _selectedEra = 'total';
+  renderBkPills();
+  renderBkDetail();
+}
+
+function renderBkDetail() {
+  var e = currentEntity();
+  if (!e) return;
+  var t = e.total || {};
+  var cl = (e.chain_ladder_comparison || {}).total || {};
+  var mp = t.method_params || null;
+
+  document.getElementById('kpi-reported').textContent = fmtNum(t.total_reported_native) + ' ' + esc(e.native_currency);
+  document.getElementById('kpi-ultimate').textContent = fmtNum(t.total_estimated_ultimate_native) + ' ' + esc(e.native_currency);
+  document.getElementById('kpi-reserve-native').textContent = fmtNum(t.total_reserve_native) + ' ' + esc(e.native_currency);
+  document.getElementById('kpi-reserve-eur').textContent = fmtNum(t.total_reserve_eur) + ' EUR';
+  var kmText = e.warranty_km_limit != null ? (fmtNum(e.warranty_km_limit) + ' km') : T('kein Limit');
+  document.getElementById('kpi-fx-sub').textContent = T('Kurs') + ' ' + e.fx_rate_to_eur + ' · ' + esc(e.fx_rate_note || '') +
+    ' · ' + T('Dauer') + ' ' + e.warranty_period_months + ' ' + T('Monate') + ' · ' + T('Kilometerlimit') + ' ' + kmText
+    + (e.rows_excluded_km_limit ? ' (' + fmtNum(e.rows_excluded_km_limit) + ' ' + T('Fall/Fälle ausgeschlossen') + ')' : '')
+    + ' · ' + T('Stand') + ' ' + esc(_ifrsData.as_of);
+  var termsNoteEl = document.getElementById('kpi-terms-note');
+  if (termsNoteEl) termsNoteEl.textContent = e.warranty_terms_note ? (T('Vereinbarung:') + ' ' + e.warranty_terms_note) : '';
+
+  var wpBox = document.getElementById('method-params-box');
+  var sel = e.method_selection || {};
+  var _PREF_LABEL = { auto: T('Automatisch'), weibull: T('Weibull-Näherung (manuell)'), survival: T('Survival-Analyse (manuell)'), chain_ladder: T('Chain-Ladder (manuell)') };
+  var selectionHtml = '<div style="margin-bottom:6px"><b>' + T('Methodenwahl:') + '</b> ' + esc(_PREF_LABEL[sel.preference] || T('Automatisch'))
+    + ' <span style="font-size:11px;color:var(--muted)">' + T('(änderbar im Gewährleistungs-Cockpit, Tab "Kunden-Konfiguration")') + '</span></div>';
+  if (sel.fallback_note) {
+    selectionHtml += '<div class="badge-fallback" style="display:block;margin-bottom:6px">⚠ ' + esc(sel.fallback_note) + '</div>';
+  }
+  if (mp && t.method === 'survival') {
+    wpBox.innerHTML = selectionHtml + '<b>' + esc(t.method_label || T('Survival-Analyse')) + '</b> · ' + T('Kohorten mit Stückzahl') + ' = <b>' + (mp.n_cohorts_with_exposure != null ? mp.n_cohorts_with_exposure : '–')
+      + '</b> · ' + T('Verkaufte Einheiten (Summe)') + ' = <b>' + fmtNum(mp.total_exposure_units) + '</b>'
+      + (mp.used_fallback_curve ? '<span class="badge-fallback">' + T('Rückfallkurve (unreife Teilmenge)') + '</span>' : '')
+      + ' · ' + T('Vergleich Chain-Ladder-Rückstellung:') + ' <b>' + fmtNum(cl.total_reserve_native) + ' ' + esc(e.native_currency)
+      + ' (' + fmtNum(cl.total_reserve_eur) + ' EUR)</b>';
+  } else if (mp && t.method === 'chain_ladder') {
+    wpBox.innerHTML = selectionHtml + '<b>' + esc(t.method_label || T('Chain-Ladder')) + '</b> · '
+      + T('Entwicklungsfaktoren siehe Tabelle unten (Chain-Ladder-Vergleich) – identisch, da Chain-Ladder hier sowohl primäre Methode als auch Vergleichsrechnung ist.');
+  } else if (mp) {
+    wpBox.innerHTML = selectionHtml + '<b>' + esc(t.method_label || T('Weibull-Näherung')) + '</b> · ' + T('β (Form) =') + ' <b>' + mp.beta + '</b> · ' + T('η (Skala) =') + ' <b>' + mp.eta + '</b> ' + T('Monate') + ' · '
+      + 'R² = <b>' + (mp.r_squared != null ? mp.r_squared : '–') + '</b> · ' + T('Stützpunkte') + ' = ' + (mp.n_fit_points != null ? mp.n_fit_points : '–')
+      + (mp.used_fallback_params ? '<span class="badge-fallback">' + T('Rückfallwerte (Credibility-Blending)') + '</span>' : '')
+      + ' · ' + T('Vergleich Chain-Ladder-Rückstellung:') + ' <b>' + fmtNum(cl.total_reserve_native) + ' ' + esc(e.native_currency)
+      + ' (' + fmtNum(cl.total_reserve_eur) + ' EUR)</b>';
+  } else {
+    wpBox.innerHTML = selectionHtml + '⚠ ' + esc(t.fit_warning || T('Keine primäre Methode verfügbar für diesen Buchungskreis.'));
+  }
+
+  var eraRows = Object.keys(e.by_era || {}).map(function(era) {
+    var ee = e.by_era[era];
+    return '<tr><td><b>' + esc(era) + '</b></td><td>' + fmtNum(ee.total_reported_native) + '</td>'
+      + '<td>' + fmtNum(ee.total_estimated_ultimate_native) + '</td>'
+      + '<td>' + fmtNum(ee.total_reserve_native) + ' ' + esc(e.native_currency) + '</td>'
+      + '<td>' + fmtNum(ee.total_reserve_eur) + ' EUR</td>'
+      + '<td>' + (ee.share_of_reserve_native_pct != null ? ee.share_of_reserve_native_pct + ' %' : '–') + '</td></tr>';
+  });
+  document.getElementById('tbl-era').innerHTML = eraRows.join('') || '<tr><td colspan="6" style="text-align:center;color:var(--muted)">Keine Daten</td></tr>';
+
+  renderEraTags();
+  renderCohorts();
+}
+
+function renderEraTags() {
+  var e = currentEntity();
+  if (!e) return;
+  var eras = Object.keys(e.by_era || {});
+  var html = '<span class="era-tag' + (_selectedEra === 'total' ? ' active' : '') + '" data-era="total" onclick="selectEra(\'total\', this)">' + T('Gesamt') + '</span>';
+  eras.forEach(function(era) {
+    html += '<span class="era-tag' + (_selectedEra === era ? ' active' : '') + '" data-era="' + esc(era) + '" onclick="selectEra(' + JSON.stringify(era) + ', this)">' + esc(era) + '</span>';
+  });
+  document.getElementById('era-tags').innerHTML = html;
+}
+
+function selectEra(era, el) {
+  _selectedEra = era;
+  document.querySelectorAll('#era-tags .era-tag').forEach(function(t){ t.classList.remove('active'); });
+  if (el) el.classList.add('active');
+  renderCohorts();
+}
+
+function renderCohorts() {
+  var e = currentEntity();
+  var bodyWb = document.getElementById('tbl-cohorts-wb');
+  var bodyCl = document.getElementById('tbl-cohorts-cl');
+  var devFactorsEl = document.getElementById('cl-dev-factors');
+  if (!e) { bodyWb.innerHTML = bodyCl.innerHTML = ''; devFactorsEl.textContent = ''; return; }
+
+  var divider = document.getElementById('primary-method-divider');
+  if (divider) divider.textContent = T('Primäre Methode: ') + ((e.total || {}).method_label || '–');
+
+  var scopeWb = _selectedEra === 'total' ? e.total : (e.by_era || {})[_selectedEra];
+  if (!scopeWb || !scopeWb.cohorts || !scopeWb.cohorts.length) {
+    bodyWb.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--muted)">Keine Daten für diese Ära</td></tr>';
+  } else {
+    bodyWb.innerHTML = scopeWb.cohorts.map(function(c) {
+      return '<tr><td>' + esc(c.cohort_sale_month) + '</td><td>' + c.development_month + '</td>'
+        + '<td>' + fmtNum(c.reported_to_date_native) + '</td><td>' + c.reporting_fraction_at_maturity + '</td>'
+        + '<td>' + fmtNum(c.estimated_ultimate_native) + '</td><td><b>' + fmtNum(c.reserve_native) + '</b></td></tr>';
+    }).join('');
+  }
+
+  var clRoot = e.chain_ladder_comparison || {};
+  var scopeCl = _selectedEra === 'total' ? clRoot.total : (clRoot.by_era || {})[_selectedEra];
+  if (!scopeCl || !scopeCl.cohorts || !scopeCl.cohorts.length) {
+    bodyCl.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--muted)">Keine Daten für diese Ära</td></tr>';
+    devFactorsEl.textContent = '';
+  } else {
+    bodyCl.innerHTML = scopeCl.cohorts.map(function(c) {
+      return '<tr><td>' + esc(c.cohort_sale_month) + '</td><td>' + c.development_month + '</td>'
+        + '<td>' + fmtNum(c.reported_to_date_native) + '</td><td>' + c.development_factor_to_ultimate + '</td>'
+        + '<td>' + fmtNum(c.estimated_ultimate_native) + '</td><td><b>' + fmtNum(c.reserve_native) + '</b></td></tr>';
+    }).join('');
+    var factors = scopeCl.development_factors || {};
+    var parts = Object.keys(factors).sort(function(a,b){ return Number(a)-Number(b); }).map(function(k) {
+      return T('Mon.') + k + ': ' + factors[k];
+    });
+    devFactorsEl.textContent = T('Entwicklungsfaktoren je Reifegrad –') + ' ' + (parts.join(' · ') || '–');
+  }
+}
+
+function exportReport(fmt) {
+  var lang = (window.YCONN_I18N && window.YCONN_I18N.getLang()) || 'de';
+  var url = _ORCH + '/warranty/ifrs-provision/export?format=' + fmt + '&lang=' + lang;
+  window.open(url, '_blank');
+}
+
+async function loadIfrsProvision() {
+  try {
+    var r = await fetch(_ORCH + '/warranty/ifrs-provision');
+    var d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.detail || ('HTTP ' + r.status));
+    if (d.error) throw new Error(d.error);
+    _ifrsData = d;
+
+    document.getElementById('disclaimer-box').textContent = '⚠ ' + (d.disclaimer || '');
+
+    var g = d.group_total_eur || {};
+    document.getElementById('kpi-g-reported').textContent = fmtNum(g.total_reported_eur) + ' EUR';
+    document.getElementById('kpi-g-ultimate').textContent = fmtNum(g.total_estimated_ultimate_eur) + ' EUR';
+    document.getElementById('kpi-g-reserve').textContent = fmtNum(g.total_reserve_eur) + ' EUR';
+    document.getElementById('kpi-g-sub').textContent = (g.n_buchungskreise || 0) + ' ' + T('Buchungskreis(e)') + ' · ' + T('Stand') + ' ' + esc(d.as_of)
+      + ' · ' + T('Dauer') + ' ' + d.warranty_period_months + ' ' + T('Monate');
+    document.getElementById('kpi-g-cl').textContent = fmtNum(g.chain_ladder_total_reserve_eur) + ' EUR';
+
+    renderBkOverview();
+
+    var codes = Object.keys(d.by_buchungskreis || {});
+    _selectedBk = codes.length ? codes[0] : null;
+    _selectedEra = 'total';
+    renderBkPills();
+    renderBkDetail();
+  } catch (e) {
+    var sb = document.getElementById('status-bar');
+    sb.textContent = '⚠ ' + T('IFRS-Rückstellung konnte nicht geladen werden:') + ' ' + e.message;
+    sb.className = 'error';
+    sb.style.display = 'block';
+  }
+}
+
+(function init() { loadIfrsProvision(); })();
+</script>
+
+</body>
+</html>

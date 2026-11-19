@@ -443,19 +443,19 @@ async function loadStats() {
     ['Robots',          r.core_robots],
     ['Tasks',           r.core_tasks],
     ['Runs',            r.core_runs],
-    ['SAP-Benutzer',    r.core_sap_users],
-    ['Payroll-Importe', r.core_payroll_imports],
-    ['Rechnungen',      r.core_invoice_records],
+    [T('SAP-Benutzer'),    r.core_sap_users],
+    [T('Payroll-Importe'), r.core_payroll_imports],
+    [T('Rechnungen'),      r.core_invoice_records],
   ];
   document.getElementById('stats-core').innerHTML = CORE.map(([l, v]) =>
     `<div class="stat-box"><div class="stat-val">${v ?? '–'}</div><div class="stat-label">${l}</div></div>`
   ).join('');
   const W3 = [
-    ['Buchungs-Audits', r.three_w_answers],
-    ['Wissensbasis',    r.knowledge_items],
-    ['Lernmuster',      r.learning_patterns],
-    ['Vorschläge',      r.structure_suggestions],
-    ['App-Regeln (DB)', r.governance_rules],
+    [T('Buchungs-Audits'), r.three_w_answers],
+    [T('Wissensbasis'),    r.knowledge_items],
+    [T('Lernmuster'),      r.learning_patterns],
+    [T('Vorschläge'),      r.structure_suggestions],
+    [T('App-Regeln (DB)'), r.governance_rules],
   ];
   document.getElementById('stats-3w').innerHTML = W3.map(([l, v]) =>
     `<div class="stat-box"><div class="stat-val" style="color:#a78bfa;">${v ?? '–'}</div><div class="stat-label">${l}</div></div>`
@@ -474,7 +474,7 @@ async function loadAudit() {
   const rows = await fetch(url).then(r => r.json()).catch(() => []);
   const tbody = document.getElementById('audit-body');
   if (!rows.length) {
-    tbody.innerHTML = `<tr><td colspan="8" class="empty">Keine Einträge vorhanden.<br>Einträge entstehen automatisch nach SAP-Buchungen.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="8" class="empty">${T('Keine Einträge vorhanden. Einträge entstehen automatisch nach SAP-Buchungen.')}</td></tr>`;
     return;
   }
   tbody.innerHTML = rows.map(r => `
@@ -504,7 +504,7 @@ async function loadKnowledge() {
   const rows = await fetch(url).then(r => r.json()).catch(() => []);
   const tbody = document.getElementById('know-body');
   if (!rows.length) {
-    tbody.innerHTML = `<tr><td colspan="6" class="empty">Keine Einträge. Wissensbasis wird durch Buchungsvorgänge automatisch befüllt.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="6" class="empty">${T('Keine Einträge. Wissensbasis wird durch Buchungsvorgänge automatisch befüllt.')}</td></tr>`;
     return;
   }
   tbody.innerHTML = rows.map(r => `
@@ -527,7 +527,7 @@ async function loadRules() {
   const rows = await fetch(url).then(r => r.json()).catch(() => []);
   const tbody = document.getElementById('rules-body');
   if (!rows.length) {
-    tbody.innerHTML = `<tr><td colspan="6" class="empty">Keine Regeln geladen. Orchestrator prüfen.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="6" class="empty">${T('Keine Regeln geladen. Orchestrator prüfen.')}</td></tr>`;
     return;
   }
   tbody.innerHTML = rows.map(r => `
@@ -559,7 +559,7 @@ async function loadSuggestions() {
   const rows = await fetch(url).then(r => r.json()).catch(() => []);
   const tbody = document.getElementById('sug-body');
   if (!rows.length) {
-    tbody.innerHTML = `<tr><td colspan="6" class="empty">Keine Vorschläge.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="6" class="empty">${T('Keine Vorschläge.')}</td></tr>`;
     return;
   }
   tbody.innerHTML = rows.map(r => `
@@ -571,10 +571,10 @@ async function loadSuggestions() {
       <td style="font-size:11px;white-space:nowrap;">${fmtDt(r.proposed_at)}</td>
       <td style="white-space:nowrap;">
         ${r.status === 'open' ? `
-          <button onclick="decideSuggestion(${r.id},'accepted')" style="background:rgba(16,185,129,.15);color:#10b981;border:1px solid rgba(16,185,129,.3);border-radius:5px;padding:3px 8px;font-size:11px;cursor:pointer;font-family:inherit;">✓ Akzeptieren</button>
-          <button onclick="decideSuggestion(${r.id},'rejected')" style="background:rgba(239,68,68,.1);color:#ef4444;border:1px solid rgba(239,68,68,.2);border-radius:5px;padding:3px 8px;font-size:11px;cursor:pointer;font-family:inherit;">✗ Ablehnen</button>
+          <button onclick="decideSuggestion(${r.id},'accepted')" style="background:rgba(16,185,129,.15);color:#10b981;border:1px solid rgba(16,185,129,.3);border-radius:5px;padding:3px 8px;font-size:11px;cursor:pointer;font-family:inherit;">${T('✓ Akzeptieren')}</button>
+          <button onclick="decideSuggestion(${r.id},'rejected')" style="background:rgba(239,68,68,.1);color:#ef4444;border:1px solid rgba(239,68,68,.2);border-radius:5px;padding:3px 8px;font-size:11px;cursor:pointer;font-family:inherit;">${T('✗ Ablehnen')}</button>
         ` : '–'}
-        ${r.status === 'accepted' ? `<button onclick="decideSuggestion(${r.id},'done')" style="background:rgba(31,111,235,.15);color:#79b8ff;border:1px solid rgba(31,111,235,.3);border-radius:5px;padding:3px 8px;font-size:11px;cursor:pointer;font-family:inherit;">✓ Erledigt</button>` : ''}
+        ${r.status === 'accepted' ? `<button onclick="decideSuggestion(${r.id},'done')" style="background:rgba(31,111,235,.15);color:#79b8ff;border:1px solid rgba(31,111,235,.3);border-radius:5px;padding:3px 8px;font-size:11px;cursor:pointer;font-family:inherit;">${T('✓ Erledigt')}</button>` : ''}
       </td>
     </tr>
   `).join('');
@@ -592,7 +592,7 @@ async function submitSuggestion() {
     priority: parseInt(document.getElementById('sug-priority').value),
     proposed_by: AUTH.user?.sap_username || 'user',
   };
-  if (!body.title) { alert('Bitte einen Titel eingeben.'); return; }
+  if (!body.title) { alert(T('Bitte einen Titel eingeben.')); return; }
   await fetch(`${API}/3w/suggestions`, {
     method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)
   });
@@ -615,7 +615,7 @@ async function loadPatterns() {
   const rows = await fetch(url).then(r => r.json()).catch(() => []);
   const tbody = document.getElementById('pat-body');
   if (!rows.length) {
-    tbody.innerHTML = `<tr><td colspan="5" class="empty">Noch keine Lernmuster erkannt.<br>Entsteht automatisch nach mehreren Buchungszyklen.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="5" class="empty">${T('Noch keine Lernmuster erkannt. Entsteht automatisch nach mehreren Buchungszyklen.')}</td></tr>`;
     return;
   }
   tbody.innerHTML = rows.map(r => `
@@ -649,7 +649,7 @@ function statusBadge(s) {
 }
 function sugStatusBadge(s) {
   const map = {open:'badge-info',accepted:'badge-ok',rejected:'badge-err',done:'badge-muted'};
-  const lbl = {open:'Offen',accepted:'Akzeptiert',rejected:'Abgelehnt',done:'Erledigt'};
+  const lbl = {open:T('Offen'),accepted:T('Akzeptiert'),rejected:T('Abgelehnt'),done:T('Erledigt')};
   return `<span class="badge ${map[s] || 'badge-muted'}">${lbl[s] || esc(s)}</span>`;
 }
 function catBadge(cat) {

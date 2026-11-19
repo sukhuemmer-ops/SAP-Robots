@@ -9,8 +9,8 @@ if exist "__pycache__\handlers.cpython-*.pyc" (
     echo     Kein alter Cache gefunden.
 )
 echo.
-echo === Abhängigkeiten prüfen (anthropic, openai) ===
-".venv\Scripts\pip.exe" install anthropic openai -q --disable-pip-version-check 2>nul
+echo === Abhängigkeiten prüfen (anthropic, openai, paramiko, reportlab) ===
+".venv\Scripts\pip.exe" install anthropic openai paramiko reportlab -q --disable-pip-version-check 2>nul
 echo.
 echo === Cockpit-Bridge startet ===
 echo === Strg+C zum Stoppen ===

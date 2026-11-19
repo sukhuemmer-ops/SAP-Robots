@@ -276,10 +276,7 @@ code{background:var(--bg3);padding:1px 6px;border-radius:4px;font-size:12px;colo
 </section>
 
 <section id="verbindungen">
-  <div class="warn">
-    <b>Sicherheitshinweis:</b> Hier nur die Vault-Referenz eintragen (z. B. <code>env://SAP_PASSWORD</code> oder <code>azure-kv://...</code>).
-    Echte Passwoerter gehoeren in die <code>.env</code> auf der Worker-VM oder in einen Secret-Store.
-  </div>
+  <div class="warn"><b>Sicherheitshinweis:</b> Hier nur die Vault-Referenz eintragen (z. B. env://SAP_PASSWORD oder azure-kv://...). Echte Passwoerter gehoeren in die .env auf der Worker-VM oder in einen Secret-Store.</div>
   <div class="grid" id="connsGrid"></div>
 </section>
 
@@ -442,27 +439,27 @@ function checkBridge(){
   var text = document.getElementById("modeText");
   var dot = document.getElementById("modeDot");
   var chipText = document.getElementById("modeChipText");
-  bar.className = "modebar sim"; icon.textContent = "..."; text.textContent = "Pruefe Bridge...";
+  bar.className = "modebar sim"; icon.textContent = "..."; text.textContent = T("Pruefe Bridge...");
   if (dot) { dot.className = "status-dot checking"; }
-  if (chipText) chipText.textContent = "Pruefe...";
+  if (chipText) chipText.textContent = T("Pruefe...");
   fetch(BRIDGE_URL + "/health", { method:"GET" })
     .then(function(r){ return r.ok ? r.json() : Promise.reject(r.statusText); })
     .then(function(data){
       REAL_MODE = true;
       bar.className = "modebar real";
-      icon.textContent = "ECHT-MODUS";
-      text.innerHTML = "Bridge auf <code>" + BRIDGE_URL + "</code> - SAP: <code>" + esc(data.sap_host||"?") + "</code>, User: <code>" + esc(data.sap_user||"?") + "</code>, Mandant: <code>" + esc(data.sap_client||"?") + "</code> &middot; " + data.handlers.length + " Handler verfuegbar";
-      log("ok", "Bridge verbunden. Handler: " + data.handlers.join(", "));
+      icon.textContent = T("ECHT-MODUS");
+      text.innerHTML = T("Bridge auf") + " <code>" + BRIDGE_URL + "</code> - SAP: <code>" + esc(data.sap_host||"?") + "</code>, " + T("User:") + " <code>" + esc(data.sap_user||"?") + "</code>, " + T("Mandant:") + " <code>" + esc(data.sap_client||"?") + "</code> &middot; " + data.handlers.length + " " + T("Handler verfuegbar");
+      log("ok", T("Bridge verbunden. Handler:") + " " + data.handlers.join(", "));
       if (dot) { dot.className = "status-dot connected"; }
-      if (chipText) chipText.textContent = "Verbunden";
+      if (chipText) chipText.textContent = T("Verbunden");
     })
     .catch(function(err){
       REAL_MODE = false;
       bar.className = "modebar sim";
-      icon.textContent = "SIM-MODUS";
-      text.innerHTML = "Bridge nicht erreichbar. Starte <code>Bridge starten.bat</code> fuer echte SAP-Calls. Klicks simulieren bis dahin.";
+      icon.textContent = T("SIM-MODUS");
+      text.innerHTML = T("Bridge nicht erreichbar. Starte") + " <code>Bridge starten.bat</code> " + T("fuer echte SAP-Calls. Klicks simulieren bis dahin.");
       if (dot) { dot.className = "status-dot"; }
-      if (chipText) chipText.textContent = "SIM-Modus";
+      if (chipText) chipText.textContent = T("SIM-Modus");
     });
 }
 
@@ -477,15 +474,15 @@ function renderOverview(){
   ROBOTS.forEach(function(r){
     var ts = state.tasks.filter(function(t){ return t.robot===r.id; });
     var conns = state.connections.filter(function(c){ return c.robots.indexOf(r.id)>=0; });
-    var connsHtml = conns.length ? conns.map(function(c){ return "<span class=\"env " + c.env + "\">" + esc(c.name) + "</span>"; }).join(" ") : "<span style=\"color:#8b949e\">keine</span>";
+    var connsHtml = conns.length ? conns.map(function(c){ return "<span class=\"env " + c.env + "\">" + esc(c.name) + "</span>"; }).join(" ") : "<span style=\"color:#8b949e\">" + T("keine") + "</span>";
     var div = document.createElement("div");
     div.className = "card";
     div.innerHTML =
       "<h3><span class=\"badge " + r.id + "\">" + r.id + "</span> " + esc(r.name) + "</h3>" +
       "<div style=\"color:#8b949e;font-size:12px;margin-bottom:8px\">" + esc(r.domain) + "</div>" +
-      "<div class=\"stats\"><div><b>" + ts.length + "</b>Aufgaben</div><div><b>" + conns.length + "</b>Verbindungen</div></div>" +
-      "<div style=\"font-size:12px;margin-bottom:10px\">Verbindungen: " + connsHtml + "</div>" +
-      "<button class=\"primary small\" onclick=\"runRobot('" + r.id + "')\">Alle starten</button>";
+      "<div class=\"stats\"><div><b>" + ts.length + "</b>" + T("Aufgaben") + "</div><div><b>" + conns.length + "</b>" + T("Verbindungen") + "</div></div>" +
+      "<div style=\"font-size:12px;margin-bottom:10px\">" + T("Verbindungen:") + " " + connsHtml + "</div>" +
+      "<button class=\"primary small\" onclick=\"runRobot('" + r.id + "')\">" + T("Alle starten") + "</button>";
     g.appendChild(div);
   });
 }
@@ -495,7 +492,7 @@ function runRobot(rid){
   ts.forEach(function(t, i){
     setTimeout(function(){ runTaskById(t.id, true); }, i*500);
   });
-  toast("Robot-" + rid + " gestartet: " + ts.length + " Aufgaben", "info");
+  toast("Robot-" + rid + " " + T("gestartet:") + " " + ts.length + " " + T("Aufgaben"), "info");
 }
 
 // ---------- Aufgaben ----------
@@ -511,23 +508,23 @@ function renderTasks(){
         "<input type=\"text\" value=\"" + esc(t.params[k]) + "\" onchange=\"updateParam(" + realIdx + ", '" + esc(k).replace(/'/g,"\\'") + "', this.value)\"></div>";
     });
     var wfHtml = workflow.length ? "<ol style=\"margin:6px 0;padding-left:20px;font-size:12px;color:#8b949e\">" +
-      workflow.map(function(s){ return "<li>" + esc(s) + "</li>"; }).join("") + "</ol>" : "";
+      workflow.map(function(s){ return "<li>" + esc(T(s)) + "</li>"; }).join("") + "</ol>" : "";
     var implBadge = hasHandler(t.method, t.tcode)
-      ? "<span class=\"badge real\">implementiert</span>"
-      : "<span class=\"badge sim\">nur Simulation</span>";
+      ? "<span class=\"badge real\">" + T("implementiert") + "</span>"
+      : "<span class=\"badge sim\">" + T("nur Simulation") + "</span>";
     var div = document.createElement("div");
     div.className = "card";
     div.innerHTML =
       "<div style=\"display:flex;justify-content:space-between;align-items:flex-start\">" +
-        "<div><h3>" + esc(t.name) + "</h3>" +
+        "<div><h3>" + esc(T(t.name)) + "</h3>" +
         "<div style=\"font-size:12px;color:#8b949e\"><code>" + esc(t.tcode) + "</code> &middot; " + esc(t.method) + " &middot; " + implBadge + "</div></div>" +
         "<span class=\"badge " + t.robot + "\">" + t.robot + "</span>" +
       "</div>" +
-      "<details><summary>Parameter (" + Object.keys(t.params||{}).length + ")</summary>" + paramsHtml + "</details>" +
-      "<details><summary>Workflow (" + workflow.length + " Schritte)</summary>" + wfHtml + "</details>" +
+      "<details><summary>" + T("Parameter") + " (" + Object.keys(t.params||{}).length + ")</summary>" + paramsHtml + "</details>" +
+      "<details><summary>" + T("Workflow") + " (" + workflow.length + " " + T("Schritte") + ")</summary>" + wfHtml + "</details>" +
       "<div id=\"result-" + t.id + "\"></div>" +
       "<div class=\"row\" style=\"margin-top:10px\">" +
-        "<button class=\"primary small\" onclick=\"runTaskById('" + t.id + "')\">Start</button>" +
+        "<button class=\"primary small\" onclick=\"runTaskById('" + t.id + "')\">" + T("Start") + "</button>" +
       "</div>";
     box.appendChild(div);
   });
@@ -540,15 +537,15 @@ function updateParam(idx, key, val){
 function runTaskById(id, batch){
   var t = state.tasks.filter(function(x){ return x.id===id; })[0]; if (!t) return;
   var resultBox = document.getElementById("result-" + t.id);
-  if (resultBox) resultBox.innerHTML = "<div class=\"result sim\">Laeuft...</div>";
-  log("info", "Start: " + t.robot + " / " + t.name + " (" + t.tcode + ", " + t.method + ")");
+  if (resultBox) resultBox.innerHTML = "<div class=\"result sim\">" + T("Laeuft...") + "</div>";
+  log("info", T("Start:") + " " + t.robot + " / " + T(t.name) + " (" + t.tcode + ", " + t.method + ")");
 
   if (!REAL_MODE){
     // Simulation
     setTimeout(function(){
-      log("info", "Simulation abgeschlossen: " + t.name);
-      if (resultBox) resultBox.innerHTML = "<div class=\"result sim\">Simulation (Bridge nicht aktiv). Starte Bridge starten.bat fuer echten Lauf.</div>";
-      if (!batch) toast("Simulation: " + t.name, "info");
+      log("info", T("Simulation abgeschlossen:") + " " + T(t.name));
+      if (resultBox) resultBox.innerHTML = "<div class=\"result sim\">" + T("Simulation (Bridge nicht aktiv). Starte Bridge starten.bat fuer echten Lauf.") + "</div>";
+      if (!batch) toast(T("Simulation:") + " " + T(t.name), "info");
     }, 800);
     return;
   }
@@ -560,7 +557,7 @@ function runTaskById(id, batch){
   })
   .then(function(r){ return r.json(); })
   .then(function(data){
-    log(data.status==="ok"?"ok":"err", t.name + ": " + (data.message||""));
+    log(data.status==="ok"?"ok":"err", T(t.name) + ": " + (data.message||""));
     if (resultBox){
       if (data.status === "ok"){
         var msg = esc(data.message||"OK");
@@ -571,20 +568,20 @@ function runTaskById(id, batch){
             "<a href=\"" + BRIDGE_URL + "/reports/" + fileMatch[0] + "\" target=\"_blank\">" + fileMatch[0] + "</a>");
         }
         resultBox.innerHTML = "<div class=\"result ok\"><b>OK</b> " + msg + "</div>";
-        if (!batch) toast(t.name + " erfolgreich", "ok");
+        if (!batch) toast(T(t.name) + " " + T("erfolgreich"), "ok");
       } else if (data.status === "not-implemented"){
-        resultBox.innerHTML = "<div class=\"result sim\"><b>Nicht implementiert</b> " + esc(data.message||"") + "</div>";
-        if (!batch) toast(t.name + ": Handler fehlt", "info");
+        resultBox.innerHTML = "<div class=\"result sim\"><b>" + T("Nicht implementiert") + "</b> " + esc(data.message||"") + "</div>";
+        if (!batch) toast(T(t.name) + ": " + T("Handler fehlt"), "info");
       } else {
-        resultBox.innerHTML = "<div class=\"result err\"><b>FEHLER</b> " + esc(data.message||"") + "</div>";
-        if (!batch) toast(t.name + " fehlgeschlagen", "err");
+        resultBox.innerHTML = "<div class=\"result err\"><b>" + T("FEHLER") + "</b> " + esc(data.message||"") + "</div>";
+        if (!batch) toast(T(t.name) + " " + T("fehlgeschlagen"), "err");
       }
     }
   })
   .catch(function(err){
-    log("err", t.name + ": Bridge-Fehler: " + err);
-    if (resultBox) resultBox.innerHTML = "<div class=\"result err\">Bridge-Fehler: " + esc(String(err)) + "</div>";
-    if (!batch) toast("Bridge-Fehler", "err");
+    log("err", T(t.name) + ": " + T("Bridge-Fehler:") + " " + err);
+    if (resultBox) resultBox.innerHTML = "<div class=\"result err\">" + T("Bridge-Fehler:") + " " + esc(String(err)) + "</div>";
+    if (!batch) toast(T("Bridge-Fehler"), "err");
   });
 }
 
@@ -612,11 +609,11 @@ function renderConns(){
         "<div style=\"font-size:12px;color:#8b949e\">" + esc(typLabel) + "</div></div>" +
         "<span class=\"env " + c.env + "\">" + c.env + "</span>" +
       "</div>" +
-      "<details><summary>Konfigurationsfelder (" + Object.keys(c.fields).length + ")</summary>" + fieldsHtml + "</details>" +
-      "<details><summary>Zuordnung Robots</summary><div style=\"padding:6px 0\">" + robotsHtml + "</div></details>" +
+      "<details><summary>" + T("Konfigurationsfelder") + " (" + Object.keys(c.fields).length + ")</summary>" + fieldsHtml + "</details>" +
+      "<details><summary>" + T("Zuordnung Robots") + "</summary><div style=\"padding:6px 0\">" + robotsHtml + "</div></details>" +
       "<div id=\"check-" + c.id + "\"></div>" +
       "<div class=\"row\" style=\"margin-top:10px\">" +
-        "<button class=\"primary small\" onclick=\"testConn(" + idx + ")\">Verbindung pruefen</button>" +
+        "<button class=\"primary small\" onclick=\"testConn(" + idx + ")\">" + T("Verbindung pruefen") + "</button>" +
       "</div>";
     g.appendChild(div);
   });
@@ -636,46 +633,46 @@ function testConn(idx){
   // 1. Lokale Konfig-Checks
   var checks = [];
   if (c.typ === "RFC"){
-    checks.push(["Host gesetzt", !!(c.fields["ASHOST"] || c.fields["MSHOST"])]);
-    checks.push(["Mandant gesetzt", !!c.fields["CLIENT"]]);
-    checks.push(["Service-User", !!c.fields["Service-User"]]);
-    checks.push(["Vault-Referenz", c.fields["Passwort-Vault-Ref"] && c.fields["Passwort-Vault-Ref"].indexOf("://")>0]);
-    if (c.env==="PRD") checks.push(["SNC in PRD", c.fields["SNC aktiviert"]==="Ja"]);
+    checks.push([T("Host gesetzt"), !!(c.fields["ASHOST"] || c.fields["MSHOST"])]);
+    checks.push([T("Mandant gesetzt"), !!c.fields["CLIENT"]]);
+    checks.push([T("Service-User"), !!c.fields["Service-User"]]);
+    checks.push([T("Vault-Referenz"), c.fields["Passwort-Vault-Ref"] && c.fields["Passwort-Vault-Ref"].indexOf("://")>0]);
+    if (c.env==="PRD") checks.push([T("SNC in PRD"), c.fields["SNC aktiviert"]==="Ja"]);
   } else if (c.typ === "GUI"){
-    checks.push(["SAPLogon-Verbindung", !!c.fields["SAPLogon-Verbindung"]]);
-    checks.push(["Scripting Client", c.fields["Scripting auf Client"]==="Aktiviert"]);
-    checks.push(["Service-User", !!c.fields["Service-User"]]);
-    checks.push(["Vault-Referenz", c.fields["Passwort-Vault-Ref"] && c.fields["Passwort-Vault-Ref"].indexOf("://")>0]);
+    checks.push([T("SAPLogon-Verbindung"), !!c.fields["SAPLogon-Verbindung"]]);
+    checks.push([T("Scripting Client"), c.fields["Scripting auf Client"]==="Aktiviert"]);
+    checks.push([T("Service-User"), !!c.fields["Service-User"]]);
+    checks.push([T("Vault-Referenz"), c.fields["Passwort-Vault-Ref"] && c.fields["Passwort-Vault-Ref"].indexOf("://")>0]);
   } else if (c.typ === "OData"){
-    checks.push(["Basis-URL https", c.fields["Basis-URL"] && c.fields["Basis-URL"].indexOf("https")===0]);
-    checks.push(["Auth-Methode", !!c.fields["Auth-Methode"]]);
-    checks.push(["Secret-Ref", c.fields["Secret-Vault-Ref"] && c.fields["Secret-Vault-Ref"].indexOf("://")>0]);
-    if (c.env==="PRD") checks.push(["TLS PRD", c.fields["TLS-Validierung"]==="Ja"]);
+    checks.push([T("Basis-URL https"), c.fields["Basis-URL"] && c.fields["Basis-URL"].indexOf("https")===0]);
+    checks.push([T("Auth-Methode"), !!c.fields["Auth-Methode"]]);
+    checks.push([T("Secret-Ref"), c.fields["Secret-Vault-Ref"] && c.fields["Secret-Vault-Ref"].indexOf("://")>0]);
+    if (c.env==="PRD") checks.push([T("TLS PRD"), c.fields["TLS-Validierung"]==="Ja"]);
   }
   var allOk = true;
   var html = "<div style=\"margin-top:10px\">" + checks.map(function(ch){
     if (!ch[1]) allOk = false;
-    return "<div class=\"check " + (ch[1]?"check-ok":"check-bad") + "\">" + (ch[1]?"OK":"FEHLER") + " - " + esc(ch[0]) + "</div>";
+    return "<div class=\"check " + (ch[1]?"check-ok":"check-bad") + "\">" + (ch[1]?T("OK"):T("FEHLER")) + " - " + esc(ch[0]) + "</div>";
   }).join("") + "</div>";
   box.innerHTML = html;
-  log(allOk?"ok":"err", c.name + ": " + (allOk?"Konfig-Checks OK":"Konfig-Check fehlgeschlagen"));
+  log(allOk?"ok":"err", c.name + ": " + (allOk?T("Konfig-Checks OK"):T("Konfig-Check fehlgeschlagen")));
 
   // 2. Echter RFC-Ping wenn Bridge da
   if (REAL_MODE && c.typ === "RFC"){
-    box.innerHTML += "<div class=\"result sim\">Sende RFC_PING ueber Bridge...</div>";
+    box.innerHTML += "<div class=\"result sim\">" + T("Sende RFC_PING ueber Bridge...") + "</div>";
     fetch(BRIDGE_URL + "/test_rfc", { method:"POST" })
       .then(function(r){ return r.json(); })
       .then(function(data){
         var cls = data.status==="ok" ? "ok" : "err";
-        box.innerHTML = html + "<div class=\"result " + cls + "\"><b>" + (data.status==="ok"?"RFC OK":"RFC FEHLER") + "</b> " + esc(data.message||"") + "</div>";
+        box.innerHTML = html + "<div class=\"result " + cls + "\"><b>" + (data.status==="ok"?T("RFC OK"):T("RFC FEHLER")) + "</b> " + esc(data.message||"") + "</div>";
         log(data.status==="ok"?"ok":"err", c.name + " RFC_PING: " + (data.message||""));
-        toast(c.name + ": " + (data.status==="ok"?"RFC OK":"RFC FEHLER"), data.status==="ok"?"ok":"err");
+        toast(c.name + ": " + (data.status==="ok"?T("RFC OK"):T("RFC FEHLER")), data.status==="ok"?"ok":"err");
       })
       .catch(function(err){
-        box.innerHTML = html + "<div class=\"result err\">Bridge-Fehler: " + esc(String(err)) + "</div>";
+        box.innerHTML = html + "<div class=\"result err\">" + T("Bridge-Fehler:") + " " + esc(String(err)) + "</div>";
       });
   } else {
-    toast(c.name + ": " + (allOk?"Konfig OK":"Konfig-Fehler") + (REAL_MODE?"":" (Bridge nicht aktiv)"), allOk?"ok":"err");
+    toast(c.name + ": " + (allOk?T("Konfig OK"):T("Konfig-Fehler")) + (REAL_MODE?"":" " + T("(Bridge nicht aktiv)")), allOk?"ok":"err");
   }
 }
 
@@ -683,14 +680,14 @@ function testConn(idx){
 function refreshReports(){
   var ul = document.getElementById("reportsList");
   if (!REAL_MODE){
-    ul.innerHTML = "<li>Bridge nicht aktiv. Starte 'Bridge starten.bat' und klicke 'Aktualisieren'.</li>";
+    ul.innerHTML = "<li>" + T("Bridge nicht aktiv. Starte 'Bridge starten.bat' und klicke 'Aktualisieren'.") + "</li>";
     return;
   }
-  ul.innerHTML = "<li>Lade...</li>";
+  ul.innerHTML = "<li>" + T("Lade...") + "</li>";
   fetch(BRIDGE_URL + "/reports")
     .then(function(r){ return r.json(); })
     .then(function(data){
-      if (!data.files.length){ ul.innerHTML = "<li>Noch keine Reports.</li>"; return; }
+      if (!data.files.length){ ul.innerHTML = "<li>" + T("Noch keine Reports.") + "</li>"; return; }
       ul.innerHTML = data.files.map(function(f){
         var dt = new Date(f.mtime).toLocaleString("de-DE");
         var kb = Math.round(f.size/1024);
@@ -698,21 +695,21 @@ function refreshReports(){
       }).join("");
     })
     .catch(function(err){
-      ul.innerHTML = "<li>Fehler: " + esc(String(err)) + "</li>";
+      ul.innerHTML = "<li>" + T("Fehler:") + " " + esc(String(err)) + "</li>";
     });
 }
 
 // ---------- Logs ----------
 function renderLogs(){
   var box = document.getElementById("logBox");
-  if (!state.logs.length){ box.textContent = "Keine Logs."; return; }
+  if (!state.logs.length){ box.textContent = T("Keine Logs."); return; }
   box.innerHTML = state.logs.map(function(l){
     var color = l.level==="ok"?"#4ade80":l.level==="err"?"#f87171":"#60a5fa";
     return "<span style=\"color:#94a3b8\">[" + l.ts + "]</span> <span style=\"color:" + color + "\">" + esc(l.msg) + "</span>";
   }).join("\n");
 }
 
-function clearLogs(){ if (!confirm("Logs leeren?")) return; state.logs = []; save(); renderLogs(); }
+function clearLogs(){ if (!confirm(T("Logs leeren?"))) return; state.logs = []; save(); renderLogs(); }
 
 // init
 renderOverview();

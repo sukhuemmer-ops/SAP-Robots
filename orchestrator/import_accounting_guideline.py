@@ -7,9 +7,14 @@ Ausführen: python import_accounting_guideline.py
 Voraussetzung: Orchestrator läuft auf localhost:8000
 """
 import json, requests, time
+from pathlib import Path
 
-BASE = "http://localhost:8000"
+BASE = "https://localhost:8000"
 TIMEOUT = 30
+
+# Self-signiertes Orchestrator-Zertifikat (gen_cert.py, Projektstamm)
+_CERT_PATH = Path(__file__).resolve().parent.parent / "cert.pem"
+VERIFY = str(_CERT_PATH) if _CERT_PATH.exists() else True
 
 RECORDS = [
   {
@@ -767,7 +772,7 @@ def main():
     for i, rec in enumerate(RECORDS, 1):
         payload = {k: v for k, v in rec.items() if not k.startswith("_")}
         try:
-            r = requests.post(f"{BASE}/knowledge", json=payload, timeout=TIMEOUT)
+            r = requests.post(f"{BASE}/knowledge", json=payload, timeout=TIMEOUT, verify=VERIFY)
             if r.status_code in (200, 201):
                 data = r.json()
                 key_to_id[rec["key"]] = data["id"]
@@ -801,6 +806,7 @@ def main():
             try:
                 r = requests.patch(
                     f"{BASE}/knowledge/universe/{child_id}",
+                    verify=VERIFY,
                     json={"body_json": None},  # Relation nur im body_json gespeichert
                     timeout=TIMEOUT
                 )
@@ -813,6 +819,7 @@ def main():
     try:
         r = requests.get(
             f"{BASE}/knowledge?source_module=accounting_guideline&limit=200",
+            verify=VERIFY,
             timeout=TIMEOUT
         )
         items = r.json()

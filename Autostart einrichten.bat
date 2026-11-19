@@ -55,7 +55,7 @@ echo   - YCONN_Orchestrator  (Port 8000) nach 10 Sekunden
 echo   - YCONN_Bridge        (Port 8765) nach 20 Sekunden
 echo.
 echo   Tipp: Nach Einrichtung PC neu starten und pruefen:
-echo   http://localhost:8000/cockpit/startseite.html
+echo   https://localhost:8000/cockpit/startseite.html
 echo  ============================================================
 echo.
 

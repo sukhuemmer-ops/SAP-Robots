@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<script>
+if(location.protocol==='file:'){
+  var _fn=(location.pathname.split('/').pop()||location.pathname.split('\\').pop());
+  location.replace('http://localhost:8000/cockpit/'+_fn+location.search+location.hash);
+}
+</script>
+<title>YCONN | Gewährleistung – R+D-Feedback</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--navy:#17365D;--blue:#2F75B5;--teal:#6d28d9;--teal-l:#8b5cf6;
+      --bg:#F4F7FB;--white:#fff;--line:#D9E2F0;--muted:#6B7A99;
+      --ok:#1E7E34;--err:#C0392B;--warn:#856404;}
+html,body{height:100%;font-family:"Segoe UI",Arial,sans-serif;font-size:14px;background:var(--bg);}
+.sidebar{width:250px;background:linear-gradient(180deg,#17365D 0%,#204C78 100%);color:white;
+  padding:22px 16px;position:fixed;top:36px;left:0;bottom:0;overflow-y:auto;z-index:100;}
+.brand{font-weight:800;font-size:27px;letter-spacing:1px;padding:4px 10px 22px;
+  border-bottom:1px solid rgba(255,255,255,.16);color:#fff;}
+.brand span{color:#7FD7D7;}
+.nav{margin-top:22px;}
+.nav a{display:flex;align-items:center;gap:11px;padding:12px 13px;margin:5px 0;
+  color:#E8F0F8;text-decoration:none;border-radius:9px;font-size:14px;font-weight:500;transition:.15s;}
+.nav a:hover:not(.active){background:rgba(255,255,255,.10);color:#fff;}
+.nav a.active{background:#fff;color:var(--navy);font-weight:700;}
+.nav-grp{display:block;font-size:10px;text-transform:uppercase;color:rgba(255,255,255,.45);
+  padding:10px 13px 3px;letter-spacing:.5px;}
+.content{margin-left:250px;padding:24px 28px;min-height:100vh;}
+.page-header{margin-bottom:20px;display:flex;align-items:flex-end;justify-content:space-between;flex-wrap:wrap;gap:10px;}
+.page-header h1{font-size:22px;color:var(--navy);font-weight:800;}
+.page-header p{color:var(--muted);font-size:13px;margin-top:3px;}
+.export-bar{display:flex;align-items:center;gap:6px;}
+.export-label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin-right:2px;}
+.export-btn{background:var(--white);border:1px solid var(--line);color:var(--navy);padding:7px 13px;
+  border-radius:8px;font-size:12px;font-weight:600;cursor:pointer;transition:.15s;white-space:nowrap;}
+.export-btn:hover{background:var(--teal);color:#fff;border-color:var(--teal);}
+#status-bar{padding:10px 16px;border-radius:8px;font-size:13px;margin-bottom:18px;
+  display:none;font-weight:500;}
+#status-bar.success{background:#E6F4EA;color:var(--ok);}
+#status-bar.error{background:#FDECEA;color:var(--err);}
+#status-bar.info{background:#EAF3FF;color:var(--teal);}
+.panel{background:var(--white);border:1px solid var(--line);border-radius:12px;margin-bottom:20px;}
+.panel-head{padding:14px 20px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;}
+.panel-head h2{font-size:14px;color:var(--navy);font-weight:700;}
+.panel-body{padding:20px;}
+.tbl-wrap{overflow-x:auto;}
+table{width:100%;border-collapse:collapse;font-size:12px;}
+th{padding:8px 10px;text-align:left;background:#F5F0FF;color:var(--navy);font-size:11px;
+  font-weight:700;text-transform:uppercase;letter-spacing:.04em;border-bottom:2px solid var(--line);
+  white-space:nowrap;}
+td{padding:7px 10px;border-bottom:1px solid #F0F4F8;color:#333;vertical-align:middle;}
+tr:hover td{background:#FAF5FF;}
+.grid-2{display:grid;grid-template-columns:1fr 1fr;gap:20px;}
+@media (max-width:1100px){.grid-2{grid-template-columns:1fr;}}
+.notice{padding:12px 16px;border-radius:8px;font-size:12px;line-height:1.5;margin-bottom:16px;}
+.notice.info{background:#EFF6FF;border:1px solid #BFDBFE;color:#1E3A8A;}
+</style>
+</head>
+<body>
+
+<aside class="sidebar">
+  <div class="brand">Y<span>CONN</span></div>
+  <div class="nav">
+    <a href="startseite.html">← Startseite</a>
+    <div class="nav-grp">Gewährleistung</div>
+    <a id="navlink-uebersicht" href="gewaehrleistung.html">⛓️ Übersicht</a>
+    <a id="navlink-rd" href="gewaehrleistung-rd.html" class="active">🔬 R+D-Feedback</a>
+    <a id="navlink-sales" href="gewaehrleistung-sales.html">🤝 Sales-Argument</a>
+    <a id="navlink-kunde" href="gewaehrleistung-kunde.html">💶 Kunde-Argument</a>
+    <a id="navlink-ifrs" href="gewaehrleistung-ifrs.html">📐 IFRS-Rückstellung</a>
+  </div>
+</aside>
+
+<div class="content">
+  <div class="page-header">
+    <div>
+      <h1>🔬 R+D-Feedback</h1>
+      <p>Welche Bauteile/Fehlerbilder häufen sich – zur Ursachen- und Lösungsfindung</p>
+    </div>
+    <div class="export-bar">
+      <span class="export-label">Export:</span>
+      <button class="export-btn" onclick="exportReport('xlsx')">⬇ Excel</button>
+      <button class="export-btn" onclick="exportReport('docx')">⬇ Word</button>
+      <button class="export-btn" onclick="exportReport('pdf')">⬇ PDF</button>
+    </div>
+  </div>
+
+  <div id="status-bar"></div>
+
+  <div class="notice info">ℹ️ "DTC je Bauteilkategorie" zeigt die häufigsten OBD-Fehlercodes je Bauteil – Codes wie P0016/P0017 (Nocken-/Kurbelwellen-Korrelation) sind ein typisches technisches Symptom einer Kettenlängung/-verschleiß und können als zusätzlicher Hinweis für die Ursachenanalyse dienen.</div>
+
+  <div class="grid-2">
+    <div class="panel">
+      <div class="panel-head"><h2>🔧 Top Bauteilkategorien</h2></div>
+      <div class="panel-body tbl-wrap"><table>
+        <thead><tr><th>Kategorie</th><th>Fälle</th><th>Ø Nutzungsdauer (Mon.)</th><th>Ø Laufleistung (km)</th></tr></thead>
+        <tbody id="tbl-part-category"></tbody>
+      </table></div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><h2>⚙️ Top Einzelbauteile</h2></div>
+      <div class="panel-body tbl-wrap"><table>
+        <thead><tr><th>Bauteil</th><th>Fälle</th><th>Ø Nutzungsdauer (Mon.)</th><th>Ø Laufleistung (km)</th></tr></thead>
+        <tbody id="tbl-cause-part-name"></tbody>
+      </table></div>
+    </div>
+  </div>
+
+  <div class="grid-2">
+    <div class="panel">
+      <div class="panel-head"><h2>🧩 Top Fehlerbilder (Phenomenon-Code)</h2></div>
+      <div class="panel-body tbl-wrap"><table>
+        <thead><tr><th>Code</th><th>Fälle</th><th>Ø Nutzungsdauer (Mon.)</th><th>Ø Laufleistung (km)</th></tr></thead>
+        <tbody id="tbl-phenomenon"></tbody>
+      </table></div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><h2>🛠️ Top Arbeitscodes</h2></div>
+      <div class="panel-body tbl-wrap"><table>
+        <thead><tr><th>Code</th><th>Fälle</th><th>Ø Nutzungsdauer (Mon.)</th><th>Ø Laufleistung (km)</th></tr></thead>
+        <tbody id="tbl-main-work-code"></tbody>
+      </table></div>
+    </div>
+  </div>
+
+  <div class="grid-2">
+    <div class="panel">
+      <div class="panel-head"><h2>🏎️ Top Motortypen</h2></div>
+      <div class="panel-body tbl-wrap"><table>
+        <thead><tr><th>Motortyp</th><th>Fälle</th><th>Ø Nutzungsdauer (Mon.)</th><th>Ø Laufleistung (km)</th></tr></thead>
+        <tbody id="tbl-engine-type"></tbody>
+      </table></div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><h2>🚘 Top Fahrzeugtypen</h2></div>
+      <div class="panel-body tbl-wrap"><table>
+        <thead><tr><th>Fahrzeugtyp</th><th>Fälle</th><th>Ø Nutzungsdauer (Mon.)</th><th>Ø Laufleistung (km)</th></tr></thead>
+        <tbody id="tbl-vehicle-name"></tbody>
+      </table></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head"><h2>📟 Häufigste DTC-Fehlercodes je Bauteilkategorie</h2></div>
+    <div class="panel-body tbl-wrap"><table>
+      <thead><tr><th>Bauteilkategorie</th><th>DTC-Code</th><th>Fälle</th></tr></thead>
+      <tbody id="tbl-dtc"></tbody>
+    </table></div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head"><h2>📈 Fallzahl-Trend je Meldeperiode</h2></div>
+    <div class="panel-body tbl-wrap"><table>
+      <thead><tr><th>Periode</th><th>Fälle</th></tr></thead>
+      <tbody id="tbl-trend"></tbody>
+    </table></div>
+  </div>
+
+</div>
+
+<script src="i18n.js"></script>
+<script src="cockpit-bar.js"></script>
+
+<script>
+var _ORCH = window.location.origin.replace(':8765',':8000');
+
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function(c) {
+    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+  });
+}
+function fmtNum(n) {
+  if (n == null) return '–';
+  return Number(n).toLocaleString('de-DE', { maximumFractionDigits: 1 });
+}
+
+function fillTop(elId, rows) {
+  document.getElementById(elId).innerHTML = (rows || []).map(function(r) {
+    return '<tr><td>' + esc(r.key || '—') + '</td><td>' + fmtNum(r.claims) + '</td>'
+      + '<td>' + fmtNum(r.avg_months_of_use) + '</td><td>' + fmtNum(r.avg_mileage) + '</td></tr>';
+  }).join('') || '<tr><td colspan="4" style="text-align:center;color:var(--muted)">' + T('Keine Daten') + '</td></tr>';
+}
+
+function exportReport(fmt) {
+  var lang = (window.YCONN_I18N && window.YCONN_I18N.getLang()) || 'de';
+  window.open(_ORCH + '/warranty/rd-feedback/export?format=' + fmt + '&lang=' + lang, '_blank');
+}
+
+async function loadRdFeedback() {
+  try {
+    var r = await fetch(_ORCH + '/warranty/rd-feedback?limit_top=20');
+    var d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.detail || ('HTTP ' + r.status));
+
+    fillTop('tbl-part-category', d.top_part_categories);
+    fillTop('tbl-cause-part-name', d.top_cause_part_names);
+    fillTop('tbl-phenomenon', d.top_phenomenon_codes);
+    fillTop('tbl-main-work-code', d.top_main_work_codes);
+    fillTop('tbl-engine-type', d.top_engine_types);
+    fillTop('tbl-vehicle-name', d.top_vehicle_names);
+
+    document.getElementById('tbl-dtc').innerHTML = (d.dtc_by_part_category || []).map(function(r) {
+      return '<tr><td>' + esc(r.part_category || '—') + '</td><td>' + esc(r.dtc) + '</td><td>' + fmtNum(r.claims) + '</td></tr>';
+    }).join('') || '<tr><td colspan="3" style="text-align:center;color:var(--muted)">' + T('Keine Daten') + '</td></tr>';
+
+    document.getElementById('tbl-trend').innerHTML = (d.claims_trend_by_period || []).map(function(r) {
+      return '<tr><td>' + esc(r.period) + '</td><td>' + fmtNum(r.claims) + '</td></tr>';
+    }).join('') || '<tr><td colspan="2" style="text-align:center;color:var(--muted)">' + T('Keine Daten') + '</td></tr>';
+  } catch (e) {
+    var sb = document.getElementById('status-bar');
+    sb.textContent = '⚠ ' + T('R+D-Feedback konnte nicht geladen werden:') + ' ' + e.message;
+    sb.className = 'error';
+    sb.style.display = 'block';
+  }
+}
+
+(function init() { loadRdFeedback(); })();
+</script>
+
+</body>
+</html>

@@ -1120,27 +1120,27 @@ function checkBridge(){
   var text = document.getElementById("modeText");
   var dot = document.getElementById("modeDot");
   var chipText = document.getElementById("modeChipText");
-  bar.className = "modebar sim"; icon.textContent = "..."; text.textContent = "Pruefe Bridge...";
+  bar.className = "modebar sim"; icon.textContent = "..."; text.textContent = T("Pruefe Bridge...");
   if (dot) { dot.className = "status-dot checking"; }
-  if (chipText) chipText.textContent = "Pruefe...";
+  if (chipText) chipText.textContent = T("Pruefe...");
   fetch(BRIDGE_URL + "/health", { method:"GET" })
     .then(function(r){ return r.ok ? r.json() : Promise.reject(r.statusText); })
     .then(function(data){
       REAL_MODE = true;
       bar.className = "modebar real";
-      icon.textContent = "ECHT-MODUS";
-      text.innerHTML = "Bridge auf <code>" + BRIDGE_URL + "</code> - SAP: <code>" + esc(data.sap_host||"?") + "</code>, User: <code>" + esc(data.sap_user||"?") + "</code>, Mandant: <code>" + esc(data.sap_client||"?") + "</code> &middot; " + data.handlers.length + " Handler verfuegbar";
-      log("ok", "Bridge verbunden. Handler: " + data.handlers.join(", "));
+      icon.textContent = T("ECHT-MODUS");
+      text.innerHTML = T("Bridge auf") + " <code>" + BRIDGE_URL + "</code> - SAP: <code>" + esc(data.sap_host||"?") + "</code>, " + T("User:") + " <code>" + esc(data.sap_user||"?") + "</code>, " + T("Mandant:") + " <code>" + esc(data.sap_client||"?") + "</code> &middot; " + data.handlers.length + " " + T("Handler verfuegbar");
+      log("ok", T("Bridge verbunden. Handler:") + " " + data.handlers.join(", "));
       if (dot) { dot.className = "status-dot connected"; }
-      if (chipText) chipText.textContent = "Verbunden";
+      if (chipText) chipText.textContent = T("Verbunden");
     })
     .catch(function(err){
       REAL_MODE = false;
       bar.className = "modebar sim";
-      icon.textContent = "SIM-MODUS";
-      text.innerHTML = "Bridge nicht erreichbar. Starte <code>Bridge starten.bat</code> fuer echte SAP-Calls. Klicks simulieren bis dahin.";
+      icon.textContent = T("SIM-MODUS");
+      text.innerHTML = T("Bridge nicht erreichbar. Starte") + " <code>Bridge starten.bat</code> " + T("fuer echte SAP-Calls. Klicks simulieren bis dahin.");
       if (dot) { dot.className = "status-dot"; }
-      if (chipText) chipText.textContent = "SIM-Modus";
+      if (chipText) chipText.textContent = T("SIM-Modus");
     });
 }
 
@@ -1293,12 +1293,12 @@ function renderLoans(){
     var s = sums[c];
     return "<div class=\"card\" style=\"padding:10px 14px\"><div style=\"color:#8b949e;font-size:11px\">"+c+"</div>"+
       "<div style=\"font-size:18px;font-weight:700;color:#58a6ff\">"+fmtNum(s.residual,0)+"</div>"+
-      "<div style=\"font-size:11px;color:#8b949e\">"+s.count+" Darlehen / urspr. "+fmtNum(s.amount,0)+"</div></div>";
+      "<div style=\"font-size:11px;color:#8b949e\">"+s.count+" "+T("Darlehen / urspr.")+" "+fmtNum(s.amount,0)+"</div></div>";
   }).join("");
 
   // Ergebniszähler
   var cntEl = document.getElementById('loanFilterCount');
-  if (cntEl) cntEl.textContent = list.length + ' von ' + LOANS.length + ' Darlehen';
+  if (cntEl) cntEl.textContent = list.length + ' ' + T('von') + ' ' + LOANS.length + ' ' + T('Darlehen');
 
   var tb = document.querySelector("#loansTable tbody"); tb.innerHTML = "";
 
@@ -1315,7 +1315,7 @@ function renderLoans(){
     var hasRepay  = !!(_repayData && _repayData[l.nr] && _repayData[l.nr].length);
     var tr = document.createElement("tr");
     tr.style.cursor = 'pointer';
-    tr.title = 'Zeile klicken → direkt Zinsplan berechnen';
+    tr.title = T('Zeile klicken → direkt Zinsplan berechnen');
     // Hover-Effekt per Klasse wäre sauberer, aber inline reicht hier
     tr.onmouseenter = function(){ this.style.background='rgba(31,111,235,.08)'; };
     tr.onmouseleave = function(){ this.style.background=''; };
@@ -1373,7 +1373,7 @@ function _saveEdits(){ localStorage.setItem(_LOANS_EDIT_KEY, JSON.stringify(_loa
 // ── Bearbeiten ──────────────────────────────────────────────
 function openLoanEdit(nr){
   var l = LOANS.find(function(x){ return x.nr === nr; }); if (!l) return;
-document.getElementById('leTitle').textContent = 'Darlehen ' + nr + ' bearbeiten';
+document.getElementById('leTitle').textContent = T('Darlehen') + ' ' + nr + ' ' + T('bearbeiten');
   document.getElementById('leOrigNr').value  = nr;
   document.getElementById('leNr').value      = l.nr;
   document.getElementById('leCocode').value  = l.cocode   || '';
@@ -1398,7 +1398,7 @@ function closeLoanEdit(){
 function saveLoanEdit(onlySave){
   var origNr = document.getElementById('leOrigNr').value;
   var newNr  = (document.getElementById('leNr').value || '').trim();
-  if (!newNr){ alert('Loan-Nr. darf nicht leer sein.'); return; }
+  if (!newNr){ alert(T('Loan-Nr. darf nicht leer sein.')); return; }
 
   var updated = {
     nr:       newNr,
@@ -1425,7 +1425,7 @@ function saveLoanEdit(onlySave){
 
   closeLoanEdit();
   renderLoans();
-  toast('Darlehen ' + newNr + ' gespeichert.', 'ok');
+  toast(T('Darlehen') + ' ' + newNr + ' ' + T('gespeichert.'), 'ok');
 
   if (!onlySave) {
     setTimeout(function(){ openLoanPickerFor(newNr); }, 200);
@@ -1436,13 +1436,13 @@ function saveLoanEdit(onlySave){
 function deleteLoan(nr){
   var l = LOANS.find(function(x){ return x.nr === nr; });
   if (!l) return;
-  if (!confirm('Darlehen ' + nr + ' (' + (l.borrower||'') + ') wirklich löschen?\n\nAktion kann durch Seiten-Reload rückgängig gemacht werden.')) return;
+  if (!confirm(T('Darlehen') + ' ' + nr + ' (' + (l.borrower||'') + ') ' + T('wirklich löschen?') + '\n\n' + T('Aktion kann durch Seiten-Reload rückgängig gemacht werden.'))) return;
   var idx = LOANS.findIndex(function(x){ return x.nr === nr; });
   if (idx >= 0) LOANS.splice(idx, 1);
   _loanEdits[nr] = '__deleted__';
   _saveEdits();
   renderLoans();
-  toast('Darlehen ' + nr + ' gelöscht.', 'warn');
+  toast(T('Darlehen') + ' ' + nr + ' ' + T('gelöscht.'), 'warn');
 }
 
 // ══════════════════════════════════════════════════════════════
@@ -1461,7 +1461,7 @@ function openRepayModal(nr){
   var l = LOANS.find(function(x){ return x.nr === nr; });
   if (!l) return;
   _repayTargetNr = nr;
-  document.getElementById('rmTitle').textContent = 'Darlehen ' + nr + ' – ' + (l.borrower || '');
+  document.getElementById('rmTitle').textContent = T('Darlehen') + ' ' + nr + ' – ' + (l.borrower || '');
   _updateRepayResidualDisplay(l);
   document.getElementById('rmBetrag').value = '';
   document.getElementById('rmCcy').value    = l.currency || 'EUR';
@@ -1487,7 +1487,7 @@ function _updateRepayResidualDisplay(l){
   }, 0);
   var el = document.getElementById('rmResidual');
   if (el) el.textContent = fmtNum(l.residual, 0) + ' ' + l.currency +
-    (totalSameCcy > 0 ? '  (gesamt getilgt: ' + fmtNum(totalSameCcy, 0) + ' ' + l.currency + ')' : '');
+    (totalSameCcy > 0 ? '  (' + T('gesamt getilgt:') + ' ' + fmtNum(totalSameCcy, 0) + ' ' + l.currency + ')' : '');
 }
 
 function renderRepayHistory(nr){
@@ -1528,7 +1528,7 @@ function renderRepayHistory(nr){
     return '<strong style="color:#10b981">'+fmtNum(totalByCcy[c],0)+' '+c+'</strong>';
   });
   var sumEl = document.getElementById('rmHistSummary');
-  if (sumEl) sumEl.innerHTML = 'Gesamt getilgt: ' + sumParts.join(' + ');
+  if (sumEl) sumEl.innerHTML = T('Gesamt getilgt:') + ' ' + sumParts.join(' + ');
 }
 
 function saveRepayment(andCalc){
@@ -1560,7 +1560,7 @@ function saveRepayment(andCalc){
   _updateRepayResidualDisplay(l);
   renderRepayHistory(nr);
   renderLoans();
-  toast('Rückzahlung ' + fmtNum(betrag,0) + ' ' + ccy + ' am ' + date + ' gespeichert.', 'ok');
+  toast(T('Rückzahlung') + ' ' + fmtNum(betrag,0) + ' ' + ccy + ' ' + T('am') + ' ' + date + ' ' + T('gespeichert.'), 'ok');
 
   if (andCalc) {
     closeRepayModal();
@@ -1572,7 +1572,7 @@ function deleteRepayment(nr, idx){
   var entries = _repayData[nr];
   if (!entries || !entries[idx]) return;
   var e = entries[idx];
-  if (!confirm('Rückzahlung ' + fmtNum(e.betrag,0) + ' ' + e.ccy + ' vom ' + e.date + ' wirklich entfernen?')) return;
+  if (!confirm(T('Rückzahlung') + ' ' + fmtNum(e.betrag,0) + ' ' + e.ccy + ' ' + T('vom') + ' ' + e.date + ' ' + T('wirklich entfernen?'))) return;
 
   var l = LOANS.find(function(x){ return x.nr === nr; });
   if (l && e.ccy === l.currency) {
@@ -1589,7 +1589,7 @@ function deleteRepayment(nr, idx){
   _updateRepayResidualDisplay(l);
   renderRepayHistory(nr);
   renderLoans();
-  toast('Rückzahlung entfernt.', 'warn');
+  toast(T('Rückzahlung entfernt.'), 'warn');
 }
 
 function openZinsplanAfterRepay(nr){
@@ -1618,10 +1618,10 @@ function populateCalcLoanPicker() {
   var today = new Date().toISOString().slice(0,10);
   LOANS.forEach(function(l) {
     var expired = l.end && l.end < today;
-    var label = 'Nr.' + l.nr + '  ·  ' + (l.borrower || l.cocode) +
+    var label = T('Nr.') + l.nr + '  ·  ' + (l.borrower || l.cocode) +
                 '  ·  ' + fmtNum(l.residual || l.amount, 0) + ' ' + l.currency +
                 '  ·  ' + (l.rate ? l.rate.toFixed(2) + '%' : '–') +
-                (expired ? '  [abgelaufen]' : '');
+                (expired ? '  ' + T('[abgelaufen]') : '');
     var opt = document.createElement('option');
     opt.value = l.nr;
     opt.textContent = label;
@@ -1644,12 +1644,12 @@ function onCalcLoanPick() {
   var l = LOANS.find(function(x){ return x.nr === nr; });
   if (l) {
     document.getElementById('lcInfoStrip').style.display = '';
-    document.getElementById('lcInfoNr').textContent        = 'Nr. ' + l.nr;
+    document.getElementById('lcInfoNr').textContent        = T('Nr.') + ' ' + l.nr;
     document.getElementById('lcInfoBorrower').textContent  = l.borrower || l.cocode || '';
     document.getElementById('lcInfoAmount').textContent    = fmtNum(l.amount, 0) + ' ' + l.currency;
     document.getElementById('lcInfoResidual').textContent  = fmtNum(l.residual || l.amount, 0) + ' ' + l.currency;
     document.getElementById('lcInfoRate').textContent      = (l.rate ? l.rate.toFixed(2) : '–') + ' %';
-    document.getElementById('lcInfoEnd').textContent       = l.end ? l.start + ' → ' + l.end : l.start + ' (offen)';
+    document.getElementById('lcInfoEnd').textContent       = l.end ? l.start + ' → ' + l.end : l.start + ' ' + T('(offen)');
   }
   // Make sure calc view is visible
   var calcDiv = document.getElementById('loanCalc');
@@ -1698,18 +1698,18 @@ function renderCalcRepayList(nr) {
           'style="background:none;border:none;color:#6e7681;cursor:pointer;font-size:14px;padding:0 4px">✕</button>' +
         '</div>';
     }).join('') +
-    '<div style="padding:6px 0;color:#10b981;font-size:12px;font-weight:700">Summe Tilgungen: ' + fmtNum(total,2) + '</div>';
+    '<div style="padding:6px 0;color:#10b981;font-size:12px;font-weight:700">' + T('Summe Tilgungen:') + ' ' + fmtNum(total,2) + '</div>';
   } catch(e) { panel.style.display = 'none'; }
 }
 
 function editCurrentCalcLoan() {
   var nr = (document.getElementById('lcPickNr') || {}).value || document.getElementById('lcNr').value;
-  if (nr && nr !== 'NEU') openLoanEdit(nr); else alert('Kein Darlehen ausgewählt.');
+  if (nr && nr !== 'NEU') openLoanEdit(nr); else alert(T('Kein Darlehen ausgewählt.'));
 }
 
 function repayCurrentCalcLoan() {
   var nr = (document.getElementById('lcPickNr') || {}).value || document.getElementById('lcNr').value;
-  if (nr && nr !== 'NEU') openRepayModal(nr); else alert('Kein Darlehen ausgewählt.');
+  if (nr && nr !== 'NEU') openRepayModal(nr); else alert(T('Kein Darlehen ausgewählt.'));
 }
 
 function loadLoanFromOverview(){
@@ -1788,12 +1788,12 @@ function selectLoanPicker(nr){
     esc(l.borrower)+' &nbsp;·&nbsp; '+
     '<span style="color:#10b981;font-weight:700">'+fmtNum(l.residual,0)+' '+esc(l.currency)+'</span> '+
     '&nbsp;·&nbsp; '+fmtNum(l.rate,2)+' % &nbsp;·&nbsp; '+
-    (l.end ? l.end : 'endfällig');
+    (l.end ? l.end : T('endfällig'));
   if (repEl) repEl.value = l.repay || 0;
 }
 
 function confirmLoanPick(){
-  if (!_lpSelected) { alert('Bitte zuerst ein Darlehen auswählen.'); return; }
+  if (!_lpSelected) { alert(T('Bitte zuerst ein Darlehen auswählen.')); return; }
   var repay = parseFloat((document.getElementById('lpRepay')||{}).value) || 0;
   closeLoanPicker();
   loadLoanIntoCalcWithRepay(_lpSelected, repay);
@@ -1974,7 +1974,7 @@ function calcLoan(){
       _kpiCell('Darlehen', '<span style="color:#58a6ff;font-size:16px;font-weight:800">'+esc(nr)+'</span>') +
       _kpiCell('Darlehensnehmer', esc(borrower)) +
       _kpiCell('Restschuld / Basis', '<span style="color:#10b981;font-weight:700">'+fmtNum(amount,2)+' '+esc(ccy)+'</span>') +
-      _kpiCell('Zinssatz', rate+' % ('+basis+' Tage)') +
+      _kpiCell('Zinssatz', rate+' % ('+basis+' '+T('Tage')+')') +
       _kpiCell('Berechnung', esc(startLabel)) +
       _kpiCell('Enddatum', endStr ? endStr : '<span style="color:#6e7681">offen / endfällig</span>') +
       _kpiCell('Zinsen gesamt (Zukunft)', '<span style="color:#f59e0b;font-weight:700">'+fmtNum(totalZins,2)+' '+esc(ccy)+'</span>') +
@@ -1986,7 +1986,7 @@ function calcLoan(){
       '<th style="padding:8px 10px;text-align:left;color:#8b949e;font-weight:600;white-space:nowrap">Von</th>' +
       '<th style="padding:8px 10px;text-align:left;color:#8b949e;font-weight:600;white-space:nowrap">Bis</th>' +
       '<th style="padding:8px 6px;text-align:right;color:#8b949e;font-weight:600">Tage</th>' +
-      '<th style="padding:8px 10px;text-align:right;color:#f59e0b;font-weight:600">Zinsen ('+esc(ccy)+')</th>' +
+      '<th style="padding:8px 10px;text-align:right;color:#f59e0b;font-weight:600">'+T('Zinsen')+' ('+esc(ccy)+')</th>' +
       '<th style="padding:8px 10px;text-align:right;color:#8b949e;font-weight:600">Regeltilgung</th>' +
       '<th style="padding:8px 10px;text-align:right;color:#10b981;font-weight:600">Sondertilgung</th>' +
       '<th style="padding:8px 10px;text-align:right;color:#8b949e;font-weight:600">Rate gesamt</th>' +
@@ -2019,7 +2019,7 @@ function calcLoan(){
   try {
     resEl.innerHTML = out;
   } catch(err) {
-    resEl.innerHTML = '<div class="card" style="color:#ef4444;padding:16px">Fehler beim Rendern: ' + err.message + '</div>';
+    resEl.innerHTML = '<div class="card" style="color:#ef4444;padding:16px">' + T('Fehler beim Rendern:') + ' ' + err.message + '</div>';
   }
   window._lastCalcRows = rows;
   window._lastCalcMeta = { nr:nr, lender:lender, borrower:borrower, amount:amount, ccy:ccy, rate:rate };
@@ -2040,8 +2040,8 @@ function terminateLoan() {
   var res  = parseFloat(document.getElementById('lcTermResidual').value);
   if (isNaN(res)) res = 0;
 
-  if (!nr || nr === 'NEU') { alert('Kein Darlehen ausgewählt.'); return; }
-  if (!date) { alert('Bitte letzten Zinstag angeben.'); return; }
+  if (!nr || nr === 'NEU') { alert(T('Kein Darlehen ausgewählt.')); return; }
+  if (!date) { alert(T('Bitte letzten Zinstag angeben.')); return; }
 
   var l = LOANS.find(function(x){ return x.nr === nr; });
   if (!l) return;
@@ -2057,7 +2057,7 @@ function terminateLoan() {
   _saveEdits();
 
   var hint = document.getElementById('lcTermHint');
-  if (hint) hint.textContent = '✓ Darlehen ' + nr + ' beendet zum ' + date + ' – Restschuld: ' + fmtNum(res,2) + ' ' + l.currency;
+  if (hint) hint.textContent = '✓ ' + T('Darlehen') + ' ' + nr + ' ' + T('beendet zum') + ' ' + date + ' – ' + T('Restschuld:') + ' ' + fmtNum(res,2) + ' ' + l.currency;
 
   // Sync fields
   document.getElementById('lcEnd').value    = date;
@@ -2073,10 +2073,10 @@ function terminateLoan() {
 // ── Stammdaten-Felder direkt im Rechner speichern ─────────────────────────────
 function saveCalcField(field) {
   var nr = document.getElementById('lcNr').value.trim();
-  if (!nr || nr === 'NEU') { alert('Kein Darlehen ausgewählt.'); return; }
+  if (!nr || nr === 'NEU') { alert(T('Kein Darlehen ausgewählt.')); return; }
 
   var l = LOANS.find(function(x){ return x.nr === nr; });
-  if (!l) { alert('Darlehen nicht gefunden.'); return; }
+  if (!l) { alert(T('Darlehen nicht gefunden.')); return; }
 
   if (!_loanEdits[nr]) _loanEdits[nr] = Object.assign({}, l);
 
@@ -2084,20 +2084,20 @@ function saveCalcField(field) {
     var val = document.getElementById('lcEditEnd').value;
     _loanEdits[nr].end = val;
     l.end = val;
-    document.getElementById('lcEditEndHint').textContent = '✓ Gespeichert: ' + (val || 'offen');
+    document.getElementById('lcEditEndHint').textContent = T('✓ Gespeichert:') + ' ' + (val || T('offen'));
     document.getElementById('lcEnd').value = val;
-    document.getElementById('lcInfoEnd').textContent = l.start + ' → ' + (val || 'offen');
+    document.getElementById('lcInfoEnd').textContent = l.start + ' → ' + (val || T('offen'));
   } else if (field === 'repay') {
     var val2 = parseFloat(document.getElementById('lcEditRepay').value) || 0;
     _loanEdits[nr].repay = val2;
     l.repay = val2;
-    document.getElementById('lcEditRepayHint').textContent = '✓ Gespeichert: ' + fmtNum(val2,2) + ' monatlich';
+    document.getElementById('lcEditRepayHint').textContent = T('✓ Gespeichert:') + ' ' + fmtNum(val2,2) + ' ' + T('monatlich');
     document.getElementById('lcRepay').value = val2;
   } else if (field === 'residual') {
     var val3 = parseFloat(document.getElementById('lcEditResidual').value) || 0;
     _loanEdits[nr].residual = val3;
     l.residual = val3;
-    document.getElementById('lcEditResidualHint').textContent = '✓ Gespeichert: ' + fmtNum(val3,2) + ' ' + l.currency;
+    document.getElementById('lcEditResidualHint').textContent = T('✓ Gespeichert:') + ' ' + fmtNum(val3,2) + ' ' + l.currency;
     document.getElementById('lcAmount').value = val3;
     document.getElementById('lcInfoResidual').textContent = fmtNum(val3,0) + ' ' + l.currency;
   }
@@ -2116,8 +2116,8 @@ function addCalcRepayment() {
   var ccy  = document.getElementById('lcNewRepCcy').value;
   var note = document.getElementById('lcNewRepNote').value.trim();
 
-  if (!nr || nr === 'NEU') { alert('Kein Darlehen ausgewählt.'); return; }
-  if (!date || amt <= 0)   { alert('Bitte Datum und Betrag angeben.'); return; }
+  if (!nr || nr === 'NEU') { alert(T('Kein Darlehen ausgewählt.')); return; }
+  if (!date || amt <= 0)   { alert(T('Bitte Datum und Betrag angeben.')); return; }
 
   // In _repayData speichern
   if (!_repayData[nr]) _repayData[nr] = [];
@@ -2154,8 +2154,8 @@ function addCalcRepayment() {
 function exportLoanCsv(){
   var rows = window._lastCalcRows;
   var meta = window._lastCalcMeta;
-  if (!rows || !rows.length){ alert('Bitte zuerst Plan berechnen.'); return; }
-  var hdr = 'Von;Bis;Tage;Zinsen;Tilgung;Rate;Restschuld\n';
+  if (!rows || !rows.length){ alert(T('Bitte zuerst Plan berechnen.')); return; }
+  var hdr = [T('Von'),T('Bis'),T('Tage'),T('Zinsen'),T('Tilgung'),T('Rate'),T('Restschuld')].join(';') + '\n';
   var body = rows.map(function(r){
     return [r.von, r.bis, r.tage,
       r.zinsen.toFixed(2), r.tilgung.toFixed(2), r.rate.toFixed(2), r.rest.toFixed(2)].join(';');
@@ -2186,7 +2186,7 @@ function renderRobots(){
     card.innerHTML =
       "<div style=\"font-size:18px;font-weight:700;color:var(--acc)\">"+esc(r.name)+"</div>"+
       "<div style=\"color:var(--sub);font-size:12px;margin-bottom:8px\">"+esc(r.domain)+"</div>"+
-      "<div style=\"font-size:12px;margin-bottom:10px\">"+count+" Aufgaben konfiguriert</div>"+
+      "<div style=\"font-size:12px;margin-bottom:10px\">"+count+" "+T("Aufgaben konfiguriert")+"</div>"+
       "<div class=\"row\">"+
         "<button class=\"primary small\" onclick=\"runRobot('"+r.id+"')\">&#9654; Starten</button>"+
         "<button class=\"small\" onclick=\"show('aufgaben');renderTasks('"+r.id+"')\">Aufgaben</button>"+
@@ -2210,14 +2210,14 @@ function renderTasks(rid){
   if (rid !== 'all' && rob) {
     var h = document.createElement('h3');
     h.style.gridColumn='1/-1'; h.style.marginTop='0';
-    h.textContent = rob.name + ' – Aufgaben';
+    h.textContent = rob.name + ' – ' + T('Aufgaben');
     el.appendChild(h);
   }
   ts.forEach(function(t){
     var card = document.createElement('div');
     card.className = 'card';
     card.innerHTML =
-      '<div style="font-weight:700;color:var(--acc);margin-bottom:4px">'+esc(t.name)+'</div>'+
+      '<div style="font-weight:700;color:var(--acc);margin-bottom:4px">'+esc(T(t.name))+'</div>'+
       '<div style="font-size:11px;color:var(--sub);margin-bottom:8px">'+esc(t.tcode)+' - '+esc(t.method)+'</div>'+
       '<pre style="font-size:11px;background:var(--bg3);padding:8px;border-radius:6px;overflow-x:auto;max-height:120px">'+esc(JSON.stringify(t.params,null,2))+'</pre>'+
       '<div class="row" style="margin-top:8px">'+
@@ -2229,14 +2229,14 @@ function renderTasks(rid){
 
 function runRobot(rid){
   var ts = state.tasks[rid] || DEFAULT_TASKS.filter(function(t){ return t.robot===rid; });
-  if (!ts.length){ toast('Keine Aufgaben fuer Robot '+rid,'warn'); return; }
+  if (!ts.length){ toast(T('Keine Aufgaben fuer Robot')+' '+rid,'warn'); return; }
   ts.forEach(function(t){ runTask(t, true); });
-  toast('Robot-' + rid + ' gestartet: ' + ts.length + ' Aufgaben', 'info');
+  toast('Robot-' + rid + ' ' + T('gestartet:') + ' ' + ts.length + ' ' + T('Aufgaben'), 'info');
 }
 
 function getCredentials(ctx){
   return new Promise(function(resolve, reject){
-    document.getElementById('credCtx').textContent = ctx || 'Fuer diese Aufgabe wird ein SAP-Login benoetigt.';
+    document.getElementById('credCtx').textContent = ctx || T('Fuer diese Aufgabe wird ein SAP-Login benoetigt.');
     document.getElementById('credUser').value = '';
     document.getElementById('credPw').value   = '';
     document.getElementById('credClient').value = '';
@@ -2258,19 +2258,19 @@ function getCredentials(ctx){
 
 function runTask(t, batch){
   if (!REAL_MODE){
-    log('info', '[SIM] ' + t.name + ' (' + t.tcode + ')');
-    if (!batch) toast('Simulation: ' + t.name, 'info');
+    log('info', '[SIM] ' + T(t.name) + ' (' + t.tcode + ')');
+    if (!batch) toast(T('Simulation:') + ' ' + T(t.name), 'info');
     return;
   }
   if (t.method === 'GUI'){
-    getCredentials('Aufgabe: ' + t.name).then(function(creds){
+    getCredentials(T('Aufgabe:') + ' ' + T(t.name)).then(function(creds){
       fetch(BRIDGE_URL + '/gui', {
         method:'POST',
         headers:{'Content-Type':'application/json'},
         body: JSON.stringify({ tcode:t.tcode, params:t.params, user:creds.user, pass:creds.pass, client:creds.client, background: AUTH.getGuiBg() })
       }).then(function(r){ return r.json(); }).then(function(d){
-        if (d.status==='ok'){ if (!batch) toast(t.name + ' erfolgreich', 'ok'); log('ok', t.name); }
-        else                { if (!batch) toast(t.name + ' fehlgeschlagen', 'err'); log('err', t.name+': '+d.message); }
+        if (d.status==='ok'){ if (!batch) toast(T(t.name) + ' ' + T('erfolgreich'), 'ok'); log('ok', T(t.name)); }
+        else                { if (!batch) toast(T(t.name) + ' ' + T('fehlgeschlagen'), 'err'); log('err', T(t.name)+': '+d.message); }
       }).catch(function(){ if (!batch) toast('Bridge-Fehler', 'err'); });
     }).catch(function(){ if (!batch) toast('Anmeldung abgebrochen', 'info'); });
   } else if (t.method === 'BAPI' || t.method === 'SQL' || t.method === 'Batch'){
@@ -2279,18 +2279,18 @@ function runTask(t, batch){
       headers:{'Content-Type':'application/json'},
       body: JSON.stringify({ tcode:t.tcode, params:t.params })
     }).then(function(r){ return r.json(); }).then(function(d){
-      if (d.status==='ok'){ if (!batch) toast(t.name + ' erfolgreich', 'ok'); log('ok', t.name); }
-      else                { if (!batch) toast(t.name + ' fehlgeschlagen', 'err'); log('err', t.name+': '+d.message); }
+      if (d.status==='ok'){ if (!batch) toast(T(t.name) + ' ' + T('erfolgreich'), 'ok'); log('ok', T(t.name)); }
+      else                { if (!batch) toast(T(t.name) + ' ' + T('fehlgeschlagen'), 'err'); log('err', T(t.name)+': '+d.message); }
     }).catch(function(){ if (!batch) toast('Bridge-Fehler', 'err'); });
   } else {
-    if (!batch) toast(t.name + ': Handler fehlt ('+t.method+')', 'info');
-    log('warn', t.name + ': kein Handler fuer Methode ' + t.method);
+    if (!batch) toast(T(t.name) + ': ' + T('Handler fehlt') + ' ('+t.method+')', 'info');
+    log('warn', T(t.name) + ': ' + T('kein Handler fuer Methode') + ' ' + t.method);
   }
 }
 
 function clearLogs(){
   var lb = document.getElementById('logBox');
-  if (lb) lb.innerHTML = 'Logs geleert.';
+  if (lb) lb.innerHTML = T('Logs geleert.');
 }
 
 // ── Verbindungen rendern ──────────────────────────────────────
@@ -2446,7 +2446,7 @@ function renderHistorie() {
   list.sort(function(a,b){ return _tsSort(b).localeCompare(_tsSort(a)); });
 
   var cnt = document.getElementById('hCount');
-  if (cnt) cnt.textContent = list.length + ' Einträge';
+  if (cnt) cnt.textContent = list.length + ' ' + T('Einträge');
 
   var tbody = document.getElementById('histBody');
   if (!tbody) return;
@@ -2492,8 +2492,8 @@ function renderHistorie() {
 
 function exportHistorieCsv() {
   var hist = loadBookingHistoryCC();
-  var header = ['Datum','Jahr','Monat','Nr','Buchungskreis','Gesellschaft','Konto','Gegenkonto',
-                 'BelTyp','Währung','Betrag','BelegNr','System','Status','Quelle','Benutzer','Text'];
+  var header = [T('Datum'),T('Jahr'),T('Monat'),T('Nr'),T('Buchungskreis'),T('Gesellschaft'),T('Konto'),T('Gegenkonto'),
+                 T('BelTyp'),T('Währung'),T('Betrag'),T('BelegNr'),T('System'),T('Status'),T('Quelle'),T('Benutzer'),T('Text')];
   var rows = hist.map(function(h){
     return [
       h.ts||h.date, h.yr, h.monthName, h.nr, h.bukrs||h.cocode, h.company,
@@ -2514,7 +2514,7 @@ function exportHistorieCsv() {
 function renderLogs(){
   var lb = document.getElementById('logBox'); if (!lb) return;
   var entries = state.logs || [];
-  if (!entries.length){ lb.innerHTML = 'Keine Logs vorhanden.'; return; }
+  if (!entries.length){ lb.innerHTML = T('Keine Logs vorhanden.'); return; }
   lb.innerHTML = entries.slice().reverse().map(function(e){
     var col = e.level==='ok'?'#34d399': e.level==='err'?'#f87171': e.level==='warn'?'#fbbf24':'#8b949e';
     return '<div style="border-bottom:1px solid #21262d;padding:4px 0"><span style="color:'+col+';font-weight:700">['+esc((e.level||'info').toUpperCase())+']</span> '+
@@ -2531,21 +2531,21 @@ function renderOverview(){
 function refreshReports(){
   var list = document.getElementById('reportsList'); if (!list) return;
   if (!REAL_MODE){
-    list.innerHTML = '<li style="color:#8b949e;font-size:13px">Reports nur im Echt-Modus verfügbar (Bridge nicht aktiv).</li>';
+    list.innerHTML = '<li style="color:#8b949e;font-size:13px">'+T('Reports nur im Echt-Modus verfügbar (Bridge nicht aktiv).')+'</li>';
     return;
   }
-  list.innerHTML = '<li style="color:#8b949e;font-size:13px">Lade…</li>';
+  list.innerHTML = '<li style="color:#8b949e;font-size:13px">'+T('Lade…')+'</li>';
   fetch(BRIDGE_URL + '/reports')
     .then(function(r){ return r.json(); })
     .then(function(d){
       if (!d.files || !d.files.length){
-        list.innerHTML = '<li style="color:#8b949e;font-size:13px">Keine Reports vorhanden.</li>'; return;
+        list.innerHTML = '<li style="color:#8b949e;font-size:13px">'+T('Keine Reports vorhanden.')+'</li>'; return;
       }
       list.innerHTML = d.files.map(function(f){
         return '<li><a href="'+BRIDGE_URL+'/reports/'+encodeURIComponent(f)+'" target="_blank" style="color:#58a6ff">'+esc(f)+'</a></li>';
       }).join('');
     })
-    .catch(function(){ list.innerHTML = '<li style="color:#f87171">Bridge nicht erreichbar.</li>'; });
+    .catch(function(){ list.innerHTML = '<li style="color:#f87171">'+T('Bridge nicht erreichbar.')+'</li>'; });
 }
 
 // ── Init ──────────────────────────────────────────────────────

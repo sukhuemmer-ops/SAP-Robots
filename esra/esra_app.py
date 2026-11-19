@@ -79,7 +79,12 @@ _cfg = _load_config()
 # ─── Konfiguration ────────────────────────────────────────────
 OLLAMA_URL    = _cfg.get("ollama_url",   os.getenv("OLLAMA_URL",   "http://localhost:11434"))
 OLLAMA_MODEL  = _cfg.get("ollama_model", os.getenv("OLLAMA_MODEL", "llama3.2"))
-ORCH_URL      = _cfg.get("orch_url",     os.getenv("ORCH_URL",     "http://localhost:8000"))
+ORCH_URL      = _cfg.get("orch_url",     os.getenv("ORCH_URL",     "https://localhost:8000"))
+
+# Self-signiertes Orchestrator-Zertifikat (gen_cert.py, Projektstamm).
+# esra/ liegt direkt im Projektstamm, cert.pem also im selben Ordner.
+_esra_cert = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cert.pem")
+ORCH_VERIFY = _esra_cert if os.path.isfile(_esra_cert) else True
 OPENAI_KEY    = _cfg.get("openai_key",   os.getenv("OPENAI_API_KEY", ""))
 CLAUDE_KEY    = _cfg.get("claude_key",   os.getenv("ANTHROPIC_API_KEY", ""))
 CLAUDE_MODEL  = _cfg.get("claude_model", os.getenv("CLAUDE_MODEL", "claude-haiku-4-5-20251001"))
@@ -267,14 +272,14 @@ class YCONNClient:
 
     def ping(self) -> bool:
         try:
-            requests.get(f"{ORCH_URL}/invoice_records", timeout=2)
+            requests.get(f"{ORCH_URL}/invoice_records", timeout=2, verify=ORCH_VERIFY)
             return True
         except Exception:
             return False
 
     def invoice_stats(self) -> dict:
         try:
-            r   = requests.get(f"{ORCH_URL}/invoice_records", timeout=5)
+            r   = requests.get(f"{ORCH_URL}/invoice_records", timeout=5, verify=ORCH_VERIFY)
             rec = r.json()
             offen    = [x for x in rec if x.get("status") == "offen"]
             erstellt = [x for x in rec if x.get("status") == "erstellt"]
@@ -311,7 +316,7 @@ class YCONNClient:
                     "source_module": "accounting_guideline",
                     "limit":         limit,
                 },
-                timeout=8,
+                timeout=8, verify=ORCH_VERIFY,
             )
             if r.ok:
                 return r.json()

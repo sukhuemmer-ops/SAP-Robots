@@ -47,8 +47,12 @@ else:
 # 3. Bridge erreichbar?
 print("\n[3] Bridge (Port 8765)")
 try:
-    import urllib.request
-    r = urllib.request.urlopen("http://localhost:8765/voice/status", timeout=3)
+    import urllib.request, ssl as _ssl_mod
+    _ctx = _ssl_mod.create_default_context()
+    _cert = os.path.join(os.path.dirname(os.path.dirname(__file__)), "cert.pem")
+    if os.path.isfile(_cert):
+        _ctx.load_verify_locations(cafile=_cert)
+    r = urllib.request.urlopen("https://localhost:8765/voice/status", timeout=3, context=_ctx)
     d = json.loads(r.read())
     prov = d.get("provider", "?")
     key_ok = d.get("api_key_set", False)
@@ -60,7 +64,7 @@ except Exception as e:
 # 4. Orchestrator erreichbar?
 print("\n[4] Orchestrator (Port 8000)")
 try:
-    r2 = urllib.request.urlopen("http://localhost:8000/ai_config/full", timeout=3)
+    r2 = urllib.request.urlopen("https://localhost:8000/ai_config/full", timeout=3, context=_ctx)
     d2 = json.loads(r2.read())
     print(f"  ✅ Orchestrator läuft  |  Provider: {d2.get('provider','?')}  |  Key: {'✅' if d2.get('api_key') else '⚪ nicht gesetzt'}")
 except Exception as e:

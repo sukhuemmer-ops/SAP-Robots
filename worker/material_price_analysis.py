@@ -28,7 +28,7 @@ except ImportError:
 # ─── Pfade ────────────────────────────────────────────────────────────────────
 
 def _data_dir() -> Path:
-    return Path(os.getenv("LUCANET_DATA_PATH", r"C:\WF\sap-robots\data"))
+    return Path(os.getenv("LUCANET_DATA_PATH", r"C:\WF\sap-robots\data\Budget"))
 
 def _sales_master_path() -> Path:
     base = _data_dir() / "01_Sales"
@@ -45,13 +45,14 @@ def _sales_master_path() -> Path:
 
 # Sales-Org → entity info
 SALES_ORG_MAP: dict[str, dict] = {
-    "0334": {"code": "0334-FRA", "name": "Frankreich (334)",  "short": "FRA", "bukrs": "0334"},
-    "0435": {"code": "0435-GER", "name": "Deutschland (435)", "short": "GER", "bukrs": "0435"},
-    "0436": {"code": "0436-CHN", "name": "China (436)",       "short": "CHN", "bukrs": "0436"},
-    "0437": {"code": "0437-SVK", "name": "Slowakei (437)",    "short": "SVK", "bukrs": "0437"},
-    "0438": {"code": "0438-KOR", "name": "Korea (438)",       "short": "KOR", "bukrs": "0438"},
-    "0439": {"code": "0439-IND", "name": "Indien (439)",      "short": "IND", "bukrs": "0439"},
-    "0440": {"code": "0440-USA", "name": "USA (440)",         "short": "USA", "bukrs": "0440"},
+    "0334 - France":           {"code": "0334-FRA", "name": "Frankreich (334)",  "short": "FRA", "bukrs": "0334"},
+    "CATENSYS Germany /co SVK":{"code": "0435-GER", "name": "Deutschland (435)", "short": "GER", "bukrs": "0435"},
+    "C199 - China":            {"code": "0436-CHN", "name": "China (436)",       "short": "CHN", "bukrs": "0436"},
+    "C060 - Slovakia":         {"code": "0437-SVK", "name": "Slowakei (437)",    "short": "SVK", "bukrs": "0437"},
+    "C095 - Slovakia":         {"code": "0437-SVK", "name": "Slowakei (437)",    "short": "SVK", "bukrs": "0437"},
+    "C074 - Korea":            {"code": "0438-KOR", "name": "Korea (438)",       "short": "KOR", "bukrs": "0438"},
+    "C042 - India":            {"code": "0439-IND", "name": "Indien (439)",      "short": "IND", "bukrs": "0439"},
+    "C051 - US":               {"code": "0440-USA", "name": "USA (440)",         "short": "USA", "bukrs": "0440"},
 }
 
 # Buchungskreis → entity code (für Ist-Mapping)
@@ -59,9 +60,9 @@ BUKRS_TO_CODE: dict[str, str] = {v["bukrs"]: v["code"] for v in SALES_ORG_MAP.va
 
 # Sales-Master column indices (0-based)
 COL = {
-    "sales_org":   0,
-    "mat_sap":     3,
-    "customer_nr": 7,
+    "sales_org":   3,
+    "mat_sap":     4,
+    "customer_nr": 11,
     "cust_country":13,
     "cust_name":   14,
     "currency":    16,
@@ -209,7 +210,14 @@ def _load_ist_from_db() -> tuple[list[dict], dict | None]:
     Gibt zurück: (rows_aggregated, run_meta_or_None)
     """
     try:
-        db_path = Path(__file__).parent.parent / "orchestrator" / "yconn.db"
+        # DB-Pfad aus db_config.json lesen (wie main.py)
+        import json as _json
+        _cfg_path = Path(__file__).parent.parent / "orchestrator" / "db_config.json"
+        if _cfg_path.exists():
+            _cfg = _json.loads(_cfg_path.read_text(encoding="utf-8"))
+            db_path = Path(_cfg.get("db_path", str(Path(__file__).parent.parent / "orchestrator" / "orchestrator.db")))
+        else:
+            db_path = Path(__file__).parent.parent / "orchestrator" / "orchestrator.db"
         if not db_path.exists():
             return [], None
 

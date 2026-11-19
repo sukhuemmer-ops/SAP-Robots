@@ -383,13 +383,13 @@ async function init() {
     initBrowserWakeWord();          // Wake-Word im Browser aktivieren
     if (bridgeOk) {
       showBanner('info',
-        'ℹ Browser-Modus · KI-Chat über Bridge aktiv · Sprache via Web Speech API' +
-        ' · <a href="#" onclick="showServerSetup()" style="color:var(--accent)">Voice Server starten</a>'
+        T('ℹ Browser-Modus · KI-Chat über Bridge aktiv · Sprache via Web Speech API') +
+        ' · <a href="#" onclick="showServerSetup()" style="color:var(--accent)">' + T('Voice Server starten') + '</a>'
       );
     } else {
       showBanner('warn',
-        '⚠ Bridge (8765) und Voice Server (8766) nicht erreichbar — nur Offline-Modus verfügbar. ' +
-        '<a href="#" onclick="showServerSetup()" style="color:var(--yellow)">Setup anzeigen</a>'
+        T('⚠ Bridge (8765) und Voice Server (8766) nicht erreichbar — nur Offline-Modus verfügbar.') + ' ' +
+        '<a href="#" onclick="showServerSetup()" style="color:var(--yellow)">' + T('Setup anzeigen') + '</a>'
       );
     }
   } else {
@@ -571,7 +571,7 @@ function handleWsMessage(msg) {
       break;
 
     case 'connected':
-      setStatus('', 'Voice Server verbunden · ' + (msg.version || ''));
+      setStatus('', T('Voice Server verbunden') + ' · ' + (msg.version || ''));
       break;
   }
 }
@@ -586,7 +586,7 @@ function initMediaRecorder() {
     .catch(function(e) {
       console.warn('Mikrofon nicht verfügbar:', e);
       document.getElementById('micBtn').style.opacity = '.4';
-      document.getElementById('micBtn').title = 'Mikrofon-Zugriff verweigert';
+      document.getElementById('micBtn').title = T('Mikrofon-Zugriff verweigert');
     });
 }
 
@@ -616,7 +616,7 @@ function toggleMic() {
 async function startRecording() {
   if (_isRecording) return;
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    setStatus('err', '⚠ Mikrofon-API nicht verfügbar. Seite über http://localhost öffnen oder Chrome/Edge verwenden.');
+    setStatus('err', T('⚠ Mikrofon-API nicht verfügbar. Seite über http://localhost öffnen oder Chrome/Edge verwenden.'));
     showMicDiag();
     return;
   }
@@ -640,14 +640,14 @@ async function startRecording() {
     _mediaRec.start();
     _isRecording = true;
     document.getElementById('micBtn').classList.add('active');
-    setStatus('listening', '🔴 Aufnahme läuft… (nochmal drücken zum Stoppen)');
+    setStatus('listening', T('🔴 Aufnahme läuft… (nochmal drücken zum Stoppen)'));
     var ef = document.getElementById('esra-float'); if(ef){ef.classList.add('listening');ef.classList.remove('speaking');}
   } catch(e) {
     var msg = e.name === 'NotAllowedError' || e.name === 'PermissionDeniedError'
-      ? '⚠ Mikrofon-Zugriff verweigert. Bitte im Browser erlauben (🔒 in der Adressleiste).'
+      ? T('⚠ Mikrofon-Zugriff verweigert. Bitte im Browser erlauben (🔒 in der Adressleiste).')
       : e.name === 'NotFoundError'
-      ? '⚠ Kein Mikrofon gefunden. Bitte anschließen und Seite neu laden.'
-      : '⚠ Mikrofon-Fehler: ' + e.message;
+      ? T('⚠ Kein Mikrofon gefunden. Bitte anschließen und Seite neu laden.')
+      : '⚠ ' + T('Mikrofon-Fehler:') + ' ' + e.message;
     setStatus('err', msg);
     showMicDiag();
   }
@@ -672,14 +672,14 @@ async function transcribeBlob(blob) {
 
     if (d.text) {
       document.getElementById('textInput').value = d.text;
-      setStatus('', 'Erkannt: ' + d.text.substring(0, 60));
+      setStatus('', T('Erkannt:') + ' ' + d.text.substring(0, 60));
       // Automatisch senden
       await sendMessage();
     } else {
       setStatus('', 'Keine Sprache erkannt');
     }
   } catch(e) {
-    setStatus('', 'Transkriptions-Fehler: ' + e.message);
+    setStatus('', T('Transkriptions-Fehler:') + ' ' + e.message);
   }
 }
 
@@ -757,11 +757,9 @@ function initWebSpeech() {
       updateBadge('badgeStt',  'err', 'STT ✗');
       _srMode = 'idle';
       setStatus('err',
-        '🚫 Mikrofon-Zugriff verweigert! ' +
-        'Klicken Sie auf das 🔒 in der Adressleiste → Mikrofon → Erlauben → Seite neu laden.');
+        T('🚫 Mikrofon-Zugriff verweigert! Klicken Sie auf das 🔒 in der Adressleiste → Mikrofon → Erlauben → Seite neu laden.'));
       showBanner('error',
-        '🚫 Mikrofon gesperrt — Klicken Sie auf das Schloss 🔒 in der Adressleiste, ' +
-        'wählen Sie "Mikrofon → Zulassen" und laden Sie die Seite neu (F5).');
+        T('🚫 Mikrofon gesperrt — Klicken Sie auf das Schloss 🔒 in der Adressleiste, wählen Sie "Mikrofon → Zulassen" und laden Sie die Seite neu (F5).'));
       return;
     }
     if (e.error === 'network') {
@@ -873,7 +871,7 @@ async function sendMessage() {
   var navUrl = detectNavCommand(text);
   if (navUrl) {
     addUserMessage(text);
-    addBotMessage('📂 Öffne ' + navUrl + '…');
+    addBotMessage('📂 ' + T('Öffne') + ' ' + navUrl + '…');
     if (_ttsEnabled) (_useServer ? serverTTS : speakBrowser)('Öffne ' + navUrl);
     setTimeout(function(){ location.href = navUrl; }, 800);
     return;
@@ -941,11 +939,11 @@ async function sendMessage() {
         }
       }
     } else {
-      addBotMessage('❌ ' + (result.message || result.error || 'Fehler'));
+      addBotMessage('❌ ' + (result.message || result.error || T('Fehler')));
     }
   } catch(e) {
     removeThinking(thinkId);
-    addBotMessage('❌ Verbindungsfehler: ' + e.message);
+    addBotMessage('❌ ' + T('Verbindungsfehler:') + ' ' + e.message);
   }
 
   document.getElementById('sendBtn').disabled = false;
@@ -983,7 +981,7 @@ function _showNavigateChip(url, spokenText) {
     'style="background:rgba(63,185,80,.18);border:1px solid rgba(63,185,80,.5);' +
     'border-radius:20px;padding:7px 16px;color:#3fb950;font-size:12px;font-weight:700;' +
     'cursor:pointer;transition:all .2s" id="navChip_' + url.replace('.','_') + '">' +
-    label + ' öffnen → (' + countdown + 's)' +
+    label + ' ' + T('öffnen') + ' → (' + countdown + 's)' +
     '</button>';
   var chatArea = document.getElementById('chatArea');
   chatArea.appendChild(chip);
@@ -997,18 +995,18 @@ function _showNavigateChip(url, spokenText) {
       clearInterval(timer);
       _esraNavigate(url, chipBtn);
     } else {
-      if (chipBtn) chipBtn.textContent = label + ' öffnen → (' + countdown + 's)';
+      if (chipBtn) chipBtn.textContent = label + ' ' + T('öffnen') + ' → (' + countdown + 's)';
     }
   }, 1000);
 }
 
 function _esraNavigate(url, btn) {
-  if (btn) { btn.textContent = '✓ Öffne…'; btn.disabled = true; }
+  if (btn) { btn.textContent = T('✓ Öffne…'); btn.disabled = true; }
   setTimeout(function(){ location.href = url; }, 300);
 }
 
 function navigate(url) {
-  addBotMessage('📂 Öffne ' + url + '…');
+  addBotMessage('📂 ' + T('Öffne') + ' ' + url + '…');
   if (_ttsEnabled) (_useServer ? serverTTS : speakBrowser)('Öffne ' + url.replace('.html',''));
   setTimeout(function(){ location.href = url; }, 600);
 }
@@ -1031,7 +1029,7 @@ async function teamsNotifySapAction(result) {
       headers:{'Content-Type':'application/json'},
       body: JSON.stringify({
         text:  result.text,
-        title: 'SAP-Aktion: ' + (result.action?.tcode || 'unbekannt')
+        title: T('SAP-Aktion:') + ' ' + (result.action?.tcode || T('unbekannt'))
       })
     });
   } catch(_) {}
@@ -1057,7 +1055,7 @@ function addTeamsMessage(sender, incoming, reply) {
   div.className = 'msg';
   div.innerHTML =
     '<div class="avatar teams">📣</div>' +
-    '<div class="bubble teams"><strong>' + esc(sender) + ' (Teams):</strong> ' + esc(incoming) + '<br><br>🤖 ' + esc(reply) + '</div>';
+    '<div class="bubble teams"><strong>' + esc(sender) + ' ' + T('(Teams):') + '</strong> ' + esc(incoming) + '<br><br>🤖 ' + esc(reply) + '</div>';
   chat.appendChild(div);
   scrollToBottom();
 }
@@ -1085,7 +1083,7 @@ function addBotMessage(text, intent, action) {
   var actionHtml = '';
   if (action && action.tcode) {
     actionHtml = '<br><span class="action-chip" onclick=\'executeAction(' + JSON.stringify(action).replace(/'/g,"&#39;") + ')\'>' +
-      '⚡ Ausführen: ' + esc(action.tcode) + '</span>';
+      '⚡ ' + T('Ausführen:') + ' ' + esc(action.tcode) + '</span>';
   }
   var div = document.createElement('div');
   div.className = 'msg bot';
@@ -1118,8 +1116,8 @@ function esc(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;'
 
 // ── SAP AKTION AUSFÜHREN ──────────────────────────────────────────────────────
 async function executeAction(action) {
-  if (!confirm('SAP-Aktion ausführen?\n\nTransaktion: ' + action.tcode)) return;
-  addBotMessage('⏳ SAP ' + action.tcode + ' läuft…');
+  if (!confirm(T('SAP-Aktion ausführen?') + '\n\n' + T('Transaktion:') + ' ' + action.tcode)) return;
+  addBotMessage('⏳ SAP ' + action.tcode + ' ' + T('läuft…'));
   try {
     var r = await fetch(BRIDGE_URL + '/run', {
       method:'POST', headers:{'Content-Type':'application/json'},
@@ -1127,7 +1125,7 @@ async function executeAction(action) {
     });
     var d = await r.json();
     var ok  = d.status==='ok' || d.ok > 0;
-    var msg = (ok ? '✅ ' : '❌ ') + (d.message || (ok ? 'Erfolgreich' : 'Fehler'));
+    var msg = (ok ? '✅ ' : '❌ ') + (d.message || (ok ? T('Erfolgreich') : T('Fehler')));
     addBotMessage(msg);
     if (_ttsEnabled) (_useServer ? serverTTS : speakBrowser)(msg);
     if (ok) await teamsNotifySapAction({text:msg, action:action});
@@ -1142,7 +1140,7 @@ async function showMicDiag() {
   if (!modal) return;
   modal.style.display = 'flex';
   var out = document.getElementById('micDiagOut');
-  out.innerHTML = '<div style="color:#8b949e">Prüfe…</div>';
+  out.innerHTML = '<div style="color:#8b949e">' + T('Prüfe…') + '</div>';
 
   var lines = [];
   var ok = '✅', warn = '⚠️', err = '❌';
@@ -1150,38 +1148,38 @@ async function showMicDiag() {
   // Browser
   var ua = navigator.userAgent;
   var browser = ua.includes('Edg/') ? 'Edge' : ua.includes('Chrome/') ? 'Chrome' : ua.includes('Firefox/') ? 'Firefox' : 'Unbekannt';
-  lines.push('<b>Browser:</b> ' + browser + (browser === 'Firefox' ? ' <span style="color:#f85149">(Web Speech nicht unterstützt)</span>' : ' <span style="color:#3fb950">✓</span>'));
+  lines.push('<b>Browser:</b> ' + browser + (browser === 'Firefox' ? ' <span style="color:#f85149">(' + T('Web Speech nicht unterstützt') + ')</span>' : ' <span style="color:#3fb950">✓</span>'));
 
   // Protokoll
   var proto = location.protocol;
   var protoOk = proto === 'http:' || proto === 'https:';
-  lines.push('<b>Protokoll:</b> ' + proto + ' ' +
+  lines.push('<b>' + T('Protokoll:') + '</b> ' + proto + ' ' +
     (protoOk ? '<span style="color:#3fb950">✓</span>' :
-      '<span style="color:#f85149">⚠ file:// erkannt – Mikrofon kann in manchen Browsern blockiert sein</span>'));
+      '<span style="color:#f85149">⚠ ' + T('file:// erkannt – Mikrofon kann in manchen Browsern blockiert sein') + '</span>'));
 
   // mediaDevices API
   var hasMd = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
-  lines.push('<b>MediaDevices API:</b> ' + (hasMd ? '<span style="color:#3fb950">verfügbar ✓</span>' : '<span style="color:#f85149">NICHT verfügbar ✗</span>'));
+  lines.push('<b>MediaDevices API:</b> ' + (hasMd ? '<span style="color:#3fb950">' + T('verfügbar') + ' ✓</span>' : '<span style="color:#f85149">' + T('NICHT verfügbar') + ' ✗</span>'));
 
   // SpeechRecognition
   var hasSR = !!(window.SpeechRecognition || window.webkitSpeechRecognition);
-  lines.push('<b>Web Speech API:</b> ' + (hasSR ? '<span style="color:#3fb950">verfügbar ✓</span>' : '<span style="color:#f85149">NICHT verfügbar ✗</span>') +
-    (hasSR ? '' : ' <span style="color:#8b949e">(Chrome/Edge erforderlich)</span>'));
+  lines.push('<b>Web Speech API:</b> ' + (hasSR ? '<span style="color:#3fb950">' + T('verfügbar') + ' ✓</span>' : '<span style="color:#f85149">' + T('NICHT verfügbar') + ' ✗</span>') +
+    (hasSR ? '' : ' <span style="color:#8b949e">(' + T('Chrome/Edge erforderlich') + ')</span>'));
 
   // Mikrofon-Zugriff testen
   if (hasMd) {
     try {
       var s = await navigator.mediaDevices.getUserMedia({audio: true});
       s.getTracks().forEach(function(t){ t.stop(); });
-      lines.push('<b>Mikrofon-Zugriff:</b> <span style="color:#3fb950">Erlaubt ✓</span>');
+      lines.push('<b>' + T('Mikrofon-Zugriff:') + '</b> <span style="color:#3fb950">' + T('Erlaubt') + ' ✓</span>');
     } catch(e) {
       var errName = e.name || e.message;
-      lines.push('<b>Mikrofon-Zugriff:</b> <span style="color:#f85149">Verweigert – ' + errName + '</span>');
+      lines.push('<b>' + T('Mikrofon-Zugriff:') + '</b> <span style="color:#f85149">' + T('Verweigert') + ' – ' + errName + '</span>');
       if (errName.includes('NotAllowed') || errName.includes('Permission')) {
-        lines.push('<div style="margin-left:16px;color:#d29922;font-size:11px">→ Im Browser: 🔒 Adressleiste → Mikrofon → Erlauben, dann Seite neu laden</div>');
+        lines.push('<div style="margin-left:16px;color:#d29922;font-size:11px">→ ' + T('Im Browser: 🔒 Adressleiste → Mikrofon → Erlauben, dann Seite neu laden') + '</div>');
       }
       if (errName.includes('NotFound')) {
-        lines.push('<div style="margin-left:16px;color:#d29922;font-size:11px">→ Kein Mikrofon gefunden. Bitte anschließen und Seite neu laden.</div>');
+        lines.push('<div style="margin-left:16px;color:#d29922;font-size:11px">→ ' + T('Kein Mikrofon gefunden. Bitte anschließen und Seite neu laden.') + '</div>');
       }
     }
   }
@@ -1189,29 +1187,29 @@ async function showMicDiag() {
   // Voice Server
   try {
     var r = await _fetchWithTimeout(VOICE_SERVER_URL + '/status', 2000);
-    lines.push('<b>Voice Server (Port 8766):</b> <span style="color:#3fb950">Läuft ✓</span>');
+    lines.push('<b>Voice Server (Port 8766):</b> <span style="color:#3fb950">' + T('Läuft') + ' ✓</span>');
   } catch(e) {
-    lines.push('<b>Voice Server (Port 8766):</b> <span style="color:#f85149">Nicht erreichbar ✗</span> ' +
-      '<span style="color:#8b949e;font-size:11px">(optional – für Whisper STT)</span>');
+    lines.push('<b>Voice Server (Port 8766):</b> <span style="color:#f85149">' + T('Nicht erreichbar') + ' ✗</span> ' +
+      '<span style="color:#8b949e;font-size:11px">(' + T('optional – für Whisper STT') + ')</span>');
   }
 
   // Bridge
   try {
     var r2 = await _fetchWithTimeout(BRIDGE_URL + '/voice/status', 2000);
-    lines.push('<b>Bridge (Port 8765):</b> <span style="color:#3fb950">Läuft ✓</span>');
+    lines.push('<b>Bridge (Port 8765):</b> <span style="color:#3fb950">' + T('Läuft') + ' ✓</span>');
   } catch(e) {
-    lines.push('<b>Bridge (Port 8765):</b> <span style="color:#f85149">Nicht erreichbar ✗</span>');
+    lines.push('<b>Bridge (Port 8765):</b> <span style="color:#f85149">' + T('Nicht erreichbar') + ' ✗</span>');
   }
 
   // Empfehlung
   lines.push('');
-  lines.push('<b style="color:#58a6ff">Empfehlung:</b>');
+  lines.push('<b style="color:#58a6ff">' + T('Empfehlung:') + '</b>');
   if (!hasSR && !hasMd) {
-    lines.push('<span style="color:#f85149">Chrome oder Edge verwenden!</span>');
+    lines.push('<span style="color:#f85149">' + T('Chrome oder Edge verwenden!') + '</span>');
   } else if (!hasSR) {
-    lines.push('Web Speech nicht verfügbar → <b>Voice Server starten</b> (Port 8766)');
+    lines.push(T('Web Speech nicht verfügbar') + ' → <b>' + T('Voice Server starten') + '</b> (Port 8766)');
   } else {
-    lines.push('Web Speech verfügbar → Mikrofon-Berechtigung im Browser prüfen (🔒 Adressleiste)');
+    lines.push(T('Web Speech verfügbar') + ' → ' + T('Mikrofon-Berechtigung im Browser prüfen (🔒 Adressleiste)'));
   }
 
   out.innerHTML = lines.map(function(l){ return '<div style="margin-bottom:5px">' + l + '</div>'; }).join('');
@@ -1220,19 +1218,19 @@ async function showMicDiag() {
 // ── SETTINGS ──────────────────────────────────────────────────────────────────
 function openVoiceSettings() {
   var info = 'YCONN Voice Server Setup\n\n' +
-    '=== Phase 2 Installation ===\n' +
+    '=== Phase 2 ' + T('Installation') + ' ===\n' +
     'pip install faster-whisper edge-tts SpeechRecognition pyaudio\n\n' +
-    'Voice Server starten:\n' +
+    T('Voice Server starten:') + '\n' +
     'cd worker && uvicorn voice_server:app --port 8766 --reload\n\n' +
     '=== Phase 3 Teams ===\n' +
-    'In .env eintragen:\n' +
-    'TEAMS_WEBHOOK_URL=<Eingehender Webhook URL>\n' +
-    'TEAMS_BOT_TOKEN=<Ausgehender Webhook Token>\n\n' +
-    '=== Whisper Modelle ===\n' +
-    'WHISPER_MODEL=tiny   (schnell, ~1GB RAM)\n' +
-    'WHISPER_MODEL=base   (gut, ~1GB RAM) ← Standard\n' +
-    'WHISPER_MODEL=small  (besser, ~2GB RAM)\n' +
-    'WHISPER_MODEL=medium (sehr gut, ~5GB RAM)';
+    T('In .env eintragen:') + '\n' +
+    'TEAMS_WEBHOOK_URL=<' + T('Eingehender Webhook URL') + '>\n' +
+    'TEAMS_BOT_TOKEN=<' + T('Ausgehender Webhook Token') + '>\n\n' +
+    '=== Whisper ' + T('Modelle') + ' ===\n' +
+    'WHISPER_MODEL=tiny   (' + T('schnell, ~1GB RAM') + ')\n' +
+    'WHISPER_MODEL=base   (' + T('gut, ~1GB RAM') + ') ← ' + T('Standard') + '\n' +
+    'WHISPER_MODEL=small  (' + T('besser, ~2GB RAM') + ')\n' +
+    'WHISPER_MODEL=medium (' + T('sehr gut, ~5GB RAM') + ')';
   alert(info);
 }
 
@@ -1310,8 +1308,8 @@ function showServerSetup() {
     <div id="aiTestResult" style="min-height:28px;margin-bottom:6px;font-size:12px"></div>
     <!-- Hinweis 429 / Rate-Limit -->
     <div style="font-size:11px;color:#6e7681;margin-bottom:14px;padding:8px 10px;background:rgba(139,148,158,.07);border-radius:6px;border-left:3px solid #30363d">
-      💡 Bei <b>Anfragelimit (429)</b>: Bridge neu starten oder Modell auf <em>GPT-3.5 Turbo</em> wechseln.<br>
-      Bei <b>erschöpftem Kontingent</b>: Guthaben unter
+      💡 Bei Anfragelimit (429): Bridge neu starten oder Modell auf GPT-3.5 Turbo wechseln.<br>
+      Bei erschöpftem Kontingent: Guthaben unter
       <a href="https://platform.openai.com/account/billing" target="_blank" style="color:#58a6ff;text-decoration:none">platform.openai.com/account/billing</a> aufladen.
     </div>
 
@@ -1370,11 +1368,11 @@ async function loadAiConfig() {
     if (cfg.model) document.getElementById('aiModel').value = cfg.model;
     document.getElementById('aiApiKey').value = '';  // nie vorausfüllen
     document.getElementById('aiKeyStatus').textContent = cfg.api_key_set
-      ? '✓ Schlüssel gespeichert (' + cfg.api_key + ')'
-      : '⚠ Noch kein Schlüssel gesetzt';
+      ? '✓ ' + T('Schlüssel gespeichert') + ' (' + cfg.api_key + ')'
+      : '⚠ ' + T('Noch kein Schlüssel gesetzt');
     document.getElementById('aiKeyStatus').style.color = cfg.api_key_set ? '#3fb950' : '#d29922';
   } catch(e) {
-    document.getElementById('aiKeyStatus').textContent = '⚠ Orchestrator nicht erreichbar';
+    document.getElementById('aiKeyStatus').textContent = '⚠ ' + T('Orchestrator nicht erreichbar');
     document.getElementById('aiKeyStatus').style.color = '#f85149';
   }
 }
@@ -1384,40 +1382,40 @@ async function saveAiSettings() {
   var model    = document.getElementById('aiModel').value;
   var apiKey   = document.getElementById('aiApiKey').value.trim();
   var res      = document.getElementById('aiTestResult');
-  res.innerHTML = '<span style="color:#8b949e">Speichere…</span>';
+  res.innerHTML = '<span style="color:#8b949e">' + T('Speichere…') + '</span>';
   try {
     var params = new URLSearchParams({ provider: provider, model: model });
     if (apiKey) params.append('api_key', apiKey);
     var resp = await fetch(ORCH_URL_VOICE + '/ai_config?' + params.toString(), { method: 'PUT' });
     if (!resp.ok) throw new Error('HTTP ' + resp.status);
-    res.innerHTML = '<span style="color:#3fb950">✓ Gespeichert! Esra verwendet ab sofort ' + provider.toUpperCase() + ' (' + model + ').</span>';
+    res.innerHTML = '<span style="color:#3fb950">✓ ' + T('Gespeichert! Esra verwendet ab sofort') + ' ' + provider.toUpperCase() + ' (' + model + ').</span>';
     document.getElementById('aiApiKey').value = '';
     loadAiConfig();
     refreshKiBadge();
   } catch(e) {
-    res.innerHTML = '<span style="color:#f85149">Fehler: ' + e.message + '</span>';
+    res.innerHTML = '<span style="color:#f85149">' + T('Fehler:') + ' ' + e.message + '</span>';
   }
 }
 
 async function testAiConnection() {
   var res = document.getElementById('aiTestResult');
-  res.innerHTML = '<span style="color:#8b949e">⏳ Teste gespeicherte KI-Konfiguration…</span>';
+  res.innerHTML = '<span style="color:#8b949e">⏳ ' + T('Teste gespeicherte KI-Konfiguration…') + '</span>';
   try {
     var resp = await fetch(ORCH_URL_VOICE + '/ai_config/test');
     var data = await resp.json();
     if (data.ok) {
       var provLabel = data.provider === 'openai' ? '🤖 ChatGPT' : '✦ Claude';
-      res.innerHTML = '<span style="color:#3fb950">✓ ' + provLabel + ' (' + data.model + ') aktiv! Antwort: "' + (data.response || '').slice(0, 80) + '"</span>';
+      res.innerHTML = '<span style="color:#3fb950">✓ ' + provLabel + ' (' + data.model + ') ' + T('aktiv! Antwort:') + ' "' + (data.response || '').slice(0, 80) + '"</span>';
       refreshKiBadge();
     } else {
       var hint = '';
-      if (!data.provider) hint = ' — Bitte Konfiguration speichern.';
-      else if (data.error && data.error.includes('401')) hint = ' — API-Schlüssel ungültig.';
-      else if (data.error && data.error.includes('quota')) hint = ' — Kontingent erschöpft.';
-      res.innerHTML = '<span style="color:#f85149">✗ Fehler (' + (data.provider || '?') + '): ' + (data.error || 'Unbekannt') + hint + '</span>';
+      if (!data.provider) hint = ' — ' + T('Bitte Konfiguration speichern.');
+      else if (data.error && data.error.includes('401')) hint = ' — ' + T('API-Schlüssel ungültig.');
+      else if (data.error && data.error.includes('quota')) hint = ' — ' + T('Kontingent erschöpft.');
+      res.innerHTML = '<span style="color:#f85149">✗ ' + T('Fehler') + ' (' + (data.provider || '?') + '): ' + (data.error || T('Unbekannt')) + hint + '</span>';
     }
   } catch(e) {
-    res.innerHTML = '<span style="color:#f85149">✗ Orchestrator nicht erreichbar (' + e.message + '). Bitte Orchestrator starten.</span>';
+    res.innerHTML = '<span style="color:#f85149">✗ ' + T('Orchestrator nicht erreichbar') + ' (' + e.message + '). ' + T('Bitte Orchestrator starten.') + '</span>';
   }
 }
 
@@ -1427,7 +1425,7 @@ async function testAiConnection() {
   if (!bar) return;
   var btn = document.createElement('div');
   btn.className = 'shortcut';
-  btn.title = 'KI-Provider einstellen';
+  btn.title = T('KI-Provider einstellen');
   btn.innerHTML = '⚙ KI-API';
   btn.onclick = openAiSettings;
   bar.appendChild(btn);
@@ -1435,7 +1433,7 @@ async function testAiConnection() {
   // Mikrofon-Diagnose Button
   var btn2 = document.createElement('div');
   btn2.className = 'shortcut';
-  btn2.title = 'Mikrofon-Diagnose';
+  btn2.title = T('Mikrofon-Diagnose');
   btn2.innerHTML = '🔍 Mikrofon';
   btn2.onclick = showMicDiag;
   bar.appendChild(btn2);

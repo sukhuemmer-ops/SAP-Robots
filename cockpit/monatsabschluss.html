@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<title>Monatsabschluss – YCONN Cockpit</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="auth.js"></script>
+<script src="env-banner.js"></script>
+<style>
+  :root{--green:#22c55e;--green-dark:#16a34a;--amber:#f59e0b;--red:#ef4444;
+        --blue:#38bdf8;--bg:#0a0f1e;--card:#111827;--card2:#1a2235;
+        --border:rgba(255,255,255,.08);--text:#e2e8f0;--muted:#64748b;}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--text);font-family:'Segoe UI',system-ui,sans-serif;
+       font-size:13px;min-height:100vh}
+  /* ── header ── */
+  .hdr{background:linear-gradient(135deg,#0c1a3a,#1a2c5a);
+       border-bottom:1px solid rgba(56,189,248,.3);padding:12px 20px;
+       display:flex;align-items:center;justify-content:space-between;gap:16px}
+  .hdr-left{display:flex;align-items:center;gap:14px}
+  .hdr-logo{font-size:22px;font-weight:700;color:#38bdf8;letter-spacing:1px}
+  .hdr-title{font-size:16px;font-weight:600;color:#e2e8f0}
+  .hdr-sub{font-size:11px;color:var(--muted);margin-top:2px}
+  .hdr-right{display:flex;align-items:center;gap:10px}
+  .btn{padding:7px 14px;border:none;border-radius:6px;cursor:pointer;font-size:12px;
+       font-weight:600;transition:.15s}
+  .btn-ghost{background:rgba(255,255,255,.07);color:#e2e8f0;border:1px solid var(--border)}
+  .btn-ghost:hover{background:rgba(255,255,255,.12)}
+  .btn-primary{background:#1d4ed8;color:#fff}
+  .btn-primary:hover{background:#1e40af}
+  /* ── toolbar ── */
+  .toolbar{display:flex;align-items:center;gap:12px;padding:14px 20px;
+           background:var(--card);border-bottom:1px solid var(--border);flex-wrap:wrap}
+  .toolbar select,.toolbar input{background:var(--card2);color:var(--text);
+    border:1px solid var(--border);border-radius:6px;padding:7px 10px;font-size:12px;outline:none}
+  .toolbar select:focus,.toolbar input:focus{border-color:#38bdf8}
+  .lbl{font-size:11px;color:var(--muted);font-weight:600;margin-right:4px}
+  /* ── KPI row ── */
+  .kpi-row{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;
+           padding:16px 20px;background:var(--card)}
+  .kpi{background:var(--card2);border:1px solid var(--border);border-radius:10px;
+       padding:14px 18px;display:flex;flex-direction:column;gap:4px}
+  .kpi-label{font-size:10px;color:var(--muted);font-weight:700;text-transform:uppercase;
+             letter-spacing:.8px;display:flex;align-items:center;gap:6px}
+  .kpi-value{font-size:26px;font-weight:700;color:#fff;letter-spacing:-.5px}
+  .kpi-sub{font-size:11px;color:var(--muted)}
+  .dot{width:8px;height:8px;border-radius:50%;display:inline-block}
+  .dot-green{background:var(--green)}
+  .dot-amber{background:var(--amber)}
+  .dot-red{background:var(--red)}
+  /* ── progress bar ── */
+  .pbar-wrap{height:6px;background:rgba(255,255,255,.08);border-radius:3px;overflow:hidden;margin-top:6px}
+  .pbar-fill{height:100%;border-radius:3px;transition:.4s}
+  /* ── table ── */
+  .table-wrap{overflow-x:auto;padding:20px}
+  table{width:100%;border-collapse:collapse;font-size:12px;min-width:900px}
+  thead th{background:#0c1530;color:#94a3b8;font-size:10px;font-weight:700;
+           text-transform:uppercase;letter-spacing:.6px;padding:10px 8px;
+           border-bottom:1px solid var(--border);text-align:center;white-space:nowrap}
+  thead th.col-modul{text-align:left;padding-left:14px;min-width:230px}
+  tbody tr{border-bottom:1px solid rgba(255,255,255,.04);transition:.1s}
+  tbody tr:hover{background:rgba(56,189,248,.04)}
+  tbody tr.footer-row{background:#0c1530;font-weight:700;border-top:2px solid rgba(56,189,248,.3)}
+  td{padding:9px 8px;text-align:center;vertical-align:middle}
+  td.col-modul{text-align:left;padding-left:14px;font-weight:500;color:#cbd5e1}
+  td.col-ytd{font-weight:700;color:#94a3b8;font-size:11px}
+  td.col-modul a{color:#38bdf8;text-decoration:none}
+  td.col-modul a:hover{text-decoration:underline}
+  .modul-icon{margin-right:6px;font-size:13px}
+  /* ── cell status ── */
+  .cell-status{display:inline-flex;align-items:center;justify-content:center;
+               width:28px;height:28px;border-radius:6px;cursor:pointer;
+               transition:.15s;font-size:15px;border:1px solid transparent;
+               position:relative}
+  .cell-status.done{background:rgba(34,197,94,.15);border-color:rgba(34,197,94,.4);color:var(--green)}
+  .cell-status.open{background:rgba(255,255,255,.04);border-color:rgba(255,255,255,.1);color:#374151}
+  .cell-status.open:hover{background:rgba(34,197,94,.08);border-color:rgba(34,197,94,.3);color:#4ade80}
+  .cell-status.done:hover{background:rgba(239,68,68,.1);border-color:rgba(239,68,68,.3);color:#f87171}
+  .cell-status.future{cursor:default;opacity:.35}
+  .cell-status.future:hover{background:rgba(255,255,255,.04);border-color:rgba(255,255,255,.1);color:#374151}
+  .cell-status.auto-badge::after{content:'⚡';font-size:7px;position:absolute;
+    top:-2px;right:-2px;background:#1d4ed8;color:#fff;border-radius:50%;
+    width:10px;height:10px;display:flex;align-items:center;justify-content:center}
+  /* ── month progress ── */
+  .month-prog{font-size:11px;font-weight:700}
+  .month-prog.full{color:var(--green)}
+  .month-prog.partial{color:var(--amber)}
+  .month-prog.zero{color:var(--muted)}
+  /* ── entity tag ── */
+  .entity-tag{display:inline-block;padding:3px 8px;border-radius:12px;font-size:10px;
+              font-weight:700;background:rgba(56,189,248,.12);color:#38bdf8;
+              border:1px solid rgba(56,189,248,.3)}
+  /* ── tooltip ── */
+  .cell-status[title]:hover::before{content:attr(title);position:absolute;bottom:110%;
+    left:50%;transform:translateX(-50%);white-space:nowrap;background:#1e293b;
+    color:#e2e8f0;font-size:10px;padding:4px 8px;border-radius:4px;border:1px solid var(--border);
+    pointer-events:none;z-index:99}
+  /* ── modal ── */
+  .modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.7);display:none;
+            align-items:center;justify-content:center;z-index:999}
+  .modal-bg.show{display:flex}
+  .modal{background:#1a2235;border:1px solid rgba(56,189,248,.3);border-radius:12px;
+         padding:24px;min-width:360px;max-width:480px}
+  .modal h3{color:#38bdf8;margin-bottom:12px;font-size:15px}
+  .modal p{color:#94a3b8;margin-bottom:16px;font-size:13px;line-height:1.5}
+  .modal textarea{width:100%;background:#0a0f1e;color:#e2e8f0;border:1px solid var(--border);
+    border-radius:6px;padding:8px;font-size:12px;resize:vertical;min-height:60px;outline:none}
+  .modal-btns{display:flex;gap:8px;margin-top:14px;justify-content:flex-end}
+  .btn-success{background:rgba(34,197,94,.2);color:var(--green);border:1px solid rgba(34,197,94,.4)}
+  .btn-success:hover{background:rgba(34,197,94,.3)}
+  .btn-danger{background:rgba(239,68,68,.15);color:#f87171;border:1px solid rgba(239,68,68,.3)}
+  .btn-danger:hover{background:rgba(239,68,68,.25)}
+  /* ── toast ── */
+  #toast{position:fixed;bottom:20px;right:20px;z-index:9999;display:flex;
+         flex-direction:column;gap:8px;pointer-events:none}
+  .toast-msg{padding:10px 16px;border-radius:8px;font-size:12px;font-weight:600;
+             opacity:0;transform:translateY(20px);transition:.3s;pointer-events:none}
+  .toast-msg.in{opacity:1;transform:translateY(0)}
+  .toast-msg.toast-ok{background:rgba(34,197,94,.2);color:var(--green);border:1px solid rgba(34,197,94,.4)}
+  .toast-msg.toast-err{background:rgba(239,68,68,.15);color:#f87171;border:1px solid rgba(239,68,68,.3)}
+  .spinner{display:inline-block;width:14px;height:14px;border:2px solid rgba(255,255,255,.1);
+           border-top-color:#38bdf8;border-radius:50%;animation:spin .7s linear infinite;vertical-align:middle}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .legend{display:flex;gap:16px;align-items:center;font-size:11px;color:var(--muted)}
+  .legend-item{display:flex;align-items:center;gap:5px}
+  #status-bar{font-size:11px;color:var(--muted);margin-left:auto}
+</style>
+</head>
+<body>
+
+<!-- ── Header ── -->
+<div class="hdr">
+  <div class="hdr-left">
+    <div class="hdr-logo">YCONN</div>
+    <div>
+      <div class="hdr-title">📅 STATUS MONATSABSCHLUSS</div>
+      <div class="hdr-sub">Modul-Fortschritt je Buchungskreis und Periode</div>
+    </div>
+  </div>
+  <div class="hdr-right">
+    <a href="startseite.html"><button class="btn btn-ghost">← Startseite</button></a>
+    <button class="btn btn-ghost" onclick="loadData()" title="Neu laden">↻</button>
+  </div>
+</div>
+
+<!-- ── Toolbar ── -->
+<div class="toolbar">
+  <span class="lbl">Buchungskreis</span>
+  <select id="sel-entity" onchange="loadData()"></select>
+  <span class="lbl" style="margin-left:12px">Jahr</span>
+  <select id="sel-year" onchange="loadData()">
+    <option value="2025">2025</option>
+    <option value="2026" selected>2026</option>
+    <option value="2027">2027</option>
+  </select>
+  <button class="btn btn-ghost" onclick="runBackfill()" title="Status aus Buchungshistorie automatisch rückfüllen" style="margin-left:8px">⟳ Rückfüllen aus Historie</button>
+  <button class="btn" onclick="markAllPast()" title="Alle Monate vor Juli als erledigt setzen"
+    style="margin-left:4px;background:rgba(34,197,94,.15);color:#22c55e;border:1px solid rgba(34,197,94,.4)">
+    ✓ Vergangene Monate erledigen
+  </button>
+  <button class="btn btn-ghost" onclick="exportExcel()" title="Excel-Export" style="margin-left:4px">
+    📥 Excel Export
+  </button>
+  <div class="legend" style="margin-left:auto">
+    <div class="legend-item"><span class="cell-status done" style="cursor:default;pointer-events:none">✓</span> Erledigt</div>
+    <div class="legend-item"><span class="cell-status open" style="cursor:default;pointer-events:none;color:#4b5563">☐</span> Offen</div>
+    <div class="legend-item"><span style="font-size:10px;background:#1d4ed8;color:#fff;padding:1px 4px;border-radius:3px">⚡</span> Auto-Buchung</div>
+  </div>
+  <span id="status-bar">Lade…</span>
+</div>
+
+<!-- ── KPI Row ── -->
+<div class="kpi-row">
+  <div class="kpi" style="border-color:rgba(34,197,94,.3)">
+    <div class="kpi-label"><span class="dot dot-green"></span> Erledigt</div>
+    <div class="kpi-value" id="kpi-done">–</div>
+    <div class="kpi-sub" id="kpi-done-sub">von – Aufgaben YTD</div>
+    <div class="pbar-wrap"><div class="pbar-fill" id="pbar-done" style="background:var(--green);width:0%"></div></div>
+  </div>
+  <div class="kpi" style="border-color:rgba(245,158,11,.3)">
+    <div class="kpi-label"><span class="dot dot-amber"></span> Fortschritt</div>
+    <div class="kpi-value" id="kpi-pct">–</div>
+    <div class="kpi-sub" id="kpi-month-sub">Aktueller Monat</div>
+    <div class="pbar-wrap"><div class="pbar-fill" id="pbar-pct" style="background:var(--amber);width:0%"></div></div>
+  </div>
+  <div class="kpi" style="border-color:rgba(56,189,248,.3)">
+    <div class="kpi-label"><span class="dot" id="status-dot" style="background:#f59e0b"></span> Status</div>
+    <div class="kpi-value" id="kpi-status">–</div>
+    <div class="kpi-sub" id="kpi-status-sub">Gesamtstatus Jahresfortschritt</div>
+  </div>
+</div>
+
+<!-- ── Table ── -->
+<div class="table-wrap">
+  <table id="main-table">
+    <thead id="thead"></thead>
+    <tbody id="tbody"></tbody>
+  </table>
+</div>
+
+<!-- ── Modal ── -->
+<div class="modal-bg" id="modal-bg">
+  <div class="modal">
+    <h3 id="modal-title">Status ändern</h3>
+    <p id="modal-body"></p>
+    <textarea id="modal-notes" placeholder="Notiz (optional)…"></textarea>
+    <div class="modal-btns">
+      <button class="btn btn-ghost" onclick="closeModal()">Abbrechen</button>
+      <button class="btn" id="modal-confirm-btn" onclick="confirmModal()">Bestätigen</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Toast ── -->
+<div id="toast"></div>
+
+<script>
+const API = window.location.origin;
+let CFG = {modules:[], entities:[]};
+let statusMap = {};   // "modul|period" → {status, booked_at, booked_by, notes}
+let pendingAction = null;
+const MONTHS = ['01','02','03','04','05','06','07','08','09','10','11','12'];
+
+// ─── Toast ───────────────────────────────────────────────────────────────────
+function toast(msg, type='ok'){
+  const el = document.createElement('div');
+  el.className = `toast-msg toast-${type}`;
+  el.textContent = msg;
+  document.getElementById('toast').appendChild(el);
+  requestAnimationFrame(()=>{ el.classList.add('in'); });
+  setTimeout(()=>{ el.classList.remove('in'); setTimeout(()=>el.remove(),400); }, 3000);
+}
+
+// ─── Init ────────────────────────────────────────────────────────────────────
+async function init(){
+  try{
+    const r = await fetch(`${API}/monatsabschluss/config`);
+    if(!r.ok) throw new Error(`HTTP ${r.status} – Orchestrator neu starten!`);
+    CFG = await r.json();
+    if(!Array.isArray(CFG.entities) || !CFG.entities.length){
+      throw new Error('Keine Entities in Config – Orchestrator neu starten!');
+    }
+    const selE = document.getElementById('sel-entity');
+    selE.innerHTML = CFG.entities.map(e=>`<option value="${e.bukrs}">${e.name}</option>`).join('');
+    await loadData();
+  }catch(e){
+    document.getElementById('status-bar').textContent = '❌ ' + e.message;
+    document.getElementById('tbody').innerHTML =
+      `<tr><td colspan="14" style="text-align:center;padding:40px;color:#ef4444;font-size:13px">
+        ⚠️ ${e.message}<br><span style="color:#64748b;font-size:11px;margin-top:6px;display:block">
+        Bitte Orchestrator neu starten und Seite neu laden.</span></td></tr>`;
+    toast(e.message, 'err');
+  }
+}
+
+// ─── Backfill ─────────────────────────────────────────────────────────────────
+async function runBackfill(){
+  const entity = document.getElementById('sel-entity').value;
+  const year   = document.getElementById('sel-year').value;
+  if(!entity) return;
+  document.getElementById('status-bar').innerHTML = '<span class="spinner"></span> Rückfüllen…';
+  try{
+    const r = await fetch(`${API}/monatsabschluss/backfill?entity=${entity}&year=${year}`, {method:'POST'});
+    if(!r.ok) throw new Error(await r.text());
+    const d = await r.json();
+    toast(`✓ ${d.marked} Status aus Buchungshistorie gesetzt`, 'ok');
+    await loadData();
+  }catch(e){
+    toast('Backfill-Fehler: '+e.message, 'err');
+    document.getElementById('status-bar').textContent = 'Fehler';
+  }
+}
+
+// ─── Load data ───────────────────────────────────────────────────────────────
+async function loadData(){
+  const entity = document.getElementById('sel-entity').value;
+  const year   = document.getElementById('sel-year').value;
+  document.getElementById('status-bar').innerHTML = '<span class="spinner"></span>';
+  try{
+    const r = await fetch(`${API}/monatsabschluss/status?entity=${entity}&year=${year}`);
+    const rows = await r.json();
+    statusMap = {};
+    for(const row of rows){
+      statusMap[`${row.modul}|${row.period}`] = row;
+    }
+    renderTable(entity, year);
+    updateKPIs(year);
+    document.getElementById('status-bar').textContent = `Zuletzt: ${new Date().toLocaleTimeString('de-DE')}`;
+  }catch(e){
+    document.getElementById('status-bar').textContent = 'Fehler beim Laden';
+    toast('Fehler beim Laden: '+e.message,'err');
+  }
+}
+
+// ─── Render table ────────────────────────────────────────────────────────────
+function renderTable(entity, year){
+  const now     = new Date();
+  const curYear = now.getFullYear();
+  const curMon  = now.getMonth()+1;
+
+  // THEAD
+  const thead = document.getElementById('thead');
+  thead.innerHTML = `<tr>
+    <th class="col-modul">Modul</th>
+    ${MONTHS.map(m=>`<th>${m}/${year.slice(-2)}</th>`).join('')}
+    <th>YTD</th>
+  </tr>`;
+
+  // TBODY
+  const tbody = document.getElementById('tbody');
+  tbody.innerHTML = '';
+
+  for(const mod of CFG.modules){
+    const tr = document.createElement('tr');
+    // Module cell
+    const link = mod.link
+      ? `<a href="${mod.link}" title="Modul öffnen">${mod.modul}</a>`
+      : mod.modul;
+    let tdMod = `<td class="col-modul">
+      <span class="modul-icon">${mod.icon}</span>${link}
+      ${mod.auto ? '<span style="font-size:9px;background:#1d4ed8;color:#fff;padding:1px 5px;border-radius:10px;margin-left:6px;vertical-align:middle">AUTO</span>' : ''}
+    </td>`;
+    tr.innerHTML = tdMod;
+
+    let doneCount = 0;
+    for(const m of MONTHS){
+      const period  = `${m}/${year}`;
+      const key     = `${mod.modul}|${period}`;
+      const rec     = statusMap[key];
+      const isDone  = rec && rec.status === 'done';
+      const monNum  = parseInt(m);
+      const isFuture= (parseInt(year) > curYear) ||
+                      (parseInt(year) === curYear && monNum > curMon);
+
+      if(isDone) doneCount++;
+
+      const cls   = isFuture ? 'future' : (isDone ? 'done' : 'open');
+      const icon  = isDone ? '✓' : (isFuture ? '·' : '□');
+      const tip   = isDone
+        ? `Erledigt: ${rec.booked_at ? rec.booked_at.slice(0,16).replace('T',' ') : ''}${rec.booked_by ? ' von '+rec.booked_by : ''}${rec.notes ? ' – '+rec.notes : ''}`
+        : `Klicken zum Erledigen: ${period}`;
+
+      const td = document.createElement('td');
+      td.innerHTML = `<span class="cell-status ${cls}" title="${tip}"
+        data-modul="${mod.modul}" data-period="${period}" data-done="${isDone}"
+        data-future="${isFuture}" onclick="cellClick(this)">${icon}</span>`;
+      tr.appendChild(td);
+    }
+
+    // YTD
+    const ytd = (doneCount / 12 * 100).toFixed(0);
+    const ytdColor = ytd >= 100 ? 'var(--green)' : ytd > 0 ? 'var(--amber)' : 'var(--muted)';
+    const tdYtd = document.createElement('td');
+    tdYtd.className = 'col-ytd';
+    tdYtd.innerHTML = `<span style="color:${ytdColor}">${ytd}%</span>`;
+    tr.appendChild(tdYtd);
+    tbody.appendChild(tr);
+  }
+
+  // Footer: Monatsfortschritt
+  const trFoot = document.createElement('tr');
+  trFoot.className = 'footer-row';
+  trFoot.innerHTML = '<td class="col-modul" style="color:#64748b;font-size:11px">Monatsfortschritt</td>';
+  for(const m of MONTHS){
+    const period = `${m}/${year}`;
+    let done = 0;
+    for(const mod of CFG.modules){
+      const rec = statusMap[`${mod.modul}|${period}`];
+      if(rec && rec.status === 'done') done++;
+    }
+    const pct = CFG.modules.length ? Math.round(done/CFG.modules.length*100) : 0;
+    const cls = pct===100?'full':pct>0?'partial':'zero';
+    trFoot.innerHTML += `<td><span class="month-prog ${cls}">${pct}%</span></td>`;
+  }
+  trFoot.innerHTML += '<td></td>';
+  tbody.appendChild(trFoot);
+}
+
+// ─── KPIs ────────────────────────────────────────────────────────────────────
+function updateKPIs(year){
+  const now    = new Date();
+  const curMon = now.getMonth()+1;
+  const curPeriod = `${String(curMon).padStart(2,'0')}/${year}`;
+
+  // Total done (current year, all months)
+  let totalCells = 0, doneCells = 0;
+  let curDone = 0, curTotal = CFG.modules.length;
+
+  for(const m of MONTHS){
+    const monNum = parseInt(m);
+    const period = `${m}/${year}`;
+    const isPast = monNum <= curMon && parseInt(year) <= now.getFullYear();
+    for(const mod of CFG.modules){
+      if(isPast) totalCells++;
+      const rec = statusMap[`${mod.modul}|${period}`];
+      if(rec && rec.status==='done'){
+        if(isPast) doneCells++;
+        if(period===curPeriod) curDone++;
+      }
+    }
+  }
+
+  const pct = totalCells ? Math.round(doneCells/totalCells*100) : 0;
+  const curPct = curTotal ? Math.round(curDone/curTotal*100) : 0;
+
+  document.getElementById('kpi-done').textContent = doneCells;
+  document.getElementById('kpi-done-sub').textContent = `von ${totalCells} Aufgaben (YTD)`;
+  document.getElementById('pbar-done').style.width = pct+'%';
+
+  document.getElementById('kpi-pct').textContent = pct+'%';
+  document.getElementById('kpi-month-sub').textContent = `Aktueller Monat (${curPeriod}): ${curPct}%`;
+  document.getElementById('pbar-pct').style.width = pct+'%';
+
+  const statusTxt = pct>=100?'✅ Abgeschlossen':pct>50?'🟡 In Progress':'🔴 Rückstand';
+  const dotColor  = pct>=100?'#22c55e':pct>50?'#f59e0b':'#ef4444';
+  document.getElementById('kpi-status').textContent = statusTxt;
+  document.getElementById('kpi-status-sub').textContent = `${doneCells} / ${totalCells} Aufgaben erledigt`;
+  document.getElementById('status-dot').style.background = dotColor;
+}
+
+// ─── Cell click ──────────────────────────────────────────────────────────────
+function cellClick(el){
+  if(el.dataset.future==='true') return;
+  const modul  = el.dataset.modul;
+  const period = el.dataset.period;
+  const isDone = el.dataset.done === 'true';
+  const newStatus = isDone ? 'open' : 'done';
+
+  pendingAction = {modul, period, newStatus};
+  document.getElementById('modal-title').textContent =
+    isDone ? `⟳ Status rücksetzen: ${modul}` : `✓ Als erledigt markieren: ${modul}`;
+  document.getElementById('modal-body').textContent =
+    `Periode: ${period}\nStatus: ${isDone ? 'Erledigt → Offen' : 'Offen → Erledigt'}`;
+  document.getElementById('modal-notes').value = '';
+  const btn = document.getElementById('modal-confirm-btn');
+  btn.className = `btn ${isDone ? 'btn-danger' : 'btn-success'}`;
+  btn.textContent = isDone ? 'Zurücksetzen' : 'Als erledigt markieren';
+  document.getElementById('modal-bg').classList.add('show');
+}
+
+function closeModal(){
+  document.getElementById('modal-bg').classList.remove('show');
+  pendingAction = null;
+}
+
+async function confirmModal(){
+  if(!pendingAction) return;
+  const {modul, period, newStatus} = pendingAction;
+  const notes  = document.getElementById('modal-notes').value.trim();
+  const entity = document.getElementById('sel-entity').value;
+  const user   = sessionStorage.getItem('username') || '';
+  closeModal();
+  try{
+    const r = await fetch(`${API}/monatsabschluss/mark`, {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({entity, modul, period, status: newStatus, user, notes})
+    });
+    if(!r.ok) throw new Error(await r.text());
+    toast(`${newStatus==='done'?'✓ Erledigt':'↩ Zurückgesetzt'}: ${modul} ${period}`,'ok');
+    await loadData();
+  }catch(e){
+    toast('Fehler: '+e.message,'err');
+  }
+}
+
+// ─── Vergangene Monate alle erledigen ────────────────────────────────────────
+async function markAllPast(){
+  const entity = document.getElementById('sel-entity').value;
+  const year   = document.getElementById('sel-year').value;
+  const now    = new Date();
+  // Bis zum Vormonat (inkl.) des aktuellen Jahres, oder bis 12 für Vorjahre
+  const cutoff = (parseInt(year) < now.getFullYear()) ? 12
+               : (parseInt(year) === now.getFullYear()) ? now.getMonth()   // getMonth() = aktueller Monat -1 (0-index), also Vormonat
+               : 0;
+  if(cutoff < 1){ toast('Keine vergangenen Monate zu setzen.', 'ok'); return; }
+  const label = `01/${year} – ${String(cutoff).padStart(2,'0')}/${year}`;
+  if(!confirm(`Alle ${cutoff * CFG.modules.length} Einträge von ${label} als ERLEDIGT setzen?\n\nDies überschreibt bestehende Status!`)) return;
+  document.getElementById('status-bar').innerHTML = '<span class="spinner"></span> Setze Status…';
+  try{
+    const r = await fetch(`${API}/monatsabschluss/mark-all-past?entity=${entity}&year=${year}&up_to_month=${cutoff}`, {method:'POST'});
+    if(!r.ok) throw new Error(await r.text());
+    const d = await r.json();
+    toast(`✓ ${d.marked} Einträge als erledigt gesetzt (bis ${String(d.up_to_month).padStart(2,'0')}/${year})`, 'ok');
+    await loadData();
+  }catch(e){
+    toast('Fehler: '+e.message, 'err');
+    document.getElementById('status-bar').textContent = 'Fehler';
+  }
+}
+
+// ─── Excel Export ─────────────────────────────────────────────────────────────
+function exportExcel(){
+  const entity = document.getElementById('sel-entity').value;
+  const year   = document.getElementById('sel-year').value;
+  if(!entity){ toast('Bitte Buchungskreis wählen.','err'); return; }
+  window.open(`${API}/monatsabschluss/export?entity=${encodeURIComponent(entity)}&year=${encodeURIComponent(year)}`, '_blank');
+}
+
+// ── Close modal on background click ──────────────────────────────────────────
+document.getElementById('modal-bg').addEventListener('click', e=>{
+  if(e.target===document.getElementById('modal-bg')) closeModal();
+});
+
+// ─── Public API for auto-hooks from other modules ─────────────────────────────
+window.markMonatsabschluss = async function(entity, modul, period, user='', notes=''){
+  try{
+    await fetch(`${API}/monatsabschluss/mark`, {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({entity, modul, period, status:'done', user, notes})
+    });
+  }catch(e){ console.warn('Monatsabschluss mark failed:', e); }
+};
+
+init();
+</script>
+</body>
+</html>

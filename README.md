@@ -53,16 +53,18 @@ pip install -r requirements.txt
 uvicorn main:app --reload --port 8000
 ```
 
-Die API-Doku ist nun unter <http://localhost:8000/docs> erreichbar.
+Die API-Doku ist nun unter <https://localhost:8000/docs> erreichbar
+(selbstsigniertes Zertifikat - einmalige Browser-Warnung bestätigen).
 Die SQLite-DB `orchestrator.db` wird automatisch angelegt und mit den vier
 Robots (AP/AR/GL/AA) befüllt.
 
 ### 2. Eine erste Task anlegen
 
 ```bash
-curl -X POST http://localhost:8000/tasks \
+curl -k -X POST https://localhost:8000/tasks \
   -H "Content-Type: application/json" \
   -d "{\"robot_id\":\"AP\",\"name\":\"Test-Buchung\",\"tcode\":\"BAPI_ACC_DOCUMENT_POST\",\"method\":\"BAPI\",\"description\":\"Testbeleg im QAS-Mandant\",\"parameters\":\"{}\"}"
+# -k: selbstsigniertes Zertifikat (gen_cert.py) - fuer internen LAN-Dienst erwartet.
 ```
 
 ### 3. Worker starten (auf Windows-VM mit SAP GUI)
@@ -83,7 +85,7 @@ python worker.py
 Cockpit öffnen → Aufgabe → ► Start. Oder per API:
 
 ```bash
-curl -X POST http://localhost:8000/tasks/1/run
+curl -k -X POST https://localhost:8000/tasks/1/run
 ```
 
 Der Worker übernimmt den Job innerhalb des nächsten Poll-Intervalls und
@@ -97,7 +99,7 @@ das echte Backend anzuschließen, in `sap-robot-cockpit.html` die Funktion
 
 ```js
 function runTask(id) {
-  fetch(`http://localhost:8000/tasks/${id}/run`, { method: "POST" })
+  fetch(`https://localhost:8000/tasks/${id}/run`, { method: "POST" })
     .then(r => r.json())
     .then(run => log("info", `Run ${run.id} eingereiht (Server-seitig).`));
   pollRunStatus(id);
@@ -120,11 +122,31 @@ und den UI-Status aktualisiert.
 * **Vier-Augen-Prinzip** für kritische Buchungen (z. B. Zahllauf F110):
   Cockpit-Button löst nur den Vorschlag aus, die Durchführung erfordert eine
   zweite Bestätigung eines Approvers.
-* **TLS + Auth** zwischen Cockpit ↔ Orchestrator und Orchestrator ↔ Worker
-  (z. B. mTLS oder signierte JWTs). Im Skelett bewusst weggelassen, um den
-  Code lesbar zu halten — _vor_ Produktivnahme nachrüsten.
+* **TLS + Auth** zwischen Cockpit ↔ Orchestrator und Orchestrator ↔ Worker:
+  **umgesetzt (Nov. 2026).** Orchestrator (Port 8000) und Bridge/Worker
+  (Port 8765) laufen über TLS mit einem selbstsignierten Zertifikat
+  (`gen_cert.py`, Gültigkeit 10 Jahre, SANs für `localhost`/LAN-IP/Hostname –
+  einmalige Zertifikatswarnung im Browser ist erwartet und normal). Die
+  Bridge prüft zusätzlich ein App-weites Shared Secret (`bridge.key`, per
+  `X-Bridge-Key`-Header/Cookie oder – für direkte Cockpit-Browser-Aufrufe –
+  per Origin/Referer-Pruefung gegen den Orchestrator-Ursprung) und blockt
+  damit blindes/externes Abfragen von Port 8765 im LAN. Alle
+  Orchestrator↔Bridge-Aufrufe (`_bridge_post`/`_bridge_get` in
+  `orchestrator/main.py`, die Rückwärts-Proxy-Routen in `worker/bridge.py`,
+  der Robot-Worker `worker/worker.py`, `worker/voice_bot.py` sowie die
+  Admin-Hilfsskripte im Projektstamm) verifizieren TLS gegen das eigene
+  Zertifikat. Hinweis: dieser Schutz ist ein App-weites Shared Secret, kein
+  vollständiges Benutzer-Auth-System — angemessen für den aktuellen
+  Einsatzumfang, vor einer größeren Mehrmandanten-/Internet-Exposition aber
+  erneut zu bewerten (z. B. mTLS, signierte JWTs, CA-signiertes Zertifikat
+  statt selbstsigniert).
 * **Test-Mandant zuerst!** Erste 1-2 Perioden ausschließlich gegen QAS,
   Ergebnisse mit dem fachlichen Owner abnehmen, erst dann Cut-Over.
+* **Schema-Migrationen:** **Alembic eingeführt (Nov. 2026)** –
+  `orchestrator/alembic.ini` + `orchestrator/migrations/`. Bestehende
+  Tabellen bleiben über die bisherigen `CREATE TABLE IF NOT EXISTS`-Blöcke
+  verwaltet (kein rückwirkendes Rewrite); **jede neue** Schema-Änderung läuft
+  ab sofort über `alembic revision` + `alembic upgrade head`.
 
 ## Implementierungs-Reihenfolge (empfohlen)
 

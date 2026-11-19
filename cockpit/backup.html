@@ -100,10 +100,7 @@ tr:hover td{background:rgba(255,255,255,.02)}
       <button class="btn btn-primary" id="createBtn" onclick="doCreate()">💾 Backup starten</button>
     </div>
     <div class="status-msg" id="createStatus"></div>
-    <p style="margin:10px 0 0;font-size:12px;color:var(--muted)">
-      Sichert den gesamten App-Code + Datenbank nach <code>C:\WF\sap-robots\backups\</code>.
-      Dauert ca. 5–10 Sekunden. Bis zu 20 Backups werden aufbewahrt, ältere automatisch gelöscht.
-    </p>
+    <p style="margin:10px 0 0;font-size:12px;color:var(--muted)">Sichert den gesamten App-Code + Datenbank nach C:\WF\sap-robots\backups\. Dauert ca. 5–10 Sekunden. Bis zu 20 Backups werden aufbewahrt, ältere automatisch gelöscht.</p>
   </div>
 
   <!-- Backup-Historie -->
@@ -132,7 +129,7 @@ async function loadList() {
     renderTable(d);
   } catch(e) {
     document.getElementById('historyArea').innerHTML =
-      '<div class="empty"><div class="icon">⚠️</div>Orchestrator nicht erreichbar.</div>';
+      '<div class="empty"><div class="icon">⚠️</div>' + T('Orchestrator nicht erreichbar.') + '</div>';
   }
 }
 
@@ -155,13 +152,13 @@ function renderTable(d) {
   const backups = (d.backups || []).slice().reverse(); // neueste zuerst
   if (!backups.length) {
     document.getElementById('historyArea').innerHTML =
-      '<div class="empty"><div class="icon">💾</div>Noch keine Backups vorhanden.<br>Erstellen Sie Ihr erstes Backup oben.</div>';
+      '<div class="empty"><div class="icon">💾</div>' + T('Noch keine Backups vorhanden.') + '<br>' + T('Erstellen Sie Ihr erstes Backup oben.') + '</div>';
     return;
   }
   var rows = backups.map(function(b) {
     var badge = b.exists !== false
-      ? '<span class="badge badge-ok">✓ Vorhanden</span>'
-      : '<span class="badge badge-miss">✗ Fehlt</span>';
+      ? '<span class="badge badge-ok">✓ ' + T('Vorhanden') + '</span>'
+      : '<span class="badge badge-miss">✗ ' + T('Fehlt') + '</span>';
     return '<tr>' +
       '<td><span class="ver">v' + String(b.version).padStart(3,'0') + '</span></td>' +
       '<td>' + esc(b.date || '–') + '</td>' +
@@ -179,7 +176,7 @@ function renderTable(d) {
   document.getElementById('historyArea').innerHTML =
     '<div class="tbl-wrap"><table>' +
     '<thead><tr>' +
-    '<th>Version</th><th>Datum</th><th>Größe</th><th>Dateien</th><th>Notiz</th><th>Status</th><th></th>' +
+    '<th>' + T('Version') + '</th><th>' + T('Datum') + '</th><th>' + T('Größe') + '</th><th>' + T('Dateien') + '</th><th>' + T('Notiz') + '</th><th>' + T('Status') + '</th><th></th>' +
     '</tr></thead><tbody>' + rows + '</tbody></table></div>';
 }
 
@@ -191,7 +188,7 @@ async function doCreate() {
 
   btn.disabled = true;
   stat.className = 'status-msg loading';
-  stat.innerHTML = '<div class="spinner"></div> Backup wird erstellt — bitte warten (ca. 5–10 Sek.)…';
+  stat.innerHTML = '<div class="spinner"></div> ' + T('Backup wird erstellt — bitte warten (ca. 5–10 Sek.)…');
 
   try {
     const r = await fetch(ORC + '/backup/create', {
@@ -205,13 +202,13 @@ async function doCreate() {
 
     const b = d.backup || {};
     stat.className = 'status-msg ok';
-    stat.textContent = '✅ Backup v' + String(b.version||'').padStart(3,'0') +
-      ' erfolgreich erstellt — ' + (b.size_mb||'?') + ' MB, ' + (b.files||'?') + ' Dateien.';
+    stat.textContent = '✅ ' + T('Backup') + ' v' + String(b.version||'').padStart(3,'0') +
+      ' ' + T('erfolgreich erstellt —') + ' ' + (b.size_mb||'?') + ' MB, ' + (b.files||'?') + ' ' + T('Dateien.');
     document.getElementById('noteInput').value = '';
     await loadList();
   } catch(e) {
     stat.className = 'status-msg err';
-    stat.textContent = '❌ Fehler: ' + e.message;
+    stat.textContent = '❌ ' + T('Fehler:') + ' ' + e.message;
   } finally {
     btn.disabled = false;
   }
@@ -219,13 +216,13 @@ async function doCreate() {
 
 // ── Backup löschen ────────────────────────────────────────────────────────
 async function doDelete(filename, label) {
-  if (!confirm('Backup ' + label + ' löschen?\n\n' + filename + '\n\nDiese Aktion kann nicht rückgängig gemacht werden.')) return;
+  if (!confirm(T('Backup') + ' ' + label + ' ' + T('löschen?') + '\n\n' + filename + '\n\n' + T('Diese Aktion kann nicht rückgängig gemacht werden.'))) return;
   try {
     const r = await fetch(ORC + '/backup/' + encodeURIComponent(filename), { method: 'DELETE' });
     if (!r.ok) { var d = await r.json(); throw new Error(d.detail||r.status); }
     await loadList();
   } catch(e) {
-    alert('Fehler: ' + e.message);
+    alert(T('Fehler:') + ' ' + e.message);
   }
 }
 

@@ -15,7 +15,7 @@ if "%SERVER_IP%"=="" (
     pause & exit /b 1
 )
 
-set "URL=http://%SERVER_IP%:8000/cockpit/login.html"
+set "URL=https://%SERVER_IP%:8000/cockpit/login.html"
 set "SHORTCUT=%USERPROFILE%\Desktop\YCONN Finance.url"
 
 REM .url Datei erstellen (Browser-Lesezeichen als Desktopverknüpfung)

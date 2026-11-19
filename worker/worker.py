@@ -16,7 +16,7 @@ Konfiguration ueber Umgebungsvariablen. Die Datei ``.env`` (oder als Fallback
 
 Start:
     set ROBOT_ID=AP
-    set ORCHESTRATOR_URL=http://localhost:8000
+    set ORCHESTRATOR_URL=https://localhost:8000
     python worker.py
 """
 from __future__ import annotations
@@ -49,7 +49,14 @@ from handlers import HANDLERS  # noqa: E402  (nach load_dotenv, damit Env-Werte 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("worker")
 
-ORCHESTRATOR_URL = os.getenv("ORCHESTRATOR_URL", "http://localhost:8000")
+ORCHESTRATOR_URL = os.getenv("ORCHESTRATOR_URL", "https://localhost:8000")
+
+# Self-signiertes Orchestrator-Zertifikat (gen_cert.py, Projektstamm) fuer die
+# requests-Verify-Pruefung. Faellt auf Standardverifikation zurueck, falls
+# noch kein Zertifikat existiert (Orchestrator spricht dann noch Plain-HTTP).
+_ORC_CERT_PATH = Path(__file__).resolve().parent.parent / "cert.pem"
+ORC_VERIFY = str(_ORC_CERT_PATH) if _ORC_CERT_PATH.exists() else True
+
 ROBOT_ID = os.getenv("ROBOT_ID", "AP")
 WORKER_ID = os.getenv("WORKER_ID", f"worker-{ROBOT_ID.lower()}-local")
 POLL_INTERVAL = float(os.getenv("POLL_INTERVAL", "5"))
@@ -59,7 +66,7 @@ def claim_run() -> Optional[dict]:
     r = requests.post(
         f"{ORCHESTRATOR_URL}/worker/claim",
         params={"worker_id": WORKER_ID, "robot_id": ROBOT_ID},
-        timeout=10,
+        timeout=10, verify=ORC_VERIFY,
     )
     r.raise_for_status()
     return r.json() or None
@@ -69,12 +76,13 @@ def report(run_id: int, status: str, log_text: str = "") -> None:
     requests.post(
         f"{ORCHESTRATOR_URL}/worker/runs/{run_id}",
         json={"status": status, "log": log_text, "worker_id": WORKER_ID},
-        timeout=10,
+        timeout=10, verify=ORC_VERIFY,
     )
 
 
 def fetch_task(task_id: int) -> dict:
-    r = requests.get(f"{ORCHESTRATOR_URL}/tasks", params={"robot_id": ROBOT_ID}, timeout=10)
+    r = requests.get(f"{ORCHESTRATOR_URL}/tasks", params={"robot_id": ROBOT_ID}, timeout=10,
+                     verify=ORC_VERIFY)
     r.raise_for_status()
     for t in r.json():
         if t["id"] == task_id:

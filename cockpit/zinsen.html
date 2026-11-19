@@ -495,20 +495,7 @@ td.mono{font-family:monospace;font-size:12px;}
 <!-- ══════════════════════════════════════════════════════════
      HEADER
 ════════════════════════════════════════════════════════════ -->
-<header class="page-header">
-  <div class="brand">
-    <a href="startseite.html" title="Startseite" style="display:block;line-height:0">
-      <img src="YCONN-logo_Web.png" width="156" height="156" alt="YCONN Logo" style="display:block;"/>
-    </a>
-  </div>
-  <!-- App-Regel G-9: Benutzer/SAP-System wird von auth.js via AUTH.renderHeader() eingefügt -->
-  <div class="header-right" id="headerRight">
-    <span class="badge badge-ok" id="hdrCoCode">● CoCode 0435</span>
-    <a class="btn-nav" href="startseite.html">⌂ Startseite</a>
-    <a class="btn-nav" href="cockpit.html">Cockpit v1</a>
-    <a class="btn-nav" href="cockpit-v2.html">Cockpit v2</a>
-  </div>
-</header>
+<!-- Header entfernt (doppelt – Config-Bar unterhalb enthält alle relevanten Infos) -->
 
 <!-- ══════════════════════════════════════════════════════════
      CONFIG BAR
@@ -520,7 +507,7 @@ td.mono{font-family:monospace;font-size:12px;}
       <option value="VV9">VV9 – Catensys Holding GmbH</option>
       <option value="VV6">VV6 – Catensys Holding GmbH</option>
       <option value="0334">0334 – Catensys France S.A.S.</option>
-      <option value="0435">0435 – Catensys Germany GmbH</option>
+      <option value="0435" selected>0435 – Catensys Germany GmbH</option>
       <option value="0436">0436 – Catensys China Co. Ltd.</option>
       <option value="0437">0437 – Catensys Slovakia s.r.o.</option>
       <option value="0438">0438 – Catensys Korea Co. Ltd.</option>
@@ -831,7 +818,7 @@ td.mono{font-family:monospace;font-size:12px;}
           <input id="dlNr" placeholder="z.B. 044" maxlength="10"/>
         </div>
         <div>
-          <label>Buchungskreis (Darlehensnehmer) *</label>
+          <label id="dlCocodeLbl">Buchungskreis (Darlehensnehmer) *</label>
           <select id="dlCocode" onchange="dlOnCocodeChange()">
             <option value="VV9">VV9 – Catensys Holding</option>
             <option value="VV6">VV6 – Catensys Holding</option>
@@ -846,7 +833,7 @@ td.mono{font-family:monospace;font-size:12px;}
           </select>
         </div>
         <div class="full">
-          <label>Darlehensnehmer (Gesellschaft)</label>
+          <label id="dlCompanyLbl">Darlehensnehmer (Gesellschaft)</label>
           <input id="dlCompany" placeholder="z.B. Catensys Holding GmbH"/>
         </div>
         <div>
@@ -856,6 +843,21 @@ td.mono{font-family:monospace;font-size:12px;}
         <div>
           <label>Laufzeit bis</label>
           <input id="dlEnd" placeholder="TT.MM.JJJJ"/>
+        </div>
+        <div class="full">
+          <label>Erste Buchungsperiode in YCONN (optional)</label>
+          <input id="dlFirstBookPeriod" placeholder="MM.JJJJ"/>
+          <div style="font-size:11px;color:var(--muted);margin-top:3px;">
+            Falls das Darlehen schon länger läuft und Zinsen bisher außerhalb YCONN abgerechnet wurden:
+            hier die erste Periode eintragen, ab der automatisch nachgeholt werden soll. Leer = Nachholbuchung
+            ab dem echten Laufzeit-Start ("Laufzeit von").
+          </div>
+        </div>
+        <div class="full" style="display:flex;align-items:center;gap:8px;margin-top:-4px;">
+          <input id="dlNoNhb" type="checkbox" style="width:auto;margin:0;"/>
+          <label for="dlNoNhb" style="margin:0;font-weight:400;">
+            Keine Nachholbuchung – beim Speichern vorhandene NB entfernen bzw. keine neue automatisch anlegen
+          </label>
         </div>
         <!-- Konditionen -->
         <div class="dl-section-title">Konditionen</div>
@@ -884,13 +886,28 @@ td.mono{font-family:monospace;font-size:12px;}
         </div>
         <!-- Nur bei Extern-Darlehen sichtbar -->
         <div id="dlExtKontenRow" style="display:none;">
+          <div class="full">
+            <label>Catensys ist (bei diesem externen Darlehen)</label>
+            <select id="dlExtDirection" onchange="dlOnExtDirectionChange()">
+              <option value="borrower">Darlehensnehmer (zahlt Zinsen an den externen Darlehensgeber)</option>
+              <option value="lender">Darlehensgeber (erhält Zinsen vom externen Darlehensnehmer)</option>
+            </select>
+          </div>
           <div>
-            <label>Sachkonto (Hauptkonto)</label>
+            <label id="dlAccountLbl">Sachkonto (Hauptkonto)</label>
             <input id="dlAccount" type="number" placeholder="120000"/>
           </div>
           <div>
-            <label>Gegenkonto (Offset)</label>
+            <label id="dlOffsetLbl">Gegenkonto (Offset)</label>
             <input id="dlOffset" type="number" placeholder="570200"/>
+          </div>
+          <div>
+            <label>Kostenstelle</label>
+            <input id="dlExtKst" placeholder="z.B. VV9-5013" oninput="this.dataset.touched='1'"/>
+          </div>
+          <div>
+            <label>Profitcenter</label>
+            <input id="dlExtPrc" placeholder="z.B. A-0101-000"/>
           </div>
         </div>
         <div class="full">
@@ -1963,37 +1980,69 @@ const LOANS = [
   },
   {
     nr:'009', cocode:'0435', company:'Catensys Germany GmbH', account:420200, offset:759200,
-    start:'20.12.2022', end:'30.06.2026', amount:1941000, rate:3.47,
+    start:'20.12.2022', end:'31.12.2026', amount:1941000, rate:3.47,
     curr:'USD', type:'Lb', kum:'nicht Kum.', status:'open', dtyp:'SX',
     ic:{partner:'0438',costcenter:'0435-5013',profitcenter:'A-0101-000',acct:420200,gacc:759200,role:'borrower',
     mirror:{cocode:'0438',company:'Catensys Korea',role:'lender',partner:'0435',acct:120000,gacc:570200,costcenter:''}},
-    monthly:[7470.14,6585.58,5799.82,5612.73,5799.82,5612.73,null,null,null,null,null,null]
+    // Verlängerung 30.06.2026 → 31.12.2026
+    // Jan–Jun: Restschuld ~1.941.000 USD × 3,47% / 360 (aus NHB-Buchung bereits gebucht)
+    // Ab 07/2026: Restschuld 800.000 USD nach Teilrückzahlung 1.141.000 am 30.06.2026
+    // Zinsplan-Werte: Jul=31T, Aug=30T, Sep=31T, Okt=30T, Nov=31T, Dez=1T (Schlussabrechnung)
+    monthly:[7470.14,6585.58,5799.82,5612.73,5799.82,5612.73,2390.44,2313.33,2390.44,2313.33,2390.44,77.11]
   },
   {
     // Darlehen 045 – ab 07/2026 neue Formel: 3.883.301,99 × 4,0% / 100 / 12 = 12.944,34 EUR/Monat (Restschuld)
     nr:'045', cocode:'VV9', company:'Catensys Holding', account:120020, offset:570200,
     start:'01.07.2026', end:'31.07.2029', amount:3883301.99, rate:4.0, flatFrom:'07.2026',
-    curr:'EUR', type:'S', kum:'nicht Kum.', status:'open', dtyp:'SX',
-    ic:{partner:'0435',costcenter:'VV9-5013',profitcenter:'A-0101-000',acct:420200,gacc:759200,role:'borrower',
-    mirror:{cocode:'0435',company:'Catensys Germany GmbH',role:'lender',partner:'VV9',acct:120000,gacc:570200,costcenter:''}},
+    curr:'EUR', type:'S', kum:'nicht Kum.', status:'open', dtyp:'SA',
+    // DG = Leo-II VV6-Holding · DN = VV9-Holding GmbH
+    // Korr. 2026-08-05: partner 0435→VV6, acct 420200→420250, mirror auf VV6 (isVV6DgLoan→kein Mirror-Beleg)
+    ic:{partner:'VV6',costcenter:'VV9-5013',profitcenter:'A-0101-000',acct:420250,gacc:759200,role:'borrower',
+    mirror:{cocode:'VV6',company:'Leo-II VV6-Holding',role:'lender',partner:'VV9',acct:120020,gacc:570200,costcenter:''}},
     monthly:[null,null,null,null,null,null,12944.34,12944.34,12944.34,12944.34,12944.34,12944.34]
+  },
+  {
+    // Darlehen 046 – 0439 India (DN=Darlehensnehmer) erhält von 0435 Germany (DG=Darlehensgeber) USD-Kredit
+    // DN (main) · COMP_CODE 0439: gacc=759200 (Verbindl. ggü. DG) SOLL, acct=420200 (Zinsaufw.) HABEN
+    // DG (mirror) · COMP_CODE 0435: acct=120000 (Forderung ggü. India) SOLL, gacc=570200 (Zinsertr.) HABEN
+    // Z-5: 980.000 × 4,48% / 360 × Tage; August Startmonat 07.08.2026 → 24 Tage aktiv (SAP-Konvention)
+    // Vollmonatsbetrag (31T): 3.780,62 USD
+    nr:'046', cocode:'0439', company:'Catensys India Pvt. Ltd.', account:120000, offset:570200,
+    start:'07.08.2026', end:'31.12.2030', amount:980000, rate:4.48,
+    curr:'USD', loanType:'IC', type:'S', kum:'nicht Kum.', status:'open', dtyp:'SX',
+    ic:{partner:'0435', costcenter:'0439-5013', profitcenter:'A-0101-000', acct:420200, gacc:759200, role:'borrower',
+    mirror:{cocode:'0435', company:'Catensys Germany GmbH', role:'lender', partner:'0439', acct:120000, gacc:570200, costcenter:''}},
+    monthly:[null,null,null,null,null,null,null,null,null,null,null,null]
+  },
+  {
+    // Darlehen 047 – 0439 India (DN=Darlehensnehmer) erhält von 0435 Germany (DG=Darlehensgeber) EUR-Kredit
+    // DN (main) · COMP_CODE 0439: gacc=759200 (Verbindl. ggü. DG) SOLL, acct=420200 (Zinsaufw.) HABEN
+    // DG (mirror) · COMP_CODE 0435: acct=120000 (Forderung ggü. India) SOLL, gacc=570200 (Zinsertr.) HABEN
+    // Z-5: 250.000 × 3,26% / 360 × Tage; August Startmonat 07.08.2026 → 24 Tage aktiv (SAP-Konvention)
+    // Vollmonatsbetrag (31T): 701,81 EUR
+    nr:'047', cocode:'0439', company:'Catensys India Pvt. Ltd.', account:120000, offset:570200,
+    start:'07.08.2026', end:'31.12.2030', amount:250000, rate:3.26,
+    curr:'EUR', loanType:'IC', type:'S', kum:'nicht Kum.', status:'open', dtyp:'SA',
+    ic:{partner:'0435', costcenter:'0439-5013', profitcenter:'A-0101-000', acct:420200, gacc:759200, role:'borrower',
+    mirror:{cocode:'0435', company:'Catensys Germany GmbH', role:'lender', partner:'0439', acct:120000, gacc:570200, costcenter:''}},
+    monthly:[null,null,null,null,null,null,null,null,null,null,null,null]
   }
 ];
 
 // Actual SAP postings from Posting_Rst sheet (May 2026)
 const POSTINGS_MAY = [
-  {date:'31.05.2026',partner:'VV9',  account:120020,nr:'014',offset:570200, text:'2026-5 Zinsertr. VV9 Nr.014-EUR',  dtyp:'SA',curr:'EUR',amount:25833.35,  docnr:'2300012569',storno:'01.06.2026'},
-  {date:'31.05.2026',partner:'VV9',  account:120020,nr:'015',offset:570200, text:'2026-5 Zinsertr. VV9 Nr.015-EUR',  dtyp:'SA',curr:'EUR',amount:8611.10,   docnr:'2300012570',storno:'01.06.2026'},
-  {date:'31.05.2026',partner:'VV9',  account:120000,nr:'011',offset:570200, text:'2026-5 Zinsertr. VV9 Nr.011-EUR',  dtyp:'SA',curr:'EUR',amount:108800.00, docnr:'2300012571',storno:'01.06.2026'},
-  {date:'31.05.2026',partner:'VV9',  account:120000,nr:'020',offset:570200, text:'2026-5 Zinsertr. VV9 Nr.020-EUR',  dtyp:'SA',curr:'EUR',amount:2285.13,   docnr:'2300012572',storno:'01.06.2026'},
-  {date:'31.05.2026',partner:'0436', account:120000,nr:'013',offset:570200, text:'2026-5 Zinsertr. 0436 Nr.013-CNY', dtyp:'SA',curr:'CNY',amount:598225.26, docnr:'2300012573',storno:'01.06.2026'},
-  {date:'31.05.2026',partner:'VV9',  account:120000,nr:'033',offset:570200, text:'2026-5 Zinsertr. VV9 Nr.033-EUR',  dtyp:'SA',curr:'EUR',amount:11425.67,  docnr:'2300012574',storno:'01.06.2026'},
-  {date:'31.05.2026',partner:'VV9',  account:120000,nr:'038',offset:570200, text:'2026-5 Zinsertr. VV9 Nr.038-EUR',  dtyp:'SA',curr:'EUR',amount:13329.94,  docnr:'2300012575',storno:'01.06.2026'},
-  {date:'31.05.2026',partner:'VV9',  account:120000,nr:'039',offset:570200, text:'2026-5 Zinsertr. VV9 Nr.039-EUR',  dtyp:'SA',curr:'EUR',amount:1904.28,   docnr:'2300012576',storno:'01.06.2026'},
-  {date:'31.05.2026',partner:'VV9',  account:120000,nr:'041',offset:570200, text:'2026-5 Zinsertr. VV9 Nr.041-EUR',  dtyp:'SA',curr:'EUR',amount:4189.41,   docnr:'2300012577',storno:'01.06.2026'},
-  {date:'31.05.2026',partner:'VV9',  account:120000,nr:'042',offset:570200, text:'2026-5 Zinsertr. VV9 Nr.042-EUR',  dtyp:'SA',curr:'EUR',amount:380.86,    docnr:'2300012578',storno:'01.06.2026'},
-  {date:'31.05.2026',partner:'VV9',  account:120000,nr:'043',offset:570200, text:'2026-5 Zinsertr. VV9 Nr.043-EUR',  dtyp:'SA',curr:'EUR',amount:387.79,    docnr:'2300012579',storno:'01.06.2026'},
-  {date:'31.05.2026',partner:'0438', account:420200,nr:'009',offset:'759200',text:'2026-5 Zinsertr. 0438 Nr.009-USD', dtyp:'SX',curr:'USD',amount:31268.07, docnr:'2300012580',storno:'01.06.2026'}
+  {date:'31.05.2026',partner:'VV9',  account:120020,nr:'014',offset:570200, text:'2026-5 Loan-Interest VV9 Nr.014-EUR',  dtyp:'SA',curr:'EUR',amount:25833.35,  docnr:'2300012569',storno:'01.06.2026'},
+  {date:'31.05.2026',partner:'VV9',  account:120020,nr:'015',offset:570200, text:'2026-5 Loan-Interest VV9 Nr.015-EUR',  dtyp:'SA',curr:'EUR',amount:8611.10,   docnr:'2300012570',storno:'01.06.2026'},
+  {date:'31.05.2026',partner:'VV9',  account:120000,nr:'011',offset:570200, text:'2026-5 Loan-Interest VV9 Nr.011-EUR',  dtyp:'SA',curr:'EUR',amount:108800.00, docnr:'2300012571',storno:'01.06.2026'},
+  {date:'31.05.2026',partner:'VV9',  account:120000,nr:'020',offset:570200, text:'2026-5 Loan-Interest VV9 Nr.020-EUR',  dtyp:'SA',curr:'EUR',amount:2285.13,   docnr:'2300012572',storno:'01.06.2026'},
+  {date:'31.05.2026',partner:'0436', account:120000,nr:'013',offset:570200, text:'2026-5 Loan-Interest 0436 Nr.013-CNY', dtyp:'SA',curr:'CNY',amount:598225.26, docnr:'2300012573',storno:'01.06.2026'},
+  {date:'31.05.2026',partner:'VV9',  account:120000,nr:'033',offset:570200, text:'2026-5 Loan-Interest VV9 Nr.033-EUR',  dtyp:'SA',curr:'EUR',amount:11425.67,  docnr:'2300012574',storno:'01.06.2026'},
+  {date:'31.05.2026',partner:'VV9',  account:120000,nr:'038',offset:570200, text:'2026-5 Loan-Interest VV9 Nr.038-EUR',  dtyp:'SA',curr:'EUR',amount:13329.94,  docnr:'2300012575',storno:'01.06.2026'},
+  {date:'31.05.2026',partner:'VV9',  account:120000,nr:'039',offset:570200, text:'2026-5 Loan-Interest VV9 Nr.039-EUR',  dtyp:'SA',curr:'EUR',amount:1904.28,   docnr:'2300012576',storno:'01.06.2026'},
+  {date:'31.05.2026',partner:'VV9',  account:120000,nr:'041',offset:570200, text:'2026-5 Loan-Interest VV9 Nr.041-EUR',  dtyp:'SA',curr:'EUR',amount:4189.41,   docnr:'2300012577',storno:'01.06.2026'},
+  {date:'31.05.2026',partner:'VV9',  account:120000,nr:'042',offset:570200, text:'2026-5 Loan-Interest VV9 Nr.042-EUR',  dtyp:'SA',curr:'EUR',amount:380.86,    docnr:'2300012578',storno:'01.06.2026'},
+  {date:'31.05.2026',partner:'VV9',  account:120000,nr:'043',offset:570200, text:'2026-5 Loan-Interest VV9 Nr.043-EUR',  dtyp:'SA',curr:'EUR',amount:387.79,    docnr:'2300012579',storno:'01.06.2026'},
+  {date:'31.05.2026',partner:'0438', account:420200,nr:'009',offset:'759200',text:'2026-5 Loan-Interest 0438 Nr.009-USD', dtyp:'SX',curr:'USD',amount:31268.07, docnr:'2300012580',storno:'01.06.2026'}
 ];
 
 // SAP-Belegnummern Juni 2026 – gebucht in SEP (Scheduler 23.06.2026 21:26)
@@ -2007,19 +2056,19 @@ const POSTINGS_MAY = [
 //   041→2300000495/2300012751, 042→2300000496/2300012752, 043→2300000497/2300012753,
 //   009→2300006346/2300012754
 const POSTINGS_JUNE = [
-  {date:'30.06.2026',partner:'VV9',  account:120020,nr:'014',offset:570200, text:'2026-6 Zinsertr. VV9 Nr.014-EUR',  dtyp:'SA',curr:'EUR',amount:5166.67,  system:'SEP'},
-  {date:'30.06.2026',partner:'VV9',  account:120020,nr:'015',offset:570200, text:'2026-6 Zinsertr. VV9 Nr.015-EUR',  dtyp:'SA',curr:'EUR',amount:1722.22,  system:'SEP'},
-  {date:'30.06.2026',partner:'VV9',  account:120000,nr:'011',offset:570200, text:'2026-6 Zinsertr. VV9 Nr.011-EUR',  dtyp:'SA',curr:'EUR',amount:22666.67, system:'SEP'},
-  {date:'30.06.2026',partner:'VV9',  account:120000,nr:'020',offset:570200, text:'2026-6 Zinsertr. VV9 Nr.020-EUR',  dtyp:'SA',curr:'EUR',amount:454.00,   system:'SEP'},
-  {date:'30.06.2026',partner:'0436', account:120000,nr:'013',offset:570200, text:'2026-6 Zinsertr. 0436 Nr.013-CNY', dtyp:'SA',curr:'CNY',amount:31694.05, system:'SEP'},
-  {date:'30.06.2026',partner:'VV9',  account:120000,nr:'033',offset:570200, text:'2026-6 Zinsertr. VV9 Nr.033-EUR',  dtyp:'SA',curr:'EUR',amount:2270.00,  system:'SEP'},
-  {date:'30.06.2026',partner:'VV9',  account:120000,nr:'038',offset:570200, text:'2026-6 Zinsertr. VV9 Nr.038-EUR',  dtyp:'SA',curr:'EUR',amount:2648.33,  system:'SEP'},
-  {date:'30.06.2026',partner:'VV9',  account:120000,nr:'039',offset:570200, text:'2026-6 Zinsertr. VV9 Nr.039-EUR',  dtyp:'SA',curr:'EUR',amount:378.33,   system:'SEP'},
-  {date:'30.06.2026',partner:'VV9',  account:120000,nr:'041',offset:570200, text:'2026-6 Zinsertr. VV9 Nr.041-EUR',  dtyp:'SA',curr:'EUR',amount:832.33,   system:'SEP'},
-  {date:'30.06.2026',partner:'VV9',  account:120000,nr:'042',offset:570200, text:'2026-6 Zinsertr. VV9 Nr.042-EUR',  dtyp:'SA',curr:'EUR',amount:75.67,    system:'SEP'},
-  {date:'30.06.2026',partner:'VV9',  account:120000,nr:'043',offset:570200, text:'2026-6 Zinsertr. VV9 Nr.043-EUR',  dtyp:'SA',curr:'EUR',amount:283.75,   system:'SEP'},
-  {date:'30.06.2026',partner:'VV9',  account:120000,nr:'044',offset:570200, text:'2026-6 Zinsertr. VV9 Nr.044-EUR',  dtyp:'SA',curr:'EUR',amount:189.17,   system:'SEP'},
-  {date:'30.06.2026',partner:'0438', account:420200,nr:'009',offset:'759200',text:'2026-6 Zinsertr. 0438 Nr.009-USD', dtyp:'SX',curr:'USD',amount:4899.38,  system:'SEP'},
+  {date:'30.06.2026',partner:'VV9',  account:120020,nr:'014',offset:570200, text:'2026-6 Loan-Interest VV9 Nr.014-EUR',  dtyp:'SA',curr:'EUR',amount:5166.67,  system:'SEP'},
+  {date:'30.06.2026',partner:'VV9',  account:120020,nr:'015',offset:570200, text:'2026-6 Loan-Interest VV9 Nr.015-EUR',  dtyp:'SA',curr:'EUR',amount:1722.22,  system:'SEP'},
+  {date:'30.06.2026',partner:'VV9',  account:120000,nr:'011',offset:570200, text:'2026-6 Loan-Interest VV9 Nr.011-EUR',  dtyp:'SA',curr:'EUR',amount:22666.67, system:'SEP'},
+  {date:'30.06.2026',partner:'VV9',  account:120000,nr:'020',offset:570200, text:'2026-6 Loan-Interest VV9 Nr.020-EUR',  dtyp:'SA',curr:'EUR',amount:454.00,   system:'SEP'},
+  {date:'30.06.2026',partner:'0436', account:120000,nr:'013',offset:570200, text:'2026-6 Loan-Interest 0436 Nr.013-CNY', dtyp:'SA',curr:'CNY',amount:31694.05, system:'SEP'},
+  {date:'30.06.2026',partner:'VV9',  account:120000,nr:'033',offset:570200, text:'2026-6 Loan-Interest VV9 Nr.033-EUR',  dtyp:'SA',curr:'EUR',amount:2270.00,  system:'SEP'},
+  {date:'30.06.2026',partner:'VV9',  account:120000,nr:'038',offset:570200, text:'2026-6 Loan-Interest VV9 Nr.038-EUR',  dtyp:'SA',curr:'EUR',amount:2648.33,  system:'SEP'},
+  {date:'30.06.2026',partner:'VV9',  account:120000,nr:'039',offset:570200, text:'2026-6 Loan-Interest VV9 Nr.039-EUR',  dtyp:'SA',curr:'EUR',amount:378.33,   system:'SEP'},
+  {date:'30.06.2026',partner:'VV9',  account:120000,nr:'041',offset:570200, text:'2026-6 Loan-Interest VV9 Nr.041-EUR',  dtyp:'SA',curr:'EUR',amount:832.33,   system:'SEP'},
+  {date:'30.06.2026',partner:'VV9',  account:120000,nr:'042',offset:570200, text:'2026-6 Loan-Interest VV9 Nr.042-EUR',  dtyp:'SA',curr:'EUR',amount:75.67,    system:'SEP'},
+  {date:'30.06.2026',partner:'VV9',  account:120000,nr:'043',offset:570200, text:'2026-6 Loan-Interest VV9 Nr.043-EUR',  dtyp:'SA',curr:'EUR',amount:283.75,   system:'SEP'},
+  {date:'30.06.2026',partner:'VV9',  account:120000,nr:'044',offset:570200, text:'2026-6 Loan-Interest VV9 Nr.044-EUR',  dtyp:'SA',curr:'EUR',amount:189.17,   system:'SEP'},
+  {date:'30.06.2026',partner:'0438', account:420200,nr:'009',offset:'759200',text:'2026-6 Loan-Interest 0438 Nr.009-USD', dtyp:'SX',curr:'USD',amount:4899.38,  system:'SEP'},
 ];
 
 // Zentrale Map aller statisch hinterlegten SAP-Buchungen
@@ -2257,7 +2306,10 @@ function calcMonthlyForPeriod(loan, yr, mi) {
   function startDaysActive() {
     if (!loan.start) return -1;
     const [sd, sm, sy] = loan.start.split('.').map(Number);
-    if (parseInt(yr) === sy && mi === sm - 1) return daysInMo - sd;
+    if (parseInt(yr) === sy && mi === sm - 1) {
+      if (sd <= 1) return -1;  // starts on 1st → full month, no pro-rata
+      return daysInMo - sd;
+    }
     return -1;
   }
 
@@ -2296,14 +2348,18 @@ function calcMonthlyForPeriod(loan, yr, mi) {
 
   // 3) Gespeicherter Monatsbetrag (monthly[mi]) — hat Vorrang vor Z-5-R-Formel.
   //    Manuell gesetzte Werte aus Stammdaten-Editor oder LOANS-Array werden direkt verwendet.
+  //    Ausnahme: base===0 + Formel-Parameter vorhanden → Z-5-R-Fallback (schützt vor dlSave-Nullwerten)
   if (loan.monthly && loan.monthly[mi] != null) {
     const base = loan.monthly[mi];
-    const da = startDaysActive();
-    if (da !== -1) {
-      if (da <= 0) return 0;
-      return Math.round(base * da / daysInMo * 100) / 100;
+    if (!(base === 0 && loan.amount && loan.rate)) {
+      const da = startDaysActive();
+      if (da !== -1) {
+        if (da <= 0) return 0;
+        return Math.round(base * da / daysInMo * 100) / 100;
+      }
+      return base;
     }
-    return base;
+    // base===0 aber Betrag+Zinssatz vorhanden → weiter zu Z-5-R (Schritt 4)
   }
 
   // 4) App-Regel Z-5-R: (Restschuld × Zinssatz% / 100) / 360 × Tage im Monat
@@ -2425,7 +2481,7 @@ function updateView() {
   const allBooked  = bookableCount>0 && bookedLoansCount===bookableCount;
   const someBooked = bookedLoansCount>0;
 
-  document.getElementById('periodLabel').textContent = `Periode: ${monthName} ${yr}`;
+  document.getElementById('periodLabel').textContent = `${T('Periode:')} ${T(monthName)} ${yr}`;
 
   // ── KPIs ──
   let sumEur=0, sumCny=0, sumUsd=0;
@@ -2437,11 +2493,11 @@ function updateView() {
     else if(l.curr==='USD') sumUsd += v;
   });
   document.getElementById('kpiEur').textContent = sumEur.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2});
-  document.getElementById('kpiEurSub').textContent = 'IC: Kto 420200 / GK 759200 · VV9-5013';
+  document.getElementById('kpiEurSub').textContent = T('IC: Kto 420200 / GK 759200 · VV9-5013');
   document.getElementById('kpiCny').textContent = sumCny.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2});
-  document.getElementById('kpiCnySub').textContent = 'Catensys China · Konto 120000';
+  document.getElementById('kpiCnySub').textContent = T('Catensys China · Konto 120000');
   document.getElementById('kpiUsd').textContent = sumUsd.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2});
-  document.getElementById('kpiUsdSub').textContent = 'Catensys Korea · Konto 420200';
+  document.getElementById('kpiUsdSub').textContent = T('Catensys Korea · Konto 420200');
   const _allLoans = getAllLoans();
   document.getElementById('kpiLoanCount').textContent = _allLoans.filter(l=>l.status!=='closed').length;
   document.getElementById('kpiLoanSub').textContent = `${LOANS.length} Standard · ${getCustomLoans().length} Eigen`;
@@ -2456,21 +2512,21 @@ function updateView() {
   if (btnResetList) btnResetList.style.display = _hasLsEntries ? '' : 'none';
 
   if(allBooked) {
-    document.getElementById('kpiStatus').innerHTML = '<span class="dot dot-ok"></span>Abgeschlossen';
+    document.getElementById('kpiStatus').innerHTML = '<span class="dot dot-ok"></span>' + T('Abgeschlossen');
     const _isSeqPrd = isSeqPeriod(yr, mi);
     document.getElementById('kpiStatusSub').textContent = _isSeqPrd
-      ? `${bookedLoansCount} SEQ-Buchungen · Doppelbuchungsschutz aktiv`
-      : `${bookedLoansCount} SAP-Belege · Doppelbuchungsschutz aktiv`;
+      ? `${bookedLoansCount} ${T('SEQ-Buchungen · Doppelbuchungsschutz aktiv')}`
+      : `${bookedLoansCount} ${T('SAP-Belege · Doppelbuchungsschutz aktiv')}`;
     const b=document.getElementById('btnBook');
-    if(b){b.textContent='✓ Abgeschlossen';b.style.background='#0ea572';b.style.opacity='.65';b.title='Alle Buchungen für diese Periode abgeschlossen';}
+    if(b){b.textContent='✓ Abgeschlossen';b.style.background='#0ea572';b.style.opacity='.65';b.title=T('Alle Buchungen für diese Periode abgeschlossen');}
   } else if(someBooked) {
-    document.getElementById('kpiStatus').innerHTML = '<span class="dot dot-warn"></span>Teilw. gebucht';
-    document.getElementById('kpiStatusSub').textContent = `${bookedLoansCount} / ${bookableCount} Belege gebucht`;
+    document.getElementById('kpiStatus').innerHTML = '<span class="dot dot-warn"></span>' + T('Teilw. gebucht');
+    document.getElementById('kpiStatusSub').textContent = `${bookedLoansCount} / ${bookableCount} ${T('Belege gebucht')}`;
     const b=document.getElementById('btnBook');
     if(b){b.textContent='▶ SAP Buchen';b.style.background='';b.style.opacity='';b.title='';}
   } else {
-    document.getElementById('kpiStatus').innerHTML = '<span class="dot dot-warn"></span>Ausstehend';
-    document.getElementById('kpiStatusSub').textContent = 'Noch nicht gebucht';
+    document.getElementById('kpiStatus').innerHTML = '<span class="dot dot-warn"></span>' + T('Ausstehend');
+    document.getElementById('kpiStatusSub').textContent = T('Noch nicht gebucht');
     const b=document.getElementById('btnBook');
     if(b){b.textContent='▶ SAP Buchen';b.style.background='';b.style.opacity='';b.title='';}
   }
@@ -2547,16 +2603,16 @@ function updateView() {
           const sys = bsE.system || bsE.source || 'SEP';
           // Ohne gültige Belegnummer (z.B. '?') → Neubuchung erforderlich
           if (!dn || dn === '?') {
-            return `<span class="badge" style="background:rgba(245,158,11,.15);color:#f59e0b;border:1px solid rgba(245,158,11,.35)" title="Buchung ohne Belegnummer gespeichert – bitte neu buchen">⚠ ${sys} ?</span>`;
+            return `<span class="badge" style="background:rgba(245,158,11,.15);color:#f59e0b;border:1px solid rgba(245,158,11,.35)" title="${T('Buchung ohne Belegnummer gespeichert – bitte neu buchen')}">⚠ ${sys} ?</span>`;
           }
           if (sys === 'SEQ')
-            return `<span class="badge badge-seq" title="${sys} · Belegnr.: ${dn}">✓ ${dn}</span>`;
-          return `<span class="badge badge-ok" title="${sys} · Belegnr.: ${dn}">✓ ${dn}</span>`;
+            return `<span class="badge badge-seq" title="${sys} ${T('· Belegnr.:')} ${dn}">✓ ${dn}</span>`;
+          return `<span class="badge badge-ok" title="${sys} ${T('· Belegnr.:')} ${dn}">✓ ${dn}</span>`;
         }
-        if (storno) return `<span class="badge" style="background:rgba(156,163,175,.15);color:var(--muted);border:1px solid rgba(156,163,175,.35)" title="Storniert – Neubuchung möglich">⟲ Storniert</span>`;
+        if (storno) return `<span class="badge" style="background:rgba(156,163,175,.15);color:var(--muted);border:1px solid rgba(156,163,175,.35)" title="${T('Storniert – Neubuchung möglich')}">⟲ Storniert</span>`;
         if (fail)   return `<span class="badge" style="background:rgba(239,68,68,.15);color:var(--err);border:1px solid rgba(239,68,68,.3)" title="${(bsE.msg||'').slice(0,200)}">✗ Fehler</span>`;
         if (hasVal && v > 0) return `<span class="badge badge-warn">● Offen</span>`;
-        return `<span class="badge badge-muted">– N/A</span>`;
+        return `<span class="badge badge-muted">${T('– N/A')}</span>`;
       };
       const dgBadge = _sideBadge(bsM);      // DG-Seite: Key = loan.nr + '_M'
       const dnBadge = _sideBadge(bsEntry);  // DN-Seite: Key = loan.nr
@@ -2567,20 +2623,20 @@ function updateView() {
       const _stornoSys = bsStorno ? (bsEntry?.system || bsM?.system || null) : null;
       const _useSeqBtn = _stornoSys === 'SEQ' ? true : _stornoSys === 'SEP' ? false : useSeqForBooking();
       const _userSysLbl = getUserSystem();
-      const _seqLabel  = _useSeqBtn ? `▶ SEQ` : `▶ Buchen`;
+      const _seqLabel  = _useSeqBtn ? `▶ SEQ` : T('▶ Buchen');
       const _seqTitle  = _useSeqBtn
-        ? `SEQ-Buchung: ${l.cocode}${l.ic&&l.ic.mirror&&!isVV6DgLoan(l)?' + '+l.ic.mirror.cocode:''}`
-        : `IC-Buchung: ${l.cocode}${l.ic&&l.ic.mirror&&!isVV6DgLoan(l)?' + '+l.ic.mirror.cocode:''}`;
+        ? `${T('SEQ-Buchung:')} ${l.cocode}${l.ic&&l.ic.mirror&&!isVV6DgLoan(l)?' + '+l.ic.mirror.cocode:''}`
+        : `${T('IC-Buchung:')} ${l.cocode}${l.ic&&l.ic.mirror&&!isVV6DgLoan(l)?' + '+l.ic.mirror.cocode:''}`;
       const pruefBtn = (hasVal && v > 0)
         ? `<button class="btn-row-storno" onclick="pruefSingleLoan('${l.nr}')"
-             title="SAP-Übergabe Plausibilitätsprüfung anzeigen"
+             title="${T('SAP-Übergabe Plausibilitätsprüfung anzeigen')}"
              style="background:rgba(99,102,241,.15);border-color:rgba(99,102,241,.4);color:#818cf8;">🔎</button>`
         : '';
       const bookBtn = (!booked && !bookedM && hasVal && v > 0)
         ? pruefBtn + `<button class="btn-row-book${_useSeqBtn?' btn-seq':''}" id="rbtn-${l.nr}" onclick="bookSingleLoan('${l.nr}')" title="${_seqTitle}">${_seqLabel}</button>`
         : (booked || bookedM)
-          ? `<button class="btn-row-storno" onclick="stornoSingleLoan('${l.nr}')" title="Storno via SAP-Bridge ausführen">⟲ Storno</button>` +
-            `<button class="btn-row-storno" style="margin-left:2px;font-size:10px;opacity:.75" onclick="markAsStorniert('${l.nr}')" title="SAP-Storno bereits erfolgt – nur lokalen Status aktualisieren">✓</button>`
+          ? `<button class="btn-row-storno" onclick="stornoSingleLoan('${l.nr}')" title="${T('Storno via SAP-Bridge ausführen')}">⟲ Storno</button>` +
+            `<button class="btn-row-storno" style="margin-left:2px;font-size:10px;opacity:.75" onclick="markAsStorniert('${l.nr}')" title="${T('SAP-Storno bereits erfolgt – nur lokalen Status aktualisieren')}">✓</button>`
           : '';
 
       // ── Felder für Zinsen-Buchungsliste (DG + DN je Zeile) ───────────────
@@ -2588,34 +2644,40 @@ function updateView() {
       const periodLbl = MONTHS_DE_SHORT[mi] + ' ' + yr;
       const belegtyp  = l.curr === 'EUR' ? 'SA' : 'SX';
 
-      // DG-Seite (Darlehensgeber = mirror)
+      // App-Regel Z-6: VV6 als DG → keine DG-Zeile, nur DN-Zeile
+      // G-Nachtrag (2026-10-28, Nutzer-Wunsch): externe Darlehen bekommen ebenfalls nur
+      // eine saubere Zeile (keine DG/DN-Aufteilung, die nur für IC-Darlehen Sinn ergibt) -
+      // und die Richtung (Darlehensnehmer/-geber) bestimmt Soll/Haben-Konten + Badge.
+      const _isVV6Dg      = isVV6DgLoan(l);
+      const _isExtern     = l.loanType === 'Extern';
+      const _extIsLender  = _isExtern && l.direction === 'lender';
+
+      // DG-Seite (Darlehensgeber = mirror) — nur für echte IC-Darlehen relevant
       const dgCocode  = l.ic && l.ic.mirror ? l.ic.mirror.cocode  : '–';
-      const dgCompany = l.ic && l.ic.mirror ? (l.ic.mirror.company || l.ic.mirror.cocode) : '–';
+      const dgCompany = l.ic && l.ic.mirror ? (l.ic.mirror.company || l.ic.mirror.cocode) : (_isExtern ? (l.company || '–') : '–');
       const dgAcct    = l.ic && l.ic.mirror ? l.ic.mirror.acct    : l.account;
       const dgGacc    = l.ic && l.ic.mirror ? l.ic.mirror.gacc    : l.offset;
       const dgPartner = l.ic && l.ic.mirror ? (l.ic.mirror.partner || l.cocode) : l.cocode;
       const dgKst     = l.ic && l.ic.mirror ? (l.ic.mirror.costcenter || '–') : '–';
-      const dgText    = `${yr}-${mi + 1} Zinsertr. ${dgPartner} Nr.${l.nr}-${l.curr}`;
+      const dgText    = `${yr}-${mi + 1} Loan-Interest ${dgPartner} Nr.${l.nr}-${l.curr}`;
 
-      // DN-Seite (Darlehensnehmer = main)
+      // DN-Seite (Darlehensnehmer = main) bzw. Catensys-Seite bei Extern-Darlehen
       // Sachkonto (SOLL) = Aufwandskonto (ic.gacc/offset); Gegenkonto (HABEN) = Verbindlichkeit (ic.acct/account)
+      // Bei Extern + Catensys-als-Darlehensgeber: vertauscht (Forderung SOLL, Zinsertrag HABEN)
       const dnCocode  = l.cocode;
-      const dnCompany = l.company || l.cocode;
-      const dnAcct    = l.ic ? l.ic.gacc       : l.offset;   // Aufwandskonto → SOLL
-      const dnGacc    = l.ic ? l.ic.acct       : l.account;  // Verbindlichkeit → HABEN
-      const dnPartner = l.ic ? l.ic.partner     : '–';
-      const dnKst     = l.ic ? (l.ic.costcenter || '–') : '–';
-      const dnText    = `${yr}-${mi + 1} Zinsertr. ${dnPartner} Nr.${l.nr}-${l.curr}`;
+      const dnCompany = _isExtern ? (BUKRS_CFG[l.cocode]?.name || l.cocode) : (l.company || l.cocode);
+      const dnAcct    = l.ic ? l.ic.gacc : (_extIsLender ? l.account : l.offset);   // Aufwandskonto/Forderung → SOLL
+      const dnGacc    = l.ic ? l.ic.acct : (_extIsLender ? l.offset  : l.account);  // Verbindlichkeit/Zinsertrag → HABEN
+      const dnPartner = l.ic ? l.ic.partner : (_isExtern ? (l.company || '–') : '–');
+      const dnKst     = l.ic ? (l.ic.costcenter || '–') : (l.costcenter || '–');
+      const dnText    = `${yr}-${mi + 1} Loan-Interest ${dnPartner} Nr.${l.nr}-${l.curr}`;
 
       const tdStyle   = 'font-size:11px';
       const tdMono    = 'font-size:11px;font-family:monospace';
       const tdTxt     = 'font-size:10px;color:var(--muted);max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
 
-      // App-Regel Z-6: VV6 als DG → keine DG-Zeile, nur DN-Zeile
-      const _isVV6Dg = isVV6DgLoan(l);
-
-      // ── Zeile a) DG — nur wenn NICHT VV6-DG ─────────────────────────────
-      if (!_isVV6Dg) {
+      // ── Zeile a) DG — nur bei echtem IC-Darlehen (nicht VV6-DG, nicht Extern) ──
+      if (!_isVV6Dg && !_isExtern) {
         rows += `<tr class="ic-row-dg">
           <td class="td-bold" rowspan="2" style="vertical-align:middle">${l.nr}</td>
           <td class="${tdMono};font-weight:700">${dgCocode}</td>
@@ -2635,14 +2697,19 @@ function updateView() {
         </tr>`;
       }
 
-      // ── Zeile b) DN ──────────────────────────────────────────────────────
-      if (_isVV6Dg) {
-        // Z-6: eigenständige Zeile mit eigener Nr-Spalte + Buchen-Button
+      // ── Zeile b) DN — eigenständige Zeile bei VV6-DG (Z-6) UND bei Extern ──
+      if (_isVV6Dg || _isExtern) {
+        const _rowBadge = _extIsLender
+          ? `<span class="badge-dg" style="font-size:9px;background:rgba(59,130,246,.12);color:#3b82f6;border-radius:3px;padding:1px 4px;margin-right:4px">DG</span>`
+          : `<span class="badge-dn" style="font-size:9px;background:rgba(16,185,129,.12);color:#10b981;border-radius:3px;padding:1px 4px;margin-right:4px">DN</span>`;
+        const _otherTitle = _isExtern
+          ? T('Externes Darlehen – nur die Catensys-Seite wird in SAP gebucht')
+          : `${T('DG:')} ${dgCocode} ${T('(Z-6: kein SAP-Beleg)')}`;
         rows += `<tr class="ic-row-dn">
           <td class="td-bold" style="vertical-align:middle">${l.nr}</td>
           <td style="${tdMono};font-weight:700">${dnCocode}</td>
-          <td style="${tdStyle}"><span class="badge-dn" style="font-size:9px;background:rgba(16,185,129,.12);color:#10b981;border-radius:3px;padding:1px 4px;margin-right:4px">DN</span>${dnCompany}</td>
-          <td style="${tdStyle};color:var(--muted)" title="DG: ${dgCocode} (Z-6: kein SAP-Beleg)">${dgCompany}</td>
+          <td style="${tdStyle}">${_rowBadge}${dnCompany}</td>
+          <td style="${tdStyle};color:var(--muted)" title="${_otherTitle}">${dgCompany}</td>
           <td style="${tdMono}">${dnAcct}</td>
           <td style="${tdMono}">${dnGacc}</td>
           <td style="${tdMono}">${dnPartner}</td>
@@ -2668,14 +2735,14 @@ function updateView() {
           <td style="${tdMono};font-weight:700">${belegtyp}</td>
           <td style="${tdStyle};color:var(--muted);white-space:nowrap">${periodLbl}</td>
           <td><span class="curr ${currCls}">${l.curr}</span></td>
-          <td class="num" style="color:var(--muted);font-size:11px;" title="Gegenbuchung – Betrag in DG-Zeile">↑</td>
+          <td class="num" style="color:var(--muted);font-size:11px;" title="${T('Gegenbuchung – Betrag in DG-Zeile')}">↑</td>
           <td>${dnBadge}</td>
         </tr>`;
       }
       } catch(e) {
         console.error('[YCONN] Fehler beim Rendern von Darlehen', l.nr, e);
         rows += `<tr><td colspan="15" style="color:var(--err);font-size:11px;padding:4px 8px;">
-          ⚠ Darlehen ${l.nr}: Darstellungsfehler – ${e.message}</td></tr>`;
+          ⚠ ${T('Darlehen')} ${l.nr}: ${T('Darstellungsfehler –')} ${e.message}</td></tr>`;
       }
     });
     rows += `<tr class="sum-row">
@@ -2694,7 +2761,7 @@ function updateView() {
     .filter(Boolean);
 
   if(statePostings.length > 0) {
-    document.getElementById('postCount').textContent = `${statePostings.length} Buchungen`;
+    document.getElementById('postCount').textContent = `${statePostings.length} ${T('Buchungen')}`;
     const lastDay = new Date(parseInt(yr), mi+1, 0);
     const dateStr = `${lastDay.getDate().toString().padStart(2,'0')}.${(mi+1).toString().padStart(2,'0')}.${yr}`;
     const nextMo  = mi+2 > 12 ? `01.01.${parseInt(yr)+1}` : `01.${(mi+2).toString().padStart(2,'0')}.${yr}`;
@@ -2706,7 +2773,7 @@ function updateView() {
       else if(l.curr==='CNY') totCny+=v;
       else totUsd+=v;
       const currCls = l.curr==='EUR'?'curr-eur':l.curr==='CNY'?'curr-cny':'curr-usd';
-      const text = `${yr.slice(2)}-${mi+1} Zinsertr. ${l.cocode} Nr.${l.nr}-${l.curr}`;
+      const text = `${yr.slice(2)}-${mi+1} Loan-Interest ${l.cocode} Nr.${l.nr}-${l.curr}`;
       prows += `<tr>
         <td>${dateStr}</td>
         <td><strong>${l.company}</strong></td>
@@ -2721,9 +2788,9 @@ function updateView() {
         <td><span class="storno-date">⟲ ${nextMo}</span></td>
       </tr>`;
     });
-    if(totEur) prows += `<tr class="sum-row"><td colspan="7" style="text-align:right;color:var(--muted);">Summe EUR</td><td><span class="curr curr-eur">EUR</span></td><td class="num">${totEur.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})}</td><td colspan="2"></td></tr>`;
-    if(totCny) prows += `<tr class="sum-row"><td colspan="7" style="text-align:right;color:var(--muted);">Summe CNY</td><td><span class="curr curr-cny">CNY</span></td><td class="num">${totCny.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})}</td><td colspan="2"></td></tr>`;
-    if(totUsd) prows += `<tr class="sum-row"><td colspan="7" style="text-align:right;color:var(--muted);">Summe USD</td><td><span class="curr curr-usd">USD</span></td><td class="num">${totUsd.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})}</td><td colspan="2"></td></tr>`;
+    if(totEur) prows += `<tr class="sum-row"><td colspan="7" style="text-align:right;color:var(--muted);">${T('Summe EUR')}</td><td><span class="curr curr-eur">EUR</span></td><td class="num">${totEur.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})}</td><td colspan="2"></td></tr>`;
+    if(totCny) prows += `<tr class="sum-row"><td colspan="7" style="text-align:right;color:var(--muted);">${T('Summe CNY')}</td><td><span class="curr curr-cny">CNY</span></td><td class="num">${totCny.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})}</td><td colspan="2"></td></tr>`;
+    if(totUsd) prows += `<tr class="sum-row"><td colspan="7" style="text-align:right;color:var(--muted);">${T('Summe USD')}</td><td><span class="curr curr-usd">USD</span></td><td class="num">${totUsd.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})}</td><td colspan="2"></td></tr>`;
     pbody.innerHTML = prows;
   } else {
     // Prüfe ob STATIC_POSTINGS für diese Periode vorhanden
@@ -2739,18 +2806,18 @@ function updateView() {
       // Offene Belegnr. nur bei SEP-Einträgen relevant (SEQ hat keine SAP-Belegnr.)
       const hasOpenDocNr = filteredStatic.some(p => !p.docnr && (p.system || (spKey >= SEQ_FROM ? 'SEQ' : 'SEP')) !== 'SEQ');
       document.getElementById('postCount').innerHTML =
-        filteredStatic.length + ' Buchungen' +
-          (hasOpenDocNr ? ' ⚠ (Belegnr. ausstehend)' : '') +
+        filteredStatic.length + ' ' + T('Buchungen') +
+          (hasOpenDocNr ? ' ' + T('⚠ (Belegnr. ausstehend)') : '') +
           (spKey >= SEQ_FROM ? ' &nbsp;<span class="badge badge-seq" style="font-size:11px;vertical-align:middle">SEQ</span>' : '');
       let prows = '';
       filteredStatic.forEach(p => {
         const currCls = p.curr==='EUR'?'curr-eur':p.curr==='CNY'?'curr-cny':'curr-usd';
         const pSys = p.system || (spKey >= SEQ_FROM ? 'SEQ' : 'SEP');
       const docCell = pSys === 'SEQ'
-          ? `<span class="badge badge-seq" title="Gebucht in SEQ (neues System)">✓ SEQ</span>`
+          ? `<span class="badge badge-seq" title="${T('Gebucht in SEQ (neues System)')}">✓ SEQ</span>`
           : (p.docnr
               ? `<span class="doc-nr">${p.docnr}</span>`
-              : `<span style="color:var(--warn);font-size:11px">⚠ ausstehend</span>`);
+              : `<span style="color:var(--warn);font-size:11px">${T('⚠ ausstehend')}</span>`);
         prows += `<tr>
           <td>${p.date}</td><td><strong>${p.partner}</strong></td>
           <td class="mono">${p.account}</td><td class="td-bold">${p.nr}</td>
@@ -2765,24 +2832,24 @@ function updateView() {
       const tE=filteredStatic.filter(p=>p.curr==='EUR').reduce((s,p)=>s+p.amount,0);
       const tC=filteredStatic.filter(p=>p.curr==='CNY').reduce((s,p)=>s+p.amount,0);
       const tU=filteredStatic.filter(p=>p.curr==='USD').reduce((s,p)=>s+p.amount,0);
-      if(tE) prows += `<tr class="sum-row"><td colspan="7" style="text-align:right;color:var(--muted);">Summe EUR</td><td><span class="curr curr-eur">EUR</span></td><td class="num">${tE.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})}</td><td colspan="2"></td></tr>`;
-      if(tC) prows += `<tr class="sum-row"><td colspan="7" style="text-align:right;color:var(--muted);">Summe CNY</td><td><span class="curr curr-cny">CNY</span></td><td class="num">${tC.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})}</td><td colspan="2"></td></tr>`;
-      if(tU) prows += `<tr class="sum-row"><td colspan="7" style="text-align:right;color:var(--muted);">Summe USD</td><td><span class="curr curr-usd">USD</span></td><td class="num">${tU.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})}</td><td colspan="2"></td></tr>`;
+      if(tE) prows += `<tr class="sum-row"><td colspan="7" style="text-align:right;color:var(--muted);">${T('Summe EUR')}</td><td><span class="curr curr-eur">EUR</span></td><td class="num">${tE.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})}</td><td colspan="2"></td></tr>`;
+      if(tC) prows += `<tr class="sum-row"><td colspan="7" style="text-align:right;color:var(--muted);">${T('Summe CNY')}</td><td><span class="curr curr-cny">CNY</span></td><td class="num">${tC.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})}</td><td colspan="2"></td></tr>`;
+      if(tU) prows += `<tr class="sum-row"><td colspan="7" style="text-align:right;color:var(--muted);">${T('Summe USD')}</td><td><span class="curr curr-usd">USD</span></td><td class="num">${tU.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})}</td><td colspan="2"></td></tr>`;
       pbody.innerHTML = prows;
     } else {
-    document.getElementById('postCount').textContent = '0 Buchungen';
+    document.getElementById('postCount').textContent = '0 ' + T('Buchungen');
     // Prüfen ob es für diesen Monat überhaupt buchbare Darlehen gibt
     const hasPlanData = _bsLoans.some(l => { const v=getAmount(l,mi); return v!==null&&v!==undefined&&v>0; });
     pbody.innerHTML = hasPlanData
       ? `<tr><td colspan="11" style="text-align:center;padding:28px;">
           <div style="color:var(--muted);line-height:2">
-            Keine App-Buchungen für <strong style="color:var(--text)">${monthName} ${yr}</strong> gespeichert.<br>
-            <span style="font-size:12px">Buchungen die direkt in SAP (nicht über dieses App) erfasst wurden, werden hier nicht angezeigt.<br>
-            Klicke <strong>▶ SAP Buchen</strong> um die Zinsen für ${monthName} ${yr} über das App zu buchen.</span>
+            ${T('Keine App-Buchungen für')} <strong style="color:var(--text)">${T(monthName)} ${yr}</strong> ${T('gespeichert.')}<br>
+            <span style="font-size:12px">${T('Buchungen die direkt in SAP (nicht über dieses App) erfasst wurden, werden hier nicht angezeigt.')}<br>
+            ${T('Klicke')} <strong>▶ SAP Buchen</strong> ${T('um die Zinsen für')} ${T(monthName)} ${yr} ${T('über das App zu buchen.')}</span>
           </div>
         </td></tr>`
       : `<tr><td colspan="11" style="text-align:center;padding:28px;color:var(--muted);">
-          Keine buchbaren Darlehen für ${monthName} ${yr} im gewählten Buchungskreis.
+          ${T('Keine buchbaren Darlehen für')} ${T(monthName)} ${yr} ${T('im gewählten Buchungskreis.')}
         </td></tr>`;
     }  // end inner else (no static postings)
   }  // end outer else (no localStorage postings)
@@ -2792,11 +2859,16 @@ function updateView() {
 //  BUCHUNGSKREIS CONFIG
 // ═══════════════════════════════════════════════════════════
 const BUKRS_CFG = {
-  '0435': { name:'Catensys Germany GmbH',  system:'SEP600', filter: null },
-  'VV9':  { name:'Catensys Holding GmbH',  system:'SEP600', filter: 'VV9' },
-  'VV6':  { name:'Catensys Holding GmbH',  system:'SEP600', filter: 'VV6' },
-  '0436': { name:'Catensys China Co. Ltd.', system:'SEP600', filter: '0436' },
-  '0438': { name:'Catensys Korea Co. Ltd.', system:'SEQ600', filter: '0438' },
+  '0435': { name:'Catensys Germany GmbH',      system:'SEP600', filter: null   },
+  'VV9':  { name:'Catensys Holding GmbH',       system:'SEP600', filter: 'VV9'  },
+  'VV6':  { name:'Catensys Holding GmbH',       system:'SEP600', filter: 'VV6'  },
+  '0334': { name:'Catensys France S.A.S.',       system:'SEP600', filter: '0334' },
+  '0436': { name:'Catensys China Co. Ltd.',      system:'SEP600', filter: '0436' },
+  '0437': { name:'Catensys Slovakia s.r.o.',     system:'SEP600', filter: '0437' },
+  '0438': { name:'Catensys Korea Co. Ltd.',      system:'SEQ600', filter: '0438' },
+  '0439': { name:'Catensys India Pvt. Ltd.',     system:'SEP600', filter: '0439' },
+  '0440': { name:'Catensys US Inc.',             system:'SEP600', filter: '0440' },
+  '0441': { name:'Catensys Japan K.K.',          system:'SEP600', filter: '0441' },
 };
 
 function onBukrsChange() {
@@ -2835,8 +2907,8 @@ function exportBuchungslisteXlsx() {
   const visible   = getFilteredLoans().filter(l => loanActiveInPeriod(l, yr, mi));
 
   // ── Daten sammeln ──
-  const headers = ['Nr.','Seite','Company Code','Gesellschaft','Sachkonto','Gegenkonto',
-                   'Partner','Kostenstelle','Buchungstext','Belegtyp','Periode','Währung','Betrag','Status','Belegnr.'];
+  const headers = [T('Nr.'),T('Seite'),T('Company Code'),T('Gesellschaft'),T('Sachkonto'),T('Gegenkonto'),
+                   T('Partner'),T('Kostenstelle'),T('Buchungstext'),T('Belegtyp'),T('Periode'),T('Währung'),T('Betrag'),T('Status'),T('Belegnr.')];
   const dataRows = [];
 
   visible.forEach(l => {
@@ -2848,36 +2920,40 @@ function exportBuchungslisteXlsx() {
     const booked   = !!(bsEntry && bsEntry.status === 'ok');
     const bookedM  = !!(bsM    && bsM.status    === 'ok');
     const belegtyp = l.curr === 'EUR' ? 'SA' : 'SX';
-    const status   = (booked || bookedM) ? 'Gebucht'
-                   : (bsEntry && bsEntry.status === 'error') ? 'Fehler'
-                   : hasVal ? 'Offen' : 'N/A';
+    const status   = (booked || bookedM) ? T('Gebucht')
+                   : (bsEntry && bsEntry.status === 'error') ? T('Fehler')
+                   : hasVal ? T('Offen') : 'N/A';
     const docNr    = (bsEntry && bsEntry.docNr) ? fmtDocNr(bsEntry.docNr) : '';
     const amt      = hasVal ? v : 0;
 
+    const _isExtern    = l.loanType === 'Extern';
+    const _extIsLender = _isExtern && l.direction === 'lender';
+
     const dgCocode  = l.ic && l.ic.mirror ? l.ic.mirror.cocode               : '–';
-    const dgCompany = l.ic && l.ic.mirror ? (l.ic.mirror.company || dgCocode) : '–';
+    const dgCompany = l.ic && l.ic.mirror ? (l.ic.mirror.company || dgCocode) : (_isExtern ? (l.company || '') : '–');
     const dgAcct    = l.ic && l.ic.mirror ? l.ic.mirror.acct    : l.account;
     const dgGacc    = l.ic && l.ic.mirror ? l.ic.mirror.gacc    : l.offset;
     const dgPartner = l.ic && l.ic.mirror ? (l.ic.mirror.partner || l.cocode) : l.cocode;
     const dgKst     = l.ic && l.ic.mirror ? (l.ic.mirror.costcenter || '') : '';
-    const dgText    = `${yr}-${mi + 1} Zinsertr. ${dgPartner} Nr.${l.nr}-${l.curr}`;
+    const dgText    = `${yr}-${mi + 1} Loan-Interest ${dgPartner} Nr.${l.nr}-${l.curr}`;
 
     const dnCocode  = l.cocode;
-    const dnCompany = l.company || l.cocode;
-    const dnAcct    = l.ic ? l.ic.gacc    : l.offset;   // Aufwandskonto → SOLL
-    const dnGacc    = l.ic ? l.ic.acct    : l.account;  // Verbindlichkeit → HABEN
-    const dnPartner = l.ic ? l.ic.partner : '–';
-    const dnKst     = l.ic ? (l.ic.costcenter || '') : '';
-    const dnText    = `${yr}-${mi + 1} Zinsertr. ${dnPartner} Nr.${l.nr}-${l.curr}`;
+    const dnCompany = _isExtern ? (BUKRS_CFG[l.cocode]?.name || l.cocode) : (l.company || l.cocode);
+    const dnAcct    = l.ic ? l.ic.gacc    : (_extIsLender ? l.account : l.offset);   // Aufwandskonto/Forderung → SOLL
+    const dnGacc    = l.ic ? l.ic.acct    : (_extIsLender ? l.offset  : l.account);  // Verbindlichkeit/Zinsertrag → HABEN
+    const dnPartner = l.ic ? l.ic.partner : (_isExtern ? (l.company || '–') : '–');
+    const dnKst     = l.ic ? (l.ic.costcenter || '') : (l.costcenter || '');
+    const dnText    = `${yr}-${mi + 1} Loan-Interest ${dnPartner} Nr.${l.nr}-${l.curr}`;
+    const dnSeite   = _extIsLender ? 'DG' : 'DN';
 
-    // App-Regel Z-6: VV6-DG → kein DG-Zeile im Export
-    if (!isVV6DgLoan(l)) {
+    // App-Regel Z-6: VV6-DG → kein DG-Zeile im Export; Extern-Darlehen: ebenfalls nur eine Zeile
+    if (!isVV6DgLoan(l) && !_isExtern) {
       dataRows.push([l.nr,'DG',dgCocode,dgCompany,dgAcct,dgGacc,dgPartner,dgKst,dgText,belegtyp,periodLbl,l.curr,amt,status,docNr]);
     }
-    dataRows.push([l.nr,'DN',dnCocode,dnCompany,dnAcct,dnGacc,dnPartner,dnKst,dnText,belegtyp,periodLbl,l.curr,amt,status,docNr]);
+    dataRows.push([l.nr,dnSeite,dnCocode,dnCompany,dnAcct,dnGacc,dnPartner,dnKst,dnText,belegtyp,periodLbl,l.curr,amt,status,docNr]);
   });
 
-  if (!dataRows.length) { alert('Keine Daten für den Export vorhanden.'); return; }
+  if (!dataRows.length) { alert(T('Keine Daten für den Export vorhanden.')); return; }
 
   // ── Wenn SheetJS geladen: .xlsx erzeugen ──
   if (typeof XLSX !== 'undefined') {
@@ -2887,7 +2963,7 @@ function exportBuchungslisteXlsx() {
       {wch:6},{wch:6},{wch:14},{wch:28},{wch:10},{wch:10},
       {wch:10},{wch:12},{wch:42},{wch:9},{wch:10},{wch:8},{wch:12},{wch:10},{wch:14}
     ];
-    XLSX.utils.book_append_sheet(wb, ws, 'Buchungsliste ' + periodLbl);
+    XLSX.utils.book_append_sheet(wb, ws, T('Buchungsliste') + ' ' + periodLbl);
     const fileName = `Zinsen_Buchungsliste_${periodLbl.replace(' ','_')}_${new Date().toISOString().slice(0,10)}.xlsx`;
     XLSX.writeFile(wb, fileName);
     return;
@@ -2988,7 +3064,7 @@ function dlOpen(nr) {
     if (!loan) return;
     const isBuiltIn = LOANS.some(l => l.nr === nr);
     document.getElementById('dlBuiltIn').value = isBuiltIn ? '1' : '';
-    document.getElementById('dlModalTitle').textContent = `✏️ Darlehen ${nr} bearbeiten`;
+    document.getElementById('dlModalTitle').textContent = `${T('✏️ Darlehen')} ${nr} ${T('bearbeiten')}`;
     document.getElementById('dlEditNr').value = nr;
     document.getElementById('dlNr').value = loan.nr;
     document.getElementById('dlNr').disabled = true;
@@ -3001,12 +3077,21 @@ function dlOpen(nr) {
     document.getElementById('dlCurr').value = loan.curr || 'EUR';
     document.getElementById('dlDtyp').value = (loan.curr && loan.curr !== 'EUR') ? 'SX' : 'SA';
     document.getElementById('dlMonthly').value = (loan.monthly && loan.monthly[0]) ? loan.monthly[0] : '';
+    document.getElementById('dlFirstBookPeriod').value = loan.firstBookPeriod || '';
+    document.getElementById('dlNoNhb').checked = false;
     // Darlehensart-Toggle
     const editIsIC = loan.loanType !== 'Extern' && !!loan.ic;
+    if (!editIsIC) {
+      document.getElementById('dlExtDirection').value = loan.direction || 'borrower';
+    }
     dlOnTypeChange(editIsIC ? 'ic' : 'extern');
     if (!editIsIC) {
       document.getElementById('dlAccount').value = loan.account || '';
       document.getElementById('dlOffset').value = loan.offset || '';
+      const extKstEditEl = document.getElementById('dlExtKst');
+      extKstEditEl.value = loan.costcenter || '';
+      extKstEditEl.dataset.touched = loan.costcenter ? '1' : '';
+      document.getElementById('dlExtPrc').value = loan.profitcenter || 'A-0101-000';
     }
     const dgCc = (loan.ic && loan.ic.partner) || '0435';
     document.getElementById('dlDgCocode').value = dgCc;
@@ -3023,11 +3108,16 @@ function dlOpen(nr) {
     document.getElementById('dlEditNr').value = '';
     document.getElementById('dlNr').value = '';
     document.getElementById('dlNr').disabled = false;
+    document.getElementById('dlExtKst').dataset.touched = '';
+    document.getElementById('dlExtPrc').value = 'A-0101-000';
     document.getElementById('dlCocode').value = 'VV9';
     dlOnCocodeChange();
+    document.getElementById('dlExtDirection').value = 'borrower';
     dlOnTypeChange('ic');  // Standard: IC-Darlehen
     document.getElementById('dlStart').value = '';
     document.getElementById('dlEnd').value = '';
+    document.getElementById('dlFirstBookPeriod').value = '';
+    document.getElementById('dlNoNhb').checked = false;
     document.getElementById('dlAmount').value = '';
     document.getElementById('dlRate').value = '';
     document.getElementById('dlCurr').value = 'EUR';
@@ -3067,6 +3157,9 @@ function dlOnCocodeChange() {
   document.getElementById('dlIcKst').value = d.kst || '';
   document.getElementById('dlIcAcct').value = d.icAcct || 420200;
   document.getElementById('dlIcGacc').value = d.icGacc || 759200;
+  // Extern-Darlehen: gleiche Kostenstelle-Vorbelegung wie bei IC (Nutzer-Wunsch 2026-10-28)
+  const extKstEl = document.getElementById('dlExtKst');
+  if (extKstEl && !extKstEl.dataset.touched) extKstEl.value = d.kst || '';
 }
 
 function dlOnDgCocodeChange() {
@@ -3082,6 +3175,55 @@ function dlOnTypeChange(type) {
   document.getElementById('dlIcSection').style.display = isIC ? 'contents' : 'none';
   // Sachkonto/Gegenkonto: nur bei Extern anzeigen
   document.getElementById('dlExtKontenRow').style.display = isIC ? 'none' : 'contents';
+  dlUpdateExtLabels(type);
+}
+
+/** Aktualisiert Feld-Labels je nach Darlehensart (Nutzer-Wunsch 2026-10-28:
+ *  bei externen Darlehen ist der Darlehensgeber (DG) IMMER ein Freitextfeld
+ *  (dlCompany - die externe Gegenpartei hat keinen SAP-Buchungskreis) und
+ *  der Darlehensnehmer (DN) IMMER ein Dropdown mit Buchungskreis (dlCocode -
+ *  das Darlehen wird immer auf einer Catensys-Gesellschaft gebucht). Die
+ *  Richtung (dlExtDirection) legt nur noch fest, welche Sachkonto/
+ *  Gegenkonto-Bedeutung gilt (Zinsaufwand/Verbindlichkeit vs. Zinsertrag/
+ *  Forderung) - nicht mehr, welches Feld Dropdown bzw. Text ist. */
+function dlUpdateExtLabels(type) {
+  const isIC = type === 'ic';
+  const dirEl = document.getElementById('dlExtDirection');
+  const dir = (dirEl && dirEl.value) || 'borrower';
+  const isLender = !isIC && dir === 'lender';
+  document.getElementById('dlCocodeLbl').textContent = isIC
+    ? T('Buchungskreis (Darlehensnehmer) *')
+    : T('Darlehensnehmer (DN) – Buchungskreis *');
+  document.getElementById('dlCompanyLbl').textContent = isIC
+    ? T('Darlehensnehmer (Gesellschaft)')
+    : T('Darlehensgeber (DG) – Gesellschaft');
+  const accLbl = document.getElementById('dlAccountLbl');
+  const offLbl = document.getElementById('dlOffsetLbl');
+  if (accLbl && offLbl) {
+    accLbl.textContent = isLender ? T('Sachkonto (Forderung, Hauptkonto)') : T('Sachkonto (Verbindlichkeit, Hauptkonto)');
+    offLbl.textContent = isLender ? T('Gegenkonto (Zinsertrag)') : T('Gegenkonto (Zinsaufwand)');
+  }
+  dlUpdateCocodeOptions(type);
+}
+
+/** Nutzer-Wunsch 2026-10-28: beim externen Darlehen steht im Darlehensnehmer
+ *  (DN)-Dropdown nur die feste Liste 0435,0334,0436,0437,0438,0439,0440,0441,VV9
+ *  zur Auswahl (ohne VV6 - das ist bei IC-Darlehen App-Regel Z-6 nur als
+ *  Darlehensgeber-Sonderfall relevant, nicht als externer Darlehensnehmer). */
+function dlUpdateCocodeOptions(type) {
+  const isIC = type === 'ic';
+  const vv6Opt = document.querySelector('#dlCocode option[value="VV6"]');
+  if (vv6Opt) {
+    vv6Opt.hidden = !isIC;
+    vv6Opt.disabled = !isIC;
+  }
+  const sel = document.getElementById('dlCocode');
+  if (!isIC && sel.value === 'VV6') sel.value = 'VV9';
+}
+
+function dlOnExtDirectionChange() {
+  const isIC = document.getElementById('dlTypeIC').classList.contains('active');
+  dlUpdateExtLabels(isIC ? 'ic' : 'extern');
 }
 
 function dlSave() {
@@ -3091,19 +3233,21 @@ function dlSave() {
   const company   = document.getElementById('dlCompany').value.trim();
   const start     = document.getElementById('dlStart').value.trim();
   const end       = document.getElementById('dlEnd').value.trim();
+  const firstBookPeriod = document.getElementById('dlFirstBookPeriod').value.trim();
+  const noNhb     = document.getElementById('dlNoNhb').checked;
   const amount    = parseFloat(document.getElementById('dlAmount').value) || 0;
   const rate      = parseFloat(document.getElementById('dlRate').value) || 0;
   const curr      = document.getElementById('dlCurr').value;
   const dtyp      = document.getElementById('dlDtyp').value;
   const isIC      = document.getElementById('dlTypeIC').classList.contains('active');
 
-  if (!nr) { alert('Darlehensnummer ist erforderlich.'); return; }
+  if (!nr) { alert(T('Darlehensnummer ist erforderlich.')); return; }
 
   // Check uniqueness (only on new)
   if (!editNr) {
     const all = getAllLoans();
     if (all.find(l => l.nr === nr)) {
-      alert(`Darlehensnummer "${nr}" existiert bereits.`); return;
+      alert(T('Darlehensnummer "') + nr + T('" existiert bereits.')); return;
     }
   }
 
@@ -3138,7 +3282,7 @@ function dlSave() {
       nr, cocode, company, start, end,
       account: mirrorAcct, offset: mirrorGacc,
       amount, rate, curr, loanType:'IC', type:'S', kum:'nicht Kum.', status:'open', dtyp,
-      monthly,
+      monthly, firstBookPeriod,
       ic: {
         partner: dgCocode, costcenter: icKst, profitcenter: icPrc,
         acct: icAcct, gacc: icGacc, role:'borrower',
@@ -3152,11 +3296,14 @@ function dlSave() {
   } else {
     const account = parseInt(document.getElementById('dlAccount').value) || 120000;
     const offset  = parseInt(document.getElementById('dlOffset').value) || 570200;
+    const direction = document.getElementById('dlExtDirection').value || 'borrower';
+    const costcenter  = document.getElementById('dlExtKst').value.trim();
+    const profitcenter = document.getElementById('dlExtPrc').value.trim();
     loan = {
       nr, cocode, company, start, end,
       account, offset,
       amount, rate, curr, loanType:'Extern', type:'S', kum:'nicht Kum.', status:'open', dtyp,
-      monthly
+      monthly, firstBookPeriod, direction, costcenter, profitcenter
     };
   }
 
@@ -3176,16 +3323,73 @@ function dlSave() {
   }
   console.log('[YCONN] dlSave: gespeichert', loan);
   console.log('[YCONN] Custom Loans in localStorage:', getCustomLoans());
+
+  // App-Regel Z-NEW: Bei Neuanlage → Nachholbuchung für vergangene Perioden automatisch anlegen
+  // Greift nur wenn Startdatum < aktuelle Periode (aufgelaufene Zinsen)
+  // G-Nachtrag (2026-10-28, Nutzer-Wunsch): bei älteren/historischen Darlehen (z.B. extern,
+  // Zinsen bisher außerhalb YCONN abgerechnet) kann über "Erste Buchungsperiode in YCONN"
+  // (dlFirstBookPeriod) die automatische Nachholbuchung auf eine kürzere, explizite Periode
+  // begrenzt werden, statt immer die komplette Historie seit dem echten Laufzeit-Start
+  // aufzusummieren (siehe XT001: 51 Monate Jul/2022-Okt/2026 = 6,8 Mio EUR in einer Buchung).
+  let nhbInfo = null;
+  if (noNhb) {
+    // Nutzer-Wunsch 2026-10-28: explizit keine Nachholbuchung - vorhandene entfernen
+    // (deckt auch nachträgliches Bearbeiten eines Darlehens mit bereits angelegter NB ab)
+    clearNachholbuchung(nr);
+  } else if (!editNr && (firstBookPeriod || start)) {
+    try {
+      let vonMi, vonYr, haveVon = false;
+      if (firstBookPeriod) {
+        const fp = firstBookPeriod.split('.');
+        const fpMi = parseInt(fp[0], 10) - 1, fpYr = parseInt(fp[1], 10);
+        if (fp.length === 2 && !isNaN(fpMi) && !isNaN(fpYr)) {
+          vonMi = Math.max(0, fpMi); vonYr = fpYr; haveVon = true;
+        }
+      }
+      if (!haveVon && start) {
+        const parts = start.split('.');
+        const startDay = parseInt(parts[0]);
+        vonMi = Math.max(0, parseInt(parts[1]) - 1); // 0-indexed
+        vonYr = parseInt(parts[2]);
+        // SAP-Konvention: Zins beginnt Tag NACH Valuta → falls Startmonat 0 Zinstage, nächsten Monat
+        const daysInStartMonth = new Date(vonYr, vonMi + 1, 0).getDate();
+        if (daysInStartMonth - startDay <= 0) { vonMi++; if (vonMi > 11) { vonMi = 0; vonYr++; } }
+        haveVon = true;
+      }
+      if (!haveVon) throw new Error('kein gültiges Von-Datum (Laufzeit von / Erste Buchungsperiode)');
+
+      const curMi = parseInt(document.getElementById('selMonth')?.value ?? new Date().getMonth());
+      const curYr = parseInt(document.getElementById('selYear')?.value ?? new Date().getFullYear());
+
+      // Vergangene Perioden vorhanden?
+      const hasMissedMonths = vonYr < curYr || (vonYr === curYr && vonMi < curMi);
+      if (hasMissedMonths) {
+        saveNachholbuchung(nr, {
+          vonYr: String(vonYr), vonMi: String(vonMi),
+          buchYr: String(curYr), buchMi: String(curMi)
+        });
+        nhbInfo = { vonMi, vonYr, curMi, curYr };
+        console.info(`[Z-NEW] Auto-Nachholbuchung für ${nr}: ${vonMi+1}/${vonYr} – ${curMi+1}/${curYr}`);
+      }
+    } catch(nhbErr) {
+      console.warn('[Z-NEW] NHB-Anlage fehlgeschlagen:', nhbErr);
+    }
+  }
+
   dlClose();
   dlRenderCustomSection();
   renderLoanStammdaten();
   updateView();
-  const currLabel = {'EUR':'Euro-Gruppe','CNY':'CNY-Gruppe','USD':'USD-Gruppe'}[loan.curr] || loan.curr;
-  alert(`✓ Darlehen ${nr} gespeichert.\n\nDarlehensart: ${loan.loanType||'IC'} · BuKrs DN: ${loan.cocode} · ${currLabel}`);
+  const currLabel = {'EUR':T('Euro-Gruppe'),'CNY':T('CNY-Gruppe'),'USD':T('USD-Gruppe')}[loan.curr] || loan.curr;
+  const MO_NAMES = ['Jan','Feb','Mrz','Apr','Mai','Jun','Jul','Aug','Sep','Okt','Nov','Dez'];
+  const nhbLine = nhbInfo
+    ? `\n\n${T('⚠ Nachholbuchung angelegt:')} ${T(MO_NAMES[nhbInfo.vonMi])}/${nhbInfo.vonYr} – ${T(MO_NAMES[nhbInfo.curMi])}/${nhbInfo.curYr}\n${T('(aufgelaufene Zinsen werden in der aktuellen Periode kumuliert gebucht)')}`
+    : '';
+  alert(`${T('✓ Darlehen')} ${nr} ${T('gespeichert.')}\n\n${T('Darlehensart:')} ${loan.loanType||'IC'} ${T('· BuKrs DN:')} ${loan.cocode} · ${currLabel}${nhbLine}`);
 }
 
 function dlDelete(nr) {
-  if (!confirm(`Darlehen ${nr} unwiderruflich löschen?`)) return;
+  if (!confirm(`${T('Darlehen')} ${nr} ${T('unwiderruflich löschen?')}`)) return;
   const customs = getCustomLoans().filter(l => l.nr !== nr);
   saveCustomLoans(customs);
   dlRenderCustomSection();
@@ -3238,7 +3442,7 @@ function _dlsdPopulateDropdown() {
     all.map(l => {
       const isBuiltIn = LOANS.some(x => x.nr === l.nr);
       const hasOv     = !!ov[l.nr];
-      const lbl = `Nr. ${l.nr} – ${l.company || l.cocode}${hasOv ? ' ✎' : ''}${l.status==='closed' ? ' 🔒' : ''}`;
+      const lbl = `${T('Nr.')} ${l.nr} – ${l.company || l.cocode}${hasOv ? ' ✎' : ''}${l.status==='closed' ? ' 🔒' : ''}`;
       return `<option value="${l.nr}"${isBuiltIn && !hasOv ? ' style="font-style:italic"' : ''}>${lbl}</option>`;
     }).join('');
   if (prev) sel.value = prev;
@@ -3295,8 +3499,8 @@ function renderLoanStammdaten() {
     const dgGacc    = isIC ? (l.ic.mirror?.gacc || 570200) : '–';
     const dnAcct    = isIC ? (l.ic.acct || 420200) : (l.account || '–');
     const dnGacc    = isIC ? (l.ic.gacc || 759200) : (l.offset || '–');
-    const dnKst     = isIC ? (l.ic.costcenter || '') : '';
-    const dnPrc     = isIC ? (l.ic.profitcenter || '') : '';
+    const dnKst     = isIC ? (l.ic.costcenter || '') : (l.costcenter || '');
+    const dnPrc     = isIC ? (l.ic.profitcenter || '') : (l.profitcenter || '');
 
     const isBuiltIn  = LOANS.some(x => x.nr === l.nr);
     const hasOverride = !!overrides[l.nr];
@@ -3376,7 +3580,7 @@ function renderLoanStammdaten() {
     <div class="dlsd-card${l.status==='closed'?' dlsd-closed':''}">
       <div class="dlsd-card-head">
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-          <span class="dlsd-nr">Nr. ${l.nr}</span>
+          <span class="dlsd-nr">${T('Nr.')} ${l.nr}</span>
           <span style="font-size:10px;padding:2px 8px;border-radius:4px;font-weight:700;${typeCls}">${typeLabel}</span>
           ${l.status==='closed'?`<span style="font-size:10px;padding:2px 8px;border-radius:4px;font-weight:700;${statusCls}">🔒 Abgelaufen</span>`:''}
         </div>
@@ -3429,7 +3633,7 @@ function openNachholModal(nr) {
   const loan = getAllLoans().find(l => l.nr === nr);
   if (!loan) return;
   document.getElementById('nhbNr').value = nr;
-  document.getElementById('nhbModalTitle').textContent = `Nr. ${nr} – ${loan.company || loan.cocode}`;
+  document.getElementById('nhbModalTitle').textContent = `${T('Nr.')} ${nr} – ${loan.company || loan.cocode}`;
 
   // Vorbelegen: von = Startmonat des Darlehens, bis = aktueller selMonth/selYear
   const existing = getNachholbuchungen()[nr];
@@ -3490,7 +3694,7 @@ function nhbUpdate() {
 
   if (yr > eYr || (yr === eYr && mi > eMi)) {
     document.getElementById('nhbCalcBody').innerHTML =
-      '<div style="color:#ef4444;font-size:12px;">⚠ Von-Periode liegt nach der Buchungsperiode.</div>';
+      '<div style="color:#ef4444;font-size:12px;">' + T('⚠ Von-Periode liegt nach der Buchungsperiode.') + '</div>';
     return;
   }
 
@@ -3499,7 +3703,7 @@ function nhbUpdate() {
     total += amt;
     count++;
     rows += `<tr>
-      <td style="padding:3px 8px;">${MONTHS[mi]} ${yr}</td>
+      <td style="padding:3px 8px;">${T(MONTHS[mi])} ${yr}</td>
       <td style="padding:3px 8px;text-align:right;font-variant-numeric:tabular-nums;">${fmtAmt(amt)} ${loan.curr}</td>
     </tr>`;
     mi++; if (mi > 11) { mi = 0; yr++; }
@@ -3515,7 +3719,7 @@ function nhbUpdate() {
       </tr></thead>
       <tbody>${rows}</tbody>
       <tfoot><tr style="border-top:2px solid var(--border);font-weight:700;">
-        <td style="padding:5px 8px;">${count} Monate gesamt</td>
+        <td style="padding:5px 8px;">${count} ${T('Monate gesamt')}</td>
         <td style="padding:5px 8px;text-align:right;color:var(--ok);">${fmtAmt(total)} ${loan.curr}</td>
       </tr></tfoot>
     </table>`;
@@ -3535,19 +3739,19 @@ function nhbSave() {
   const betrag = raw ? parseFloat(raw) : calcNachholSumme(
     getAllLoans().find(l => l.nr === nr), vonYr, vonMi, bisYr, bisMi);
 
-  if (!betrag || betrag <= 0) { alert('Betrag muss > 0 sein.'); return; }
+  if (!betrag || betrag <= 0) { alert(T('Betrag muss > 0 sein.')); return; }
 
   saveNachholbuchung(nr, { vonYr, vonMi, buchYr: bisYr, buchMi: bisMi, betrag });
   nhbClose();
   renderLoanStammdaten();
   updateView();
   const MONTHS = ['Jan','Feb','Mrz','Apr','Mai','Jun','Jul','Aug','Sep','Okt','Nov','Dez'];
-  alert(`✓ Nachholbuchung für Nr. ${nr} gespeichert.\nZeitraum: ${MONTHS[parseInt(vonMi)]}/${vonYr} – ${MONTHS[parseInt(bisMi)]}/${bisYr}\nBetrag: ${betrag.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})}`);
+  alert(`${T('✓ Nachholbuchung für Nr.')} ${nr} ${T('gespeichert.')}\n${T('Zeitraum:')} ${T(MONTHS[parseInt(vonMi)])}/${vonYr} – ${T(MONTHS[parseInt(bisMi)])}/${bisYr}\n${T('Betrag:')} ${betrag.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})}`);
 }
 
 function nhbClearCurrent() {
   const nr = document.getElementById('nhbNr').value;
-  if (!confirm(`Nachholbuchung für Darlehen ${nr} entfernen?`)) return;
+  if (!confirm(`${T('Nachholbuchung für Darlehen')} ${nr} ${T('entfernen?')}`)) return;
   clearNachholbuchung(nr);
   nhbClose();
   renderLoanStammdaten();
@@ -3566,11 +3770,11 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 function dlsdResetOverride(nr) {
-  if (!confirm(`↩ Override für Darlehen ${nr} zurücksetzen?\n\nDie Standardwerte werden wiederhergestellt. Diese Aktion kann nicht rückgängig gemacht werden.`)) return;
+  if (!confirm(`↩ ${T('Override für Darlehen')} ${nr} ${T('zurücksetzen?\n\nDie Standardwerte werden wiederhergestellt. Diese Aktion kann nicht rückgängig gemacht werden.')}`)) return;
   deleteLoanOverride(nr);
   renderLoanStammdaten();
   updateView();
-  alert(`✓ Darlehen ${nr} wurde auf Standardwerte zurückgesetzt.`);
+  alert(`${T('✓ Darlehen')} ${nr} ${T('wurde auf Standardwerte zurückgesetzt.')}`);
 }
 
 // ═══════════════════════════════════════════════════════════
@@ -3667,10 +3871,9 @@ function getBsEntry(yr, mi, nr) {
 function resetPeriodBookings() {
   const mname = document.getElementById('selMonth') ?
     document.getElementById('selMonth').options[document.getElementById('selMonth').selectedIndex].text : (mi+1);
-  const msg = `Buchungsdaten für ${mname} ${yr} auf "Offen" zurücksetzen?\n\n` +
-    `• Alle lokal gespeicherten Buchungsbelege dieser Periode werden gelöscht.\n` +
-    `• Statische Einträge (Scheduler-Buchungen) werden als "Offen" markiert,\n` +
-    `  damit sie neu gebucht werden können.`;
+  const msg = `${T('Buchungsdaten für')} ${mname} ${yr} ${T('auf "Offen" zurücksetzen?\n\n')}` +
+    `${T('• Alle lokal gespeicherten Buchungsbelege dieser Periode werden gelöscht.\n')}` +
+    `${T('• Statische Einträge (Scheduler-Buchungen) werden als "Offen" markiert,\n  damit sie neu gebucht werden können.')}`;
   if (!confirm(msg)) return;
   const st = loadBookingState();
   const periodKey = yr + '-' + String(mi+1).padStart(2,'0');
@@ -3690,7 +3893,7 @@ function resetPeriodBookings() {
   });
   saveBookingState(st);
   updateView();
-  alert(removed + ' lokale Einträge gelöscht, ' + overridden + ' statische Einträge auf "Offen" zurückgesetzt.');
+  alert(removed + ' ' + T('lokale Einträge gelöscht,') + ' ' + overridden + ' ' + T('statische Einträge auf "Offen" zurückgesetzt.'));
 }
 
 /** Einmalige Migration: alte docNr-Werte im localStorage bereinigen (z.B. "Beleg gebucht: BKPFF...") */
@@ -3757,7 +3960,7 @@ function setBsEntry(yr, mi, nr, entry) {
   const system = (bukrs === '0438') ? 'SEQ600' : 'SEP600';
   const amount = entry.amount !== undefined ? entry.amount : getAmount(loan, parseInt(mi));
   const currVal= loan.curr || entry.curr || '';
-  const text   = `${yr}-${String(parseInt(mi)+1).padStart(2,'0')} Zinsertr. ${loan.cocode||bukrs} Nr.${nr}-${currVal}`;
+  const text   = `${yr}-${String(parseInt(mi)+1).padStart(2,'0')} Loan-Interest ${loan.cocode||bukrs} Nr.${nr}-${currVal}`;
   addBookingHistory({
     ts:        full.ts,
     yr:        yr,
@@ -3831,7 +4034,7 @@ function updateConfigBar() {
   if(elSys) {
     elSys.textContent = sysId;
     elSys.style.color = sys.color;
-    elSys.title = `${sys.label} · ${sys.ashost} · Instance ${sys.sysnr} · Port ${port}`;
+    elSys.title = `${T(sys.label)} · ${sys.ashost} · Instance ${sys.sysnr} · Port ${port}`;
   }
   if(elHost) elHost.textContent = `${sys.ashost} · Inst.${sys.sysnr}`;
 }
@@ -3881,7 +4084,7 @@ function _renderSysCards(activeSysId) {
     ` &nbsp;${sys.ashost}`+
     ` &nbsp;Instance <span style="color:${sys.color};font-weight:700">${sys.sysnr}</span>`+
     ` &nbsp;Port <span style="color:${sys.color}">${port}</span>`+
-    ` &nbsp;· Mandant ${sys.client}`;
+    ` &nbsp;· ${T('Mandant')} ${sys.client}`;
 }
 
 function saveSettings() {
@@ -3916,7 +4119,7 @@ function openLoginModal(callback, forceSeq) {
   const bukrs = document.getElementById('selBukrs').value;
   const cfg   = BUKRS_CFG[bukrs];
   const sysId  = forceSeq ? 'SEQ' : (SAP_CONN.system || 'SEP');
-  const sysLbl = SAP_SYSTEMS[sysId]?.label || sysId;
+  const sysLbl = T(SAP_SYSTEMS[sysId]?.label || sysId);
   document.getElementById('loginSystem').textContent = `${bukrs} – ${cfg.name} · ${sysLbl}`;
   document.getElementById('loginHost').textContent   = SAP_CONN.ashost;
   document.getElementById('loginClient').textContent = SAP_CONN.client;
@@ -4020,7 +4223,7 @@ function checkBridgeZinsen() {
   const txt  = document.getElementById('bridgeText');
   dot.className = 'bridge-dot checking';
   txt.className = 'bridge-status-text checking';
-  txt.textContent = 'Prüfe...';
+  txt.textContent = T('Prüfe...');
 
   fetch(BRIDGE_URL + '/health', {method:'GET'})
     .then(r => r.ok ? r.json() : Promise.reject(r.statusText))
@@ -4031,7 +4234,7 @@ function checkBridgeZinsen() {
         REAL_MODE = false;
         dot.className  = 'bridge-dot err';
         txt.className  = 'bridge-status-text err';
-        txt.textContent = `Bridge verbunden (${data.sap_host}) – Handler fehlt! Bridge neu starten.`;
+        txt.textContent = `${T('Bridge verbunden')} (${data.sap_host}) ${T('– Handler fehlt! Bridge neu starten.')}`;
         document.getElementById('btnBook').classList.remove('live');
         document.getElementById('btnStorno').classList.remove('live');
         return;
@@ -4039,7 +4242,7 @@ function checkBridgeZinsen() {
       REAL_MODE = true;
       dot.className  = 'bridge-dot ok';
       txt.className  = 'bridge-status-text ok';
-      txt.textContent = `Verbunden · ${data.sap_host||'SAP'} · ${data.sap_user||''}`;
+      txt.textContent = `${T('Verbunden')} · ${data.sap_host||'SAP'} · ${data.sap_user||''}`;
       document.getElementById('btnBook').classList.add('live');
       document.getElementById('btnStorno').classList.add('live');
     })
@@ -4047,7 +4250,7 @@ function checkBridgeZinsen() {
       REAL_MODE = false;
       dot.className  = 'bridge-dot err';
       txt.className  = 'bridge-status-text err';
-      txt.textContent = 'Nicht verbunden – Bridge starten';
+      txt.textContent = T('Nicht verbunden – Bridge starten');
       document.getElementById('btnBook').classList.remove('live');
       document.getElementById('btnStorno').classList.remove('live');
     });
@@ -4069,9 +4272,9 @@ function showNotice(title, text, type) {
 // ═══════════════════════════════════════════════════════════
 function runBooking() {
   if(!REAL_MODE) {
-    showNotice('🚧 Bridge nicht verbunden',
-      'Starten Sie <strong>Bridge starten.bat</strong>, um eine Verbindung zu SAP herzustellen.<br><br>' +
-      'Nutzen Sie den <strong>🧪 Test-Modus</strong> für eine vollständige Simulation ohne SAP-Verbindung.',
+    showNotice(T('🚧 Bridge nicht verbunden'),
+      `${T('Starten Sie')} <strong>Bridge starten.bat</strong>, ${T('um eine Verbindung zu SAP herzustellen.')}<br><br>` +
+      `${T('Nutzen Sie den')} <strong>🧪 ${T('Test-Modus')}</strong> ${T('für eine vollständige Simulation ohne SAP-Verbindung.')}`,
       'notice-err');
     return;
   }
@@ -4081,9 +4284,9 @@ function runBooking() {
 
 function runStorno() {
   if(!REAL_MODE) {
-    showNotice('🚧 Bridge nicht verbunden',
-      'Starten Sie <strong>Bridge starten.bat</strong>, um Stornobuchungen an SAP zu senden.<br><br>' +
-      'Alternativ: Storno manuell in SAP über Transaktion <strong>FB08</strong>.',
+    showNotice(T('🚧 Bridge nicht verbunden'),
+      `${T('Starten Sie')} <strong>Bridge starten.bat</strong>, ${T('um Stornobuchungen an SAP zu senden.')}<br><br>` +
+      `${T('Alternativ: Storno manuell in SAP über Transaktion')} <strong>FB08</strong>.`,
       'notice-info');
     return;
   }
@@ -4139,11 +4342,11 @@ function openBookingModal(isStorno, creds) {
   const stornoDate = `01.${(mi+2).toString().padStart(2,'0')}.${yr}`;
 
   document.getElementById('modalTitle').innerHTML = isStorno
-    ? `⟲ SAP Storno – ${MONTHS[mi]} ${yr}`
-    : `✅ SAP Buchung – ${MONTHS[mi]} ${yr}`;
+    ? `⟲ ${T('SAP Storno –')} ${MONTHS[mi]} ${yr}`
+    : `✅ ${T('SAP Buchung –')} ${MONTHS[mi]} ${yr}`;
 
   const conf = document.getElementById('btnConfirmBook');
-  conf.textContent = isStorno ? '⟲ Storno ausführen' : '▶ Buchung ausführen';
+  conf.textContent = isStorno ? T('⟲ Storno ausführen') : T('▶ Buchung ausführen');
   conf.disabled = loans.length === 0;
   conf.style.background = isStorno ? '#b45309' : '';
 
@@ -4157,7 +4360,7 @@ function openBookingModal(isStorno, creds) {
       const currCls = l.curr==='EUR'?'curr-eur':l.curr==='CNY'?'curr-cny':'curr-usd';
       return `<div class="post-item" style="opacity:.45" id="pi-${l.nr}">
         <span class="post-nr">${l.nr}</span>
-        <span class="post-text">${l.cocode} · Kto ${l.account} / ${l.offset} · ${l.kum}</span>
+        <span class="post-text">${l.cocode} · ${T('Kto')} ${l.account} / ${l.offset} · ${T(l.kum)}</span>
         <span class="post-amt"><span class="curr ${currCls}">${l.curr}</span> ${v.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})}</span>
         <span class="post-docnr" id="docnr-${l.nr}">${e.docNr||'–'}</span>
         <span class="post-status" id="stat-${l.nr}"><span class="badge badge-ok">✓ Gebucht</span></span>
@@ -4176,10 +4379,10 @@ function openBookingModal(isStorno, creds) {
     const initDocnr = (e && e.status==='error') ? '↺ Retry' : '–';
     return `<div class="post-item" id="pi-${l.nr}">
       <span class="post-nr">${l.nr}</span>
-      <span class="post-text">${l.cocode} · Kto ${l.account} / ${l.offset} · ${l.kum}</span>
+      <span class="post-text">${l.cocode} · ${T('Kto')} ${l.account} / ${l.offset} · ${T(l.kum)}</span>
       <span class="post-amt${isChg?' ' :''}"><span class="curr ${currCls}">${l.curr}</span> ${v.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})}${isChg?' <span style="color:var(--warn);font-size:10px">✎</span>':''}</span>
       <span class="post-docnr" id="docnr-${l.nr}">${initDocnr}</span>
-      <span class="post-status" id="stat-${l.nr}"><span class="badge badge-muted">Warte</span></span>
+      <span class="post-status" id="stat-${l.nr}"><span class="badge badge-muted">${T('Warte')}</span></span>
     </div>`;
   }).join('');
 
@@ -4195,18 +4398,18 @@ function openBookingModal(isStorno, creds) {
       <div><span style="color:var(--muted)">Buchungsdatum</span><br><strong>${postDate}</strong></div>
       <div><span style="color:var(--muted)">Periode</span><br><strong>${(mi+1).toString().padStart(2,'0')} / ${yr}</strong></div>
       <div><span style="color:var(--muted)">Transaktion</span><br><strong>FB01L (BAPI_ACC_DOCUMENT_POST)</strong></div>
-      ${isStorno ? `<div><span style="color:var(--muted)">Storno-Datum</span><br><strong style="color:var(--err)">${stornoDate}</strong></div>` : ''}
+      ${isStorno ? `<div><span style="color:var(--muted)">${T('Storno-Datum')}</span><br><strong style="color:var(--err)">${stornoDate}</strong></div>` : ''}
     </div>
     <div class="progress-bar-wrap" id="bookProgress" style="display:none"><div class="progress-bar" id="progressBar"></div></div>
     <div style="font-size:11px;color:var(--muted);margin-bottom:10px;display:flex;justify-content:space-between;">
-      <span>${loans.length} Buchung${loans.length!==1?'en':''} ausstehend${alreadyBooked.length?` · ${alreadyBooked.length} bereits gebucht (übersprungen)`:''} · ${isStorno?'Storno':'Belegart SA/SX'}</span>
-      ${isSeqPeriod(yr, mi) ? '<span style="color:#a78bfa;font-size:11px;margin-left:8px">⚠ SEQ-Periode: Buchungen laufen im neuen System — SAP-Buchung nicht erforderlich</span>' : ''}
+      <span>${loans.length} ${T(loans.length!==1?'Buchungen':'Buchung')} ${T('ausstehend')}${alreadyBooked.length?` · ${alreadyBooked.length} ${T('bereits gebucht (übersprungen)')}`:''} · ${isStorno?T('Storno'):T('Belegart')+' SA/SX'}</span>
+      ${isSeqPeriod(yr, mi) ? `<span style="color:#a78bfa;font-size:11px;margin-left:8px">⚠ ${T('SEQ-Periode: Buchungen laufen im neuen System — SAP-Buchung nicht erforderlich')}</span>` : ''}
       <span id="progressTxt"></span>
     </div>
     ${skippedRows}
     ${rows}
     ${sums}
-    ${loans.length===0&&!isStorno?`<div style="text-align:center;padding:24px;color:var(--ok);font-weight:600">✓ Alle Buchungen für ${MONTHS[mi]} ${yr} wurden bereits erfolgreich gebucht.</div>`:''}
+    ${loans.length===0&&!isStorno?`<div style="text-align:center;padding:24px;color:var(--ok);font-weight:600">✓ ${T('Alle Buchungen für')} ${MONTHS[mi]} ${yr} ${T('wurden bereits erfolgreich gebucht.')}</div>`:''}
   `;
 
   document.getElementById('bookingModal').classList.add('active');
@@ -4227,7 +4430,7 @@ function stornoSingleLoan(loanNr) {
   const yr      = document.getElementById('selYear').value;
   const bsEntry = getBsEntry(yr, mi, loanNr);
   if (!bsEntry || bsEntry.status !== 'ok') {
-    alert('Diese Zeile ist nicht als "gebucht" markiert und kann nicht storniert werden.');
+    alert(T('Diese Zeile ist nicht als "gebucht" markiert und kann nicht storniert werden.'));
     return;
   }
   const bukrs  = bsEntry.bukrs || document.getElementById('selBukrs').value;
@@ -4250,20 +4453,20 @@ async function _stornoSingleExec(loan, mi, yr, bukrs, creds, useSeq) {
   const bsEntryM  = getBsEntry(yr, mi, loan.nr + '_M');
   const docNr     = bsEntry?.docNr  || '–';
   const docNrM    = bsEntryM?.docNr || '–';
-  const sysLabel  = useSeq ? 'SEQ (Produktion)' : 'SEP (Quality Assurance)';
+  const sysLabel  = useSeq ? T('SEQ (Produktion)') : 'SEP (Quality Assurance)';
 
   // Bestätigungsdialog
   const _vv6Dg = isVV6DgLoan(loan);
   const sideInfo = hasMirror
     ? _vv6Dg
-      ? `DN (${loan.cocode}): ${docNr}\nDG (${loan.ic.mirror.cocode}): – (App-Regel Z-6: kein SAP-Beleg)`
+      ? `DN (${loan.cocode}): ${docNr}\nDG (${loan.ic.mirror.cocode}): – (${T('App-Regel Z-6: kein SAP-Beleg')})`
       : `DN (${loan.cocode}): ${docNr}\nDG (${loan.ic.mirror.cocode}): ${docNrM}`
-    : `Belegnr.: ${docNr}`;
+    : `${T('Belegnr.:')} ${docNr}`;
   if (!confirm(
-    `⟲ Storno: Nr.${loan.nr} – ${loan.company}\n` +
-    `Betrag: ${fmt(v)} ${loan.curr}\n` +
-    `${sideInfo}\nSystem: ${sysLabel}\n\n` +
-    `Die Buchung(en) werden als Gegenbuchung storniert.\nDanach ist eine Neubuchung möglich.`
+    `⟲ ${T('Storno:')} Nr.${loan.nr} – ${loan.company}\n` +
+    `${T('Betrag:')} ${fmt(v)} ${loan.curr}\n` +
+    `${sideInfo}\n${T('System:')} ${sysLabel}\n\n` +
+    `${T('Die Buchung(en) werden als Gegenbuchung storniert.')}\n${T('Danach ist eine Neubuchung möglich.')}`
   )) return;
 
   // Payloads via _buildIcPayload (isStorno=true → Vorzeichen umgekehrt)
@@ -4306,8 +4509,8 @@ async function _stornoSingleExec(loan, mi, yr, bukrs, creds, useSeq) {
         // 'stornoed'-Marker setzt statischen Eintrag außer Kraft → Neubuchung möglich
         setBsEntry(yr, mi, loan.nr + '_M', { status:'stornoed', system: _sys, bukrs: loan.ic.mirror.cocode });
       } else {
-        alert(`✗ Storno DG-Seite (${loan.ic.mirror.cocode}) fehlgeschlagen!\n` +
-              `${(dataM.message || dataM.error || 'Unbekannter Fehler').slice(0, 300)}`);
+        alert(`✗ ${T('Storno DG-Seite')} (${loan.ic.mirror.cocode}) ${T('fehlgeschlagen!')}\n` +
+              `${(dataM.message || dataM.error || T('Unbekannter Fehler')).slice(0, 300)}`);
         return;  // DG fehlgeschlagen → DN-Storno nicht ausführen
       }
     }
@@ -4319,12 +4522,12 @@ async function _stornoSingleExec(loan, mi, yr, bukrs, creds, useSeq) {
       // 'stornoed'-Marker überschreibt statischen Buchungseintrag → Buchen-Button erscheint wieder
       setBsEntry(yr, mi, loan.nr, { status:'stornoed', system: _sys, bukrs, stornoDocNr: sDocNr });
       updateView();
-      alert(`✓ Storno erfolgreich!\nStorno-Belegnr.: ${sDocNr}\n\nNr.${loan.nr} kann jetzt neu gebucht werden.`);
+      alert(`✓ ${T('Storno erfolgreich!')}\n${T('Storno-Belegnr.:')} ${sDocNr}\n\nNr.${loan.nr} ${T('kann jetzt neu gebucht werden.')}`);
     } else {
-      alert(`✗ Storno fehlgeschlagen!\n${(dataA.message || dataA.error || 'Unbekannter Fehler').slice(0, 300)}`);
+      alert(`✗ ${T('Storno fehlgeschlagen!')}\n${(dataA.message || dataA.error || T('Unbekannter Fehler')).slice(0, 300)}`);
     }
   } catch(e) {
-    alert(`✗ Bridge-Verbindungsfehler!\n${e.message || e}`);
+    alert(`✗ ${T('Bridge-Verbindungsfehler!')}\n${e.message || e}`);
   }
 }
 
@@ -4345,11 +4548,11 @@ function markAsStorniert(loanNr) {
   const docNr   = bsEntry?.docNr || '–';
 
   if (!confirm(
-    `✓ Manuell als storniert markieren\n\n` +
+    `✓ ${T('Manuell als storniert markieren')}\n\n` +
     `Nr.${loanNr} – ${loan.company}\n` +
-    `SAP Belegnr.: ${docNr} · System: ${_sys}\n\n` +
-    `Nur verwenden wenn die SAP-Stornierung bereits erfolgt ist.\n` +
-    `Es wird kein SAP-Buchungsaufruf ausgeführt.`
+    `${T('SAP Belegnr.')}: ${docNr} · ${T('System:')} ${_sys}\n\n` +
+    `${T('Nur verwenden wenn die SAP-Stornierung bereits erfolgt ist.')}\n` +
+    `${T('Es wird kein SAP-Buchungsaufruf ausgeführt.')}`
   )) return;
 
   // Beide Seiten (DN + DG/Mirror) als storniert markieren
@@ -4360,7 +4563,7 @@ function markAsStorniert(loanNr) {
     setBsEntry(yr, mi, loanNr + '_M', { status:'stornoed', system: _sys, bukrs: mirrorBukrs });
   }
   updateView();
-  alert(`✓ Nr.${loanNr} als storniert markiert.\nDer Buchen-Button ist jetzt wieder verfügbar.`);
+  alert(`✓ Nr.${loanNr} ${T('als storniert markiert.')}\n${T('Der Buchen-Button ist jetzt wieder verfügbar.')}`);
 }
 
 // ═══════════════════════════════════════════════════════════
@@ -4396,13 +4599,20 @@ function _buildIcPayload(loan, mi, yr, bukrsOverride, creds, isStorno, side) {
     bukrs    = m.cocode;
   } else {
     // DN: Aufwandskonto (ic.gacc) SOLL, Verbindlichkeitskonto (ic.acct) HABEN
-    glAcc    = ic.gacc  ? String(ic.gacc).padStart(10,'0')  : String(loan.offset).padStart(10,'0');
-    glGAc    = ic.acct  ? String(ic.acct).padStart(10,'0')  : String(loan.account).padStart(10,'0');
-    tradeId  = ic.partner    || loan.cocode || '';
+    // G-Nachtrag (2026-10-28, Nutzer-Wunsch): bei Extern-Darlehen ohne ic-Struktur und
+    // Catensys als Darlehensgeber (loan.direction === 'lender') ist die Richtung
+    // umgekehrt - Forderung (SOLL) / Zinsertrag (HABEN) statt Zinsaufwand (SOLL) /
+    // Verbindlichkeit (HABEN). Betrifft nur Extern (ic.gacc/ic.acct bei IC immer gesetzt).
+    const _extLenderSwap = !ic.gacc && !ic.acct && loan.loanType === 'Extern' && loan.direction === 'lender';
+    glAcc    = ic.gacc  ? String(ic.gacc).padStart(10,'0')  : String(_extLenderSwap ? loan.account : loan.offset).padStart(10,'0');
+    glGAc    = ic.acct  ? String(ic.acct).padStart(10,'0')  : String(_extLenderSwap ? loan.offset  : loan.account).padStart(10,'0');
+    // Extern-Darlehen: kein SAP-Buchungskreis auf der Gegenseite -> TRADE_ID bleibt leer
+    tradeId  = ic.partner || (loan.loanType === 'Extern' ? '' : (loan.cocode || ''));
     costctr  = ic.costcenter  || loan.costcenter || '';
-    profitctr= ic.profitcenter || '';
-    // IC-Loans: DN-Seite gehört immer zu loan.cocode (VV9/0436/0438), nicht zum selBukrs-Override ('0435')
-    bukrs    = ic.acct ? loan.cocode : (bukrsOverride || loan.cocode);
+    profitctr= ic.profitcenter || loan.profitcenter || '';
+    // DN-Seite (IC wie Extern) gehört immer zu loan.cocode (VV9/0436/0438/...), nicht zum
+    // aktuell im UI gewählten selBukrs-Override - bukrsOverride ist nur ein defensiver Fallback
+    bukrs    = loan.cocode || bukrsOverride;
   }
 
   const docType   = loan.curr === 'EUR' ? 'SA' : 'SX';
@@ -4424,7 +4634,7 @@ function _buildIcPayload(loan, mi, yr, bukrsOverride, creds, isStorno, side) {
   const nhbSuffix = _isNhb
     ? ` NB:${_MO[parseInt(_nhb.vonMi)]}/${String(_nhb.vonYr).slice(2)}-${_MO[parseInt(_nhb.buchMi)]}/${String(_nhb.buchYr).slice(2)}`
     : '';
-  const itemText = `${yr}-${miDisp} Zinsertr. ${partnerDisp} Nr.${loan.nr}-${loan.curr}${nhbSuffix}`;
+  const itemText = `${yr}-${miDisp} Loan-Interest ${partnerDisp} Nr.${loan.nr}-${loan.curr}${nhbSuffix}`;
 
   // DN (main): COSTCENTER/PROFIT_CTR auf Aufwandskonto (ITEM 1 = SOLL)
   // DG (mirror): COSTCENTER/PROFIT_CTR auf Ertragskonto (ITEM 2 = HABEN) — unverändert
@@ -4468,7 +4678,7 @@ function zupClose() {
 function zupCopyJson() {
   const txt = document.getElementById('zupJsonBox').textContent;
   navigator.clipboard.writeText(txt).then(() => {
-    const btn = event.target; btn.textContent='✓ Kopiert'; setTimeout(()=>{ btn.textContent='📋 Kopieren'; },1500);
+    const btn = event.target; btn.textContent=T('✓ Kopiert'); setTimeout(()=>{ btn.textContent=T('📋 Kopieren'); },1500);
   });
 }
 
@@ -4512,7 +4722,7 @@ function _zupCurrAmtTable(rows, curr) {
   const fmt = v => Number(v).toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2});
   const trs = rows.map(r => {
     const amt   = parseFloat(r.AMT_DOCCUR);
-    const sign  = amt >= 0 ? '🟢 Soll'  : '🔴 Haben';
+    const sign  = amt >= 0 ? `🟢 ${T('Soll')}`  : `🔴 ${T('Haben')}`;
     const color = amt >= 0 ? '#10b981'  : '#f87171';
     return `<tr>${td(r.ITEMNO_ACC)}${td(r.CURRENCY||curr)}
       ${td(fmt(amt),true,color)}${td(sign,false,color)}
@@ -4524,14 +4734,14 @@ function _zupCurrAmtTable(rows, curr) {
   const balanced = Math.abs(soll - haben) < 0.005;
   const balancedRow = `<tr style="background:${balanced?'rgba(16,185,129,.08)':'rgba(239,68,68,.08)'}">
     <td colspan="2" style="padding:5px 8px;font-size:11px;font-weight:700;color:${balanced?'#10b981':'#ef4444'};">
-      ${balanced ? '✅ Soll = Haben ausgeglichen' : '❌ Soll ≠ Haben'}
+      ${balanced ? `✅ ${T('Soll = Haben ausgeglichen')}` : `❌ ${T('Soll ≠ Haben')}`}
     </td>
     <td style="padding:5px 8px;font-size:11px;text-align:right;font-family:monospace;
         font-weight:700;color:${balanced?'#10b981':'#ef4444'};">
       ${fmt(soll)} / ${fmt(haben)}
     </td><td></td></tr>`;
   return `<table style="width:100%;border-collapse:collapse;font-size:11px;">
-    <thead><tr>${th('ITEMNO_ACC')}${th('CURRENCY')}${th('AMT_DOCCUR')}${th('Richtung')}</tr></thead>
+    <thead><tr>${th('ITEMNO_ACC')}${th('CURRENCY')}${th('AMT_DOCCUR')}${th(T('Richtung'))}</tr></thead>
     <tbody>${trs}${balancedRow}</tbody></table>`;
 }
 
@@ -4552,7 +4762,7 @@ function showZinsUebergabe(loan, mi, yr, bukrs, creds, useSeq, onConfirm) {
   const hasMirror = !!(loan.ic && loan.ic.mirror);
   const _zupVV6Dg = isVV6DgLoan(loan); // App-Regel Z-6: VV6-DG → kein DG-Beleg
   const sysObj  = useSeq ? SAP_SYSTEMS.SEQ : SAP_SYSTEMS.SEP;
-  const sysLbl  = useSeq ? '🟢 SEQ – Produktion (172.28.189.11)' : '🔵 SEP – Qualitätssystem (172.28.189.8)';
+  const sysLbl  = useSeq ? `🟢 ${T('SEQ – Produktion (172.28.189.11)')}` : `🔵 ${T('SEP – Qualitätssystem (172.28.189.8)')}`;
   const v       = getAmount(loan, mi);
   const existing  = getBsEntry(yr, mi, loan.nr);
   const existingM = getBsEntry(yr, mi, loan.nr + '_M');
@@ -4583,34 +4793,34 @@ function showZinsUebergabe(loan, mi, yr, bukrs, creds, useSeq, onConfirm) {
   const payloadDg = icMirror ? makeFullPayload(icMirror, 'DG') : null;
 
   // Title
-  document.getElementById('zupTitle').textContent    = `🔌 SAP-Übergabe – Darlehen ${loan.nr} · ${MONTHS[mi]} ${yr}`;
+  document.getElementById('zupTitle').textContent    = `🔌 ${T('SAP-Übergabe – Darlehen')} ${loan.nr} · ${T(MONTHS[mi])} ${yr}`;
   document.getElementById('zupSubtitle').textContent = `${loan.company || loan.cocode} · ${loan.curr} · BAPI_ACC_DOCUMENT_POST`;
 
   // Validierungsregeln
   const checks = [
-    { label:'Zinsbetrag vorhanden',       ok: v != null && v > 0,
-      detail: v != null && v > 0 ? `${Number(v).toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})} ${loan.curr}` : 'Kein Betrag' },
-    { label:'Noch nicht gebucht (DN)',     ok: !existing  || existing.status  !== 'ok',
-      detail: existing?.status  === 'ok' ? `⚠ Bereits gebucht: ${existing.docNr}`  : 'Offen – OK' },
-    { label:'Noch nicht gebucht (DG)',     ok: !existingM || existingM.status !== 'ok',
-      detail: existingM?.status === 'ok' ? `⚠ Bereits gebucht: ${existingM.docNr}` : 'Offen – OK',
+    { label:T('Zinsbetrag vorhanden'),       ok: v != null && v > 0,
+      detail: v != null && v > 0 ? `${Number(v).toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})} ${loan.curr}` : T('Kein Betrag') },
+    { label:T('Noch nicht gebucht (DN)'),     ok: !existing  || existing.status  !== 'ok',
+      detail: existing?.status  === 'ok' ? `⚠ ${T('Bereits gebucht:')} ${existing.docNr}`  : T('Offen – OK') },
+    { label:T('Noch nicht gebucht (DG)'),     ok: !existingM || existingM.status !== 'ok',
+      detail: existingM?.status === 'ok' ? `⚠ ${T('Bereits gebucht:')} ${existingM.docNr}` : T('Offen – OK'),
       skip: !hasMirror || _zupVV6Dg },
-    { label:'Soll = Haben (DN)',           ok: Math.abs(icMain.CURRENCYAMOUNT.reduce((a,r)=>a+parseFloat(r.AMT_DOCCUR),0)) < 0.005,
-      detail: 'Saldo der DN-Seite' },
-    { label:'Soll = Haben (DG)',           ok: icMirror ? Math.abs(icMirror.CURRENCYAMOUNT.reduce((a,r)=>a+parseFloat(r.AMT_DOCCUR),0)) < 0.005 : true,
-      detail: hasMirror ? 'Saldo der DG-Seite' : 'Nur für IC-Darlehen',
+    { label:T('Soll = Haben (DN)'),           ok: Math.abs(icMain.CURRENCYAMOUNT.reduce((a,r)=>a+parseFloat(r.AMT_DOCCUR),0)) < 0.005,
+      detail: T('Saldo der DN-Seite') },
+    { label:T('Soll = Haben (DG)'),           ok: icMirror ? Math.abs(icMirror.CURRENCYAMOUNT.reduce((a,r)=>a+parseFloat(r.AMT_DOCCUR),0)) < 0.005 : true,
+      detail: hasMirror ? T('Saldo der DG-Seite') : T('Nur für IC-Darlehen'),
       skip: !hasMirror || _zupVV6Dg },
-    { label:'IC-Partner definiert (DN)',   ok: !!(loan.ic?.partner),
+    { label:T('IC-Partner definiert (DN)'),   ok: !!(loan.ic?.partner),
       detail: loan.ic?.partner || '–', skip: !hasMirror },
-    { label:'IC-Partner definiert (DG)',   ok: !!(loan.ic?.mirror?.cocode),
-      detail: _zupVV6Dg ? `${loan.ic?.mirror?.cocode} (Z-6: kein Beleg)` : (loan.ic?.mirror?.cocode || '–'),
+    { label:T('IC-Partner definiert (DG)'),   ok: !!(loan.ic?.mirror?.cocode),
+      detail: _zupVV6Dg ? `${loan.ic?.mirror?.cocode} (${T('Z-6: kein Beleg')})` : (loan.ic?.mirror?.cocode || '–'),
       skip: !hasMirror },
-    { label:'Buchungskreis gültig',        ok: ['0435','VV9','VV6','0436','0438'].includes(icMain.bukrs),
+    { label:T('Buchungskreis gültig'),        ok: ['0435','VV9','VV6','0436','0438','0439'].includes(icMain.bukrs),
       detail: icMain.bukrs },
-    { label:'SAP-System ausgewählt',       ok: true,
+    { label:T('SAP-System ausgewählt'),       ok: true,
       detail: sysLbl },
-    { label:'Anmeldedaten vorhanden',      ok: !!(creds.user && creds.pass),
-      detail: creds.user ? `User: ${creds.user}` : '–' },
+    { label:T('Anmeldedaten vorhanden'),      ok: !!(creds.user && creds.pass),
+      detail: creds.user ? `${T('User:')} ${creds.user}` : '–' },
   ].filter(c => !c.skip);
 
   const allOk = checks.every(c => c.ok);
@@ -4629,17 +4839,17 @@ function showZinsUebergabe(loan, mi, yr, bukrs, creds, useSeq, onConfirm) {
   if (allOk) {
     bannerEl.style.background='rgba(16,185,129,.12)'; bannerEl.style.borderColor='rgba(16,185,129,.35)';
     bannerEl.style.color='#10b981'; bannerEl.children[0].textContent='✅';
-    bannerTxt.textContent='Alle Prüfungen bestanden — Buchung kann durchgeführt werden.';
+    bannerTxt.textContent=T('Alle Prüfungen bestanden — Buchung kann durchgeführt werden.');
   } else {
     bannerEl.style.background='rgba(239,68,68,.1)'; bannerEl.style.borderColor='rgba(239,68,68,.3)';
     bannerEl.style.color='#ef4444'; bannerEl.children[0].textContent='❌';
-    bannerTxt.textContent='Mindestens eine Prüfung fehlgeschlagen — Buchung gesperrt.';
+    bannerTxt.textContent=T('Mindestens eine Prüfung fehlgeschlagen — Buchung gesperrt.');
   }
   // (kein Confirm-Button im Tab — nur Plausibilitätsanzeige)
 
   // Parameter-Block
   document.getElementById('zupParams').innerHTML = [
-    _zupParamCell('SAP System',    sysLbl,         useSeq?'#10b981':'#60a5fa'),
+    _zupParamCell(T('SAP System'),    sysLbl,         useSeq?'#10b981':'#60a5fa'),
     _zupParamCell('Buchungskreis', icMain.bukrs),
     _zupParamCell('Buchungsdatum', icMain.pdSAP),
     _zupParamCell('Geschäftsjahr', yr),
@@ -4676,7 +4886,7 @@ function showZinsUebergabe(loan, mi, yr, bukrs, creds, useSeq, onConfirm) {
     const showBar = !!(onConfirm && allOk);
     actionBar.style.display = showBar ? 'flex' : 'none';
     if (confirmBtn) {
-      confirmBtn.textContent = useSeq ? '▶ Jetzt in SEQ buchen' : '▶ Jetzt buchen';
+      confirmBtn.textContent = useSeq ? T('▶ Jetzt in SEQ buchen') : T('▶ Jetzt buchen');
       confirmBtn.style.background = allOk ? 'var(--accent)' : '#6b7280';
     }
   }
@@ -4697,7 +4907,7 @@ function bookSingleLoan(loanNr) {
   const v     = getAmount(loan, mi);
 
   if (v === null || v === undefined || v <= 0) {
-    alert(`Darlehen ${loanNr}: Kein Zinsbetrag für diese Periode.`);
+    alert(`${T('Darlehen')} ${loanNr}: ${T('Kein Zinsbetrag für diese Periode.')}`);
     return;
   }
   // Doppelbuchungsschutz
@@ -4706,9 +4916,9 @@ function bookSingleLoan(loanNr) {
   if ((existing && existing.status === 'ok') || (existingM && existingM.status === 'ok')) {
     const sys = existing?.system || existingM?.system || '';
     const label = (sys === 'SEQ')
-      ? `✓ SEQ Belegnr.: ${existing?.docNr || existingM?.docNr || '–'}`
-      : `SAP Belegnr.: ${existing?.docNr || '–'}`;
-    alert(`Darlehen ${loanNr} ist bereits gebucht.\n${label}`);
+      ? `✓ SEQ ${T('Belegnr.:')} ${existing?.docNr || existingM?.docNr || '–'}`
+      : `${T('SAP Belegnr.')}: ${existing?.docNr || '–'}`;
+    alert(`${T('Darlehen')} ${loanNr} ${T('ist bereits gebucht.')}\n${label}`);
     return;
   }
   // App-Regel G-5: System aus Login-Session, nicht aus Periode
@@ -4731,7 +4941,7 @@ function bookSingleLoan(loanNr) {
 // Öffnet den SAP-Übergabe-Tab für die Plausibilitätsprüfung (kein Buchen)
 function pruefSingleLoan(loanNr) {
   const loan = getAllLoans().find(l => l.nr === loanNr);
-  if (!loan) { alert('Darlehen ' + loanNr + ' nicht gefunden.'); return; }
+  if (!loan) { alert(T('Darlehen') + ' ' + loanNr + ' ' + T('nicht gefunden.')); return; }
   const mi    = parseInt(document.getElementById('selMonth').value);
   const yr    = document.getElementById('selYear').value;
   const selBukrs = document.getElementById('selBukrs');
@@ -4810,10 +5020,10 @@ async function _bookSingleExec(loan, mi, yr, bukrs, creds, useSeq) {
         const rawMsg = dataM.message || dataM.error || JSON.stringify(dataM);
         const isRfcPing = rawMsg.includes('RFC_NO_AUTHORITY') && rawMsg.includes('RFCPING');
         const msg = isRfcPing
-          ? 'SAP-Berechtigung fehlt: S_RFC für RFCPING nicht vergeben. Bitte SAP-Administrator informieren.'
+          ? T('SAP-Berechtigung fehlt: S_RFC für RFCPING nicht vergeben. Bitte SAP-Administrator informieren.')
           : rawMsg;
         setBsEntry(yr, mi, loan.nr + '_M', { status:'error', msg, bukrs: mc, system: _sys });
-        if (isRfcPing) alert(`Buchung Nr.${loan.nr} (DG-Seite):\n\n${msg}\n\nHinweis: In SAP Transaktion SU01 für den Benutzer S_RFC-Berechtigung (Aktivität 16, Typ FUGR, Name RFCPING) ergänzen.`);
+        if (isRfcPing) alert(`${T('Buchung Nr.')}${loan.nr} (${T('DG-Seite')}):\n\n${msg}\n\n${T('Hinweis: In SAP Transaktion SU01 für den Benutzer S_RFC-Berechtigung (Aktivität 16, Typ FUGR, Name RFCPING) ergänzen.')}`);
         updateView();
         return; // DG fehlgeschlagen → DN-Buchung nicht ausführen
       }
@@ -4838,19 +5048,33 @@ async function _bookSingleExec(loan, mi, yr, bukrs, creds, useSeq) {
         status:       'ok',
         metadata_json: JSON.stringify({ loan_nr: loan.nr, amount: loan.amount, curr: loan.curr }),
       });
+      // MAB Auto-Hook: Monatsabschluss-Status setzen (fire-and-forget)
+      (function(){
+        var _co = (loan.company||'').toLowerCase();
+        var _mabModul = loan.ic ? 'IC-Loan-Zinsen'
+          : _co.includes('schaeffler') ? 'Schaeffler-Zinsen'
+          : _co.includes('dubag')      ? 'Dubag-Zinsen'
+          : 'IC-Loan-Zinsen';
+        var _mabPeriod = String(mi+1).padStart(2,'0') + '/' + yr;
+        var _mabUser   = (window.AUTH&&AUTH.user&&AUTH.user.sap_username)||sessionStorage.getItem('username')||'';
+        fetch(window.location.origin+'/monatsabschluss/mark',{
+          method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({entity:bukrs,modul:_mabModul,period:_mabPeriod,status:'done',user:_mabUser,notes:'Auto: Zinsbuchung '+docNr})
+        }).catch(function(){});
+      })();
       // Nach Buchung: zurück zur Buchungsliste und Erfolg anzeigen
       updateView();
       switchTab('darlehen');
-      showNotice(`✅ Buchung erfolgreich – Darlehen ${loan.nr}`, `SAP-Belegnr. <strong>${docNr}</strong> (${bukrs} · ${_sys}) wurde angelegt.`, 'notice-ok');
+      showNotice(`✅ ${T('Buchung erfolgreich – Darlehen')} ${loan.nr}`, `${T('SAP-Belegnr.')} <strong>${docNr}</strong> (${bukrs} · ${_sys}) ${T('wurde angelegt.')}`, 'notice-ok');
       return;
     } else if (dataA.status === 'not_implemented') {
-      alert('Bridge: RFC nicht implementiert (DN-Seite).');
+      alert(T('Bridge: RFC nicht implementiert (DN-Seite).'));
       setBsEntry(yr, mi, loan.nr, { status:'error', msg:'not_implemented', bukrs, system: _sys });
     } else {
       const rawMsgA = dataA.message || dataA.error || JSON.stringify(dataA);
       const isRfcPingA = rawMsgA.includes('RFC_NO_AUTHORITY') && rawMsgA.includes('RFCPING');
       const msgA = isRfcPingA
-        ? 'SAP-Berechtigung fehlt: S_RFC für RFCPING nicht vergeben. Bitte SAP-Administrator informieren.'
+        ? T('SAP-Berechtigung fehlt: S_RFC für RFCPING nicht vergeben. Bitte SAP-Administrator informieren.')
         : rawMsgA;
       setBsEntry(yr, mi, loan.nr, { status:'error', msg: msgA, bukrs, system: _sys });
     }
@@ -4893,7 +5117,7 @@ async function executeBooking() {
   for(const loan of loans) {
     const pi = document.getElementById(`pi-${loan.nr}`);
     if(pi) pi.className = 'post-item running';
-    document.getElementById(`stat-${loan.nr}`).innerHTML = `<span class="badge badge-acc"><span class="spinner"></span>läuft</span>`;
+    document.getElementById(`stat-${loan.nr}`).innerHTML = `<span class="badge badge-acc"><span class="spinner"></span>${T('läuft')}</span>`;
     document.getElementById('progressTxt').textContent = `${done+errors+1} / ${loans.length}`;
 
     const hasMirror = !!(loan.ic && loan.ic.mirror);
@@ -4953,12 +5177,12 @@ async function executeBooking() {
           const docnrM = dataM.doc_number || dataM.message?.match(/\d{10}/)?.[0] || '–';
           setBsEntry(yr, mi, loan.nr + '_M', { status:'ok', docNr: docnrM, bukrs: mc, system: _sysFl });
         } else {
-          const msg = dataM.message || 'Unbekannt';
+          const msg = dataM.message || T('Unbekannt');
           setBsEntry(yr, mi, loan.nr + '_M', { status:'error', msg: msg.slice(0,300), bukrs: mc });
           errorMessages.push(`Nr.${loan.nr}(DG): ${msg.slice(0,100)}`);
           errors++;
           if(pi) pi.className = 'post-item error';
-          document.getElementById(`stat-${loan.nr}`).innerHTML = `<span class="badge" style="background:rgba(239,68,68,.15);color:var(--err);border:1px solid rgba(239,68,68,.3)">✗ DG Fehler</span>`;
+          document.getElementById(`stat-${loan.nr}`).innerHTML = `<span class="badge" style="background:rgba(239,68,68,.15);color:var(--err);border:1px solid rgba(239,68,68,.3)">✗ ${T('DG Fehler')}</span>`;
           document.getElementById('progressBar').style.width = `${Math.round(((done+errors)/loans.length)*100)}%`;
           updateView();
           continue; // DN-Buchung nicht ausführen wenn DG fehlschlägt
@@ -4984,7 +5208,7 @@ async function executeBooking() {
         });
       } else if (dataA.status === 'not-implemented') {
         notImplCount++;
-        setBsEntry(yr, mi, loan.nr, { status:'error', msg:'nicht implementiert', bukrs });
+        setBsEntry(yr, mi, loan.nr, { status:'error', msg:T('nicht implementiert'), bukrs });
         if(!errorMessages.find(m=>m.startsWith('Handler fehlt')))
           errorMessages.push('Handler fehlt: BAPI_ACC_DOCUMENT_POST');
       } else {
@@ -5002,7 +5226,7 @@ async function executeBooking() {
       } else {
         errors++;
         if(pi) pi.className = 'post-item error';
-        document.getElementById(`stat-${loan.nr}`).innerHTML = `<span class="badge" style="background:rgba(239,68,68,.15);color:var(--err);border:1px solid rgba(239,68,68,.3)">✗ Fehler</span>`;
+        document.getElementById(`stat-${loan.nr}`).innerHTML = `<span class="badge" style="background:rgba(239,68,68,.15);color:var(--err);border:1px solid rgba(239,68,68,.3)">✗ ${T('Fehler')}</span>`;
       }
     } catch(e) {
       errors++;
@@ -5018,24 +5242,24 @@ async function executeBooking() {
     await new Promise(r => setTimeout(r, 200));
   }
 
-  document.getElementById('progressTxt').textContent = `${done} OK · ${errors} Fehler`;
+  document.getElementById('progressTxt').textContent = `${done} OK · ${errors} ${T('Fehler')}`;
   updateView();
   const errDetail = errorMessages.length
     ? `<div style="background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:8px 12px;font-size:11px;font-family:monospace;color:#f59e0b;max-height:120px;overflow-y:auto;margin-bottom:8px;text-align:left">${errorMessages.map(m=>`• ${m}`).join('<br>')}</div>`
     : '';
   document.getElementById('modalFoot').innerHTML = done > 0 && errors === 0
-    ? `<span style="color:var(--ok);font-size:13px;font-weight:600">✓ Alle ${done} Buchungen erfolgreich</span>
-       <button class="btn-nav" onclick="closeBookingModal();updateView()">Schließen</button>`
+    ? `<span style="color:var(--ok);font-size:13px;font-weight:600">✓ ${T('Alle')} ${done} ${T('Buchungen erfolgreich')}</span>
+       <button class="btn-nav" onclick="closeBookingModal();updateView()">${T('Schließen')}</button>`
     : notImplCount === errors && errors > 0
     ? `${errDetail}
        <div style="background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.3);border-radius:8px;padding:10px 14px;font-size:12px;color:#f59e0b;margin-bottom:8px">
-         <strong>⚠ Bridge-Handler nicht gefunden</strong><br>
-         Bridge neu starten: <code>Bridge starten.bat</code>
+         <strong>⚠ ${T('Bridge-Handler nicht gefunden')}</strong><br>
+         ${T('Bridge neu starten:')} <code>Bridge starten.bat</code>
        </div>
-       <button class="btn-nav" onclick="closeBookingModal()">Schließen</button>`
+       <button class="btn-nav" onclick="closeBookingModal()">${T('Schließen')}</button>`
     : `${errDetail}
-       <span style="color:var(--err);font-size:13px">⚠ ${errors} fehlgeschlagen · ${done} OK – SAP-Log prüfen</span>
-       <button class="btn-nav" onclick="closeBookingModal()">Schließen</button>`;
+       <span style="color:var(--err);font-size:13px">⚠ ${errors} ${T('fehlgeschlagen')} · ${done} OK – ${T('SAP-Log prüfen')}</span>
+       <button class="btn-nav" onclick="closeBookingModal()">${T('Schließen')}</button>`;
 }
 
 // ═══════════════════════════════════════════════════════════
@@ -5050,12 +5274,12 @@ function toggleTestMode() {
   const panel = document.getElementById('testPanel');
   if(testModeActive) {
     btn.className = 'btn-test btn-test-on';
-    btn.textContent = '🧪 TEST-MODUS AN';
+    btn.textContent = T('🧪 TEST-MODUS AN');
     banner.classList.add('active');
     panel.classList.add('active');
   } else {
     btn.className = 'btn-test btn-test-off';
-    btn.textContent = '🧪 TEST-MODUS';
+    btn.textContent = T('🧪 TEST-MODUS');
     banner.classList.remove('active');
     panel.classList.remove('active');
     resetTest();
@@ -5075,9 +5299,9 @@ function resetTest() {
   });
   document.getElementById('testResult').style.display = 'none';
   document.getElementById('testStatusBadge').className = 'badge badge-muted';
-  document.getElementById('testStatusBadge').textContent = 'Bereit';
+  document.getElementById('testStatusBadge').textContent = T('Bereit');
   document.getElementById('btnRunTest').disabled = false;
-  document.getElementById('btnRunTest').textContent = '▶ Test starten';
+  document.getElementById('btnRunTest').textContent = T('▶ Test starten');
 }
 
 function setStep(i, state, html) {
@@ -5099,37 +5323,37 @@ async function runTestSimulation() {
   const monthName = MONTHS[mi];
 
   document.getElementById('btnRunTest').disabled = true;
-  document.getElementById('btnRunTest').textContent = '⏳ Läuft...';
+  document.getElementById('btnRunTest').textContent = T('⏳ Läuft...');
   document.getElementById('testStatusBadge').className = 'badge badge-warn';
-  document.getElementById('testStatusBadge').textContent = '⏳ Simuliere...';
+  document.getElementById('testStatusBadge').textContent = T('⏳ Simuliere...');
   resetTest();
 
-  setStep(1,'running',`<span class="spinner"></span>Verbindungsaufbau zu SAP-System <span class="acc">${cfg.system}</span>...`);
+  setStep(1,'running',`<span class="spinner"></span>${T('Verbindungsaufbau zu SAP-System')} <span class="acc">${cfg.system}</span>...`);
   await delay(900);
-  setStep(1,'done',`<span class="ok">✓ Verbunden</span>  Host: <span class="acc">172.28.189.8</span>  SysNr: <span class="acc">05</span>  Mandant: <span class="acc">600</span>  User: <span class="acc">RFC_COFACE</span>  Ping: 12 ms`);
+  setStep(1,'done',`<span class="ok">✓ ${T('Verbunden')}</span>  ${T('Host:')} <span class="acc">172.28.189.8</span>  ${T('SysNr:')} <span class="acc">05</span>  ${T('Mandant:')} <span class="acc">600</span>  ${T('User:')} <span class="acc">RFC_COFACE</span>  ${T('Ping:')} 12 ms`);
 
-  setStep(2,'running',`<span class="spinner"></span>Buchungskreis <span class="acc">${bukrs}</span> prüfen...`);
+  setStep(2,'running',`<span class="spinner"></span>${T('Buchungskreis')} <span class="acc">${bukrs}</span> ${T('prüfen...')}`);
   await delay(700);
-  setStep(2,'done',`<span class="ok">✓ Buchungskreis validiert</span>\n  BUKRS:  <span class="acc">${bukrs}</span>\n  Name:   ${cfg.name}\n  Währung: EUR  |  System: ${cfg.system}\n  Geschäftsjahr-Variante: K4  |  Kontenplan: YCAT`);
+  setStep(2,'done',`<span class="ok">✓ ${T('Buchungskreis validiert')}</span>\n  BUKRS:  <span class="acc">${bukrs}</span>\n  ${T('Name:')}   ${cfg.name}\n  ${T('Währung:')} EUR  |  ${T('System:')} ${cfg.system}\n  ${T('Geschäftsjahr-Variante:')} K4  |  ${T('Kontenplan:')} YCAT`);
 
-  setStep(3,'running',`<span class="spinner"></span>Darlehen für Buchungskreis <span class="acc">${bukrs}</span> laden...`);
+  setStep(3,'running',`<span class="spinner"></span>${T('Darlehen für Buchungskreis')} <span class="acc">${bukrs}</span> ${T('laden...')}`);
   await delay(1100);
   const loanList = loans.map(l => `  • Nr.<span class="acc">${l.nr}</span>  ${l.company}  ${l.curr} ${l.monthly[mi].toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})}`).join('\n');
-  setStep(3,'done',`<span class="ok">✓ ${loans.length} Darlehen geladen</span>  Periode: ${monthName} ${yr}\n${loanList}`);
+  setStep(3,'done',`<span class="ok">✓ ${loans.length} ${T('Darlehen geladen')}</span>  ${T('Periode:')} ${T(monthName)} ${yr}\n${loanList}`);
 
-  setStep(4,'running',`<span class="spinner"></span>FB01L Belegvorschau generieren...`);
+  setStep(4,'running',`<span class="spinner"></span>${T('FB01L Belegvorschau generieren...')}`);
   await delay(1300);
-  let previewLines = `<span class="ok">✓ Belegvorschau erstellt</span>  Transaktion: FB01L  Belegart: SA/SX\n`;
+  let previewLines = `<span class="ok">✓ ${T('Belegvorschau erstellt')}</span>  ${T('Transaktion:')} FB01L  ${T('Belegart:')} SA/SX\n`;
   loans.forEach((l,i) => {
     const v = getAmount(l, mi);
-    previewLines += `  Beleg ${i+1}: Soll <span class="acc">${l.account}</span> / Haben <span class="acc">${l.offset}</span>  ${l.curr} ${v.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})}  Text: ${yr.slice(2)}-${mi+1} Zinsertr. ${l.cocode} Nr.${l.nr}-${l.curr}\n`;
+    previewLines += `  ${T('Beleg')} ${i+1}: ${T('Soll')} <span class="acc">${l.account}</span> / ${T('Haben')} <span class="acc">${l.offset}</span>  ${l.curr} ${v.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})}  ${T('Text:')} ${yr.slice(2)}-${mi+1} Loan-Interest ${l.cocode} Nr.${l.nr}-${l.curr}\n`;
   });
   setStep(4,'done', previewLines.trim());
 
-  setStep(5,'running',`<span class="spinner"></span>Test-Buchungen simulieren (kein echter SAP-Beleg)...`);
+  setStep(5,'running',`<span class="spinner"></span>${T('Test-Buchungen simulieren (kein echter SAP-Beleg)...')}`);
   await delay(1500);
   const baseDocNr = 9000090000 + (mi * 100) + 1;
-  let simLines = `<span class="ok">✓ Simulation erfolgreich</span>  ${loans.length} Test-Belege generiert\n`;
+  let simLines = `<span class="ok">✓ ${T('Simulation erfolgreich')}</span>  ${loans.length} ${T('Test-Belege generiert')}\n`;
   loans.forEach((l,i) => {
     const sv = getAmount(l,mi);
     simLines += `  <span class="ok">✓</span> TEST-${String(baseDocNr+i)}  Nr.${l.nr}  ${l.curr} ${sv.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})}\n`;
@@ -5145,19 +5369,19 @@ async function runTestSimulation() {
       <td class="td-bold">${l.nr}</td>
       <td>${l.cocode}</td>
       <td class="mono">${l.account}</td>
-      <td style="color:var(--muted);font-size:12px">${yr.slice(2)}-${mi+1} Zinsertr. ${l.cocode} Nr.${l.nr}-${l.curr}${isChg?' <span style="color:var(--warn)">[geändert]</span>':''}</td>
+      <td style="color:var(--muted);font-size:12px">${yr.slice(2)}-${mi+1} Loan-Interest ${l.cocode} Nr.${l.nr}-${l.curr}${isChg?` <span style="color:var(--warn)">[${T('geändert')}]</span>`:''}</td>
       <td><span class="curr ${currCls}">${l.curr}</span></td>
       <td class="num" style="${isChg?'color:var(--warn);font-weight:700':''}">${v.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})}</td>
       <td><span class="doc-nr" style="color:var(--warn)">TEST-${baseDocNr+i}</span></td>
-      <td><span class="badge badge-warn">✓ Simuliert</span></td>
+      <td><span class="badge badge-warn">✓ ${T('Simuliert')}</span></td>
     </tr>`;
   });
   document.getElementById('testResultBody').innerHTML = trows;
   document.getElementById('testResult').style.display = 'block';
 
   document.getElementById('testStatusBadge').className = 'badge badge-ok';
-  document.getElementById('testStatusBadge').textContent = '✓ Simulation OK';
-  document.getElementById('btnRunTest').textContent = '✓ Abgeschlossen';
+  document.getElementById('testStatusBadge').textContent = T('✓ Simulation OK');
+  document.getElementById('btnRunTest').textContent = T('✓ Abgeschlossen');
 }
 
 // ── INIT: Aktuellen Monat vorwählen ──
@@ -5220,14 +5444,13 @@ async function runTestSimulation() {
       if (dot) dot.className = 'bridge-dot err';
       if (txt) {
         txt.className = 'bridge-status-text err';
-        txt.textContent = 'Bridge offline (Offline-Login) – Buchen nicht möglich';
+        txt.textContent = T('Bridge offline (Offline-Login) – Buchen nicht möglich');
       }
     }
   } catch (e) { console.warn('_initSapConnFromSession:', e); }
 })();
 
-// Header-Chip mit Benutzername, Rolle, System und Abmelden-Button einfügen
-AUTH.renderHeader('headerRight');
+// AUTH.renderHeader entfernt (Header-Nav wurde entfernt – Config-Bar enthält alle Infos)
 
 // ════════════════════════════════════════════════════════════════
 //  SCHEDULER-BUCHUNGEN → Buchungshistorie synchronisieren
@@ -5243,8 +5466,8 @@ async function mergeSchedulerHistory() {
     const MONTHS_DE = ['Januar','Februar','März','April','Mai','Juni',
                        'Juli','August','September','Oktober','November','Dezember'];
     for (const e of entries) {
-      // company-Name aus LOANS anreichern
-      const loan = LOANS.find(l => l.nr === e.nr);
+      // company-Name aus LOANS + Custom-Loans anreichern (Fix: getAllLoans statt LOANS)
+      const loan = getAllLoans().find(l => l.nr === e.nr);
       hist.push({
         ...e,
         company:   loan ? loan.company : (e.bukrs || ''),
@@ -5262,6 +5485,11 @@ async function mergeSchedulerHistory() {
 try { seedHistoryFromStatic(); } catch(e) { console.warn('seedHistoryFromStatic:', e); }
 mergeSchedulerHistory();  // Scheduler-Buchungen asynchron nachladen
 dlRenderCustomSection();
+// App-Regel Z-UI: Aktuelle Periode vorbelegen (verhindert Verwechslung mit Januar)
+(function _autoSelectCurrentMonth() {
+  const sel = document.getElementById('selMonth');
+  if (sel) sel.value = String(new Date().getMonth());
+})();
 updateView();
 // Escape closes Darlehen-Modal
 document.addEventListener('keydown', function(e){
@@ -5303,7 +5531,7 @@ function _renderCalcPanel() {
   const fmt = v => Number(v).toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2});
 
   document.getElementById('dlsdCalcTitle').textContent =
-    `📊 Zinsplan – Nr. ${loan.nr} (${loan.company || loan.cocode})`;
+    `📊 ${T('Zinsplan')} – Nr. ${loan.nr} (${loan.company || loan.cocode})`;
   document.getElementById('dlsdCalcYear').textContent = yr;
 
   // Laufzeit-Grenzen
@@ -5353,11 +5581,11 @@ function _renderCalcPanel() {
 
   // Info-Zeile Legende
   document.getElementById('dlsdCalcInfo').innerHTML =
-    `<strong>Regeln:</strong> `+
-    `<span style="color:#818cf8;">Z-5-F</span> = Flat (Betrag×Zins/12) &nbsp;`+
-    `<span style="color:#60a5fa;">Z-5-R</span> = Restschuld×Zins/360×Tage &nbsp;`+
-    `<span style="color:#10b981;">mtl.</span> = Stammdaten-Betrag &nbsp;`+
-    `<span style="color:#f59e0b;font-weight:600;">UI</span> = Manuell`;
+    `<strong>${T('Regeln:')}</strong> `+
+    `<span style="color:#818cf8;">Z-5-F</span> = ${T('Flat (Betrag×Zins/12)')} &nbsp;`+
+    `<span style="color:#60a5fa;">Z-5-R</span> = ${T('Restschuld×Zins/360×Tage')} &nbsp;`+
+    `<span style="color:#10b981;">mtl.</span> = ${T('Stammdaten-Betrag')} &nbsp;`+
+    `<span style="color:#f59e0b;font-weight:600;">UI</span> = ${T('Manuell')}`;
 }
 
 // ═══════════════════════════════════════════════════════════
@@ -5376,8 +5604,8 @@ function renderDarlehenUebersicht() {
   };
   const fmt = v => v != null ? Number(v).toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2}) : '–';
   const statusBadge = s => s === 'closed'
-    ? '<span style="background:rgba(220,38,38,.15);color:#dc2626;border-radius:4px;padding:2px 7px;font-size:11px;">Abgelaufen</span>'
-    : '<span style="background:rgba(22,163,74,.15);color:#16a34a;border-radius:4px;padding:2px 7px;font-size:11px;">Aktiv</span>';
+    ? `<span style="background:rgba(220,38,38,.15);color:#dc2626;border-radius:4px;padding:2px 7px;font-size:11px;">${T('Abgelaufen')}</span>`
+    : `<span style="background:rgba(22,163,74,.15);color:#16a34a;border-radius:4px;padding:2px 7px;font-size:11px;">${T('Aktiv')}</span>`;
 
   const filtered = loans.filter(l => {
     if (!showClosed && l.status === 'closed') return false;
@@ -5386,7 +5614,7 @@ function renderDarlehenUebersicht() {
   }).sort((a,b) => (a.nr||'').localeCompare(b.nr||'', undefined, {numeric:true}));
 
   if (!filtered.length) {
-    tbody.innerHTML = '<tr><td colspan="10" style="padding:20px;color:var(--muted);text-align:center;">Keine Darlehen gefunden.</td></tr>';
+    tbody.innerHTML = `<tr><td colspan="10" style="padding:20px;color:var(--muted);text-align:center;">${T('Keine Darlehen gefunden.')}</td></tr>`;
     return;
   }
 
@@ -5408,7 +5636,7 @@ function renderDarlehenUebersicht() {
       <td style="padding:7px 10px;text-align:center;">
         <button onclick="switchTab('darlehenStammdaten');setTimeout(()=>{const s=document.getElementById('dlsdSearch');if(s){s.value='${l.nr}';renderLoanStammdaten();}},100);"
           style="background:var(--bg3);border:1px solid var(--border);color:var(--text);border-radius:4px;padding:3px 8px;font-size:11px;cursor:pointer;">
-          ✏️ Bearbeiten
+          ✏️ ${T('Bearbeiten')}
         </button>
       </td>
     </tr>`;
@@ -5514,11 +5742,11 @@ window.zpSpeichern = async function() {
   const tag  = parseInt(document.getElementById('zpTag').value);
   const zeit = document.getElementById('zpZeit').value;
   const sys  = document.getElementById('zpSEQ').checked ? 'SEQ' : 'SEP';
-  if (!tag || tag < 1 || tag > 31) { zpSetStatus('error', 'Ungültiger Tag (1–31).'); return; }
-  if (!zeit) { zpSetStatus('error', 'Bitte Uhrzeit angeben.'); return; }
+  if (!tag || tag < 1 || tag > 31) { zpSetStatus('error', T('Ungültiger Tag (1–31).')); return; }
+  if (!zeit) { zpSetStatus('error', T('Bitte Uhrzeit angeben.')); return; }
   const [h, m] = zeit.split(':');
   const cron = `${m} ${h} ${tag} * *`;
-  zpSetStatus('info', '⏳ Wird gespeichert...');
+  zpSetStatus('info', T('⏳ Wird gespeichert...'));
   try {
     const r = await fetch(ORCH_URL + '/zinsen/schedule', {
       method: 'PUT',
@@ -5526,9 +5754,9 @@ window.zpSpeichern = async function() {
       body: JSON.stringify({cron, sap_system: sys, active: 1})
     });
     if (!r.ok) { const e = await r.json(); zpSetStatus('error', '❌ ' + (e.detail || r.status)); return; }
-    zpSetStatus('success', `✅ Gespeichert – Jeden ${tag}. um ${zeit} Uhr, ${sys} (Cron: ${cron})`);
+    zpSetStatus('success', `✅ ${T('Gespeichert – Jeden')} ${tag}. ${T('um')} ${zeit} ${T('Uhr,')} ${sys} (Cron: ${cron})`);
   } catch(e) {
-    zpSetStatus('error', '❌ Orchestrator nicht erreichbar (localhost:8000).');
+    zpSetStatus('error', T('❌ Orchestrator nicht erreichbar (localhost:8000).'));
   }
 };
 window.zpReset = function() {
@@ -5618,22 +5846,22 @@ window.zpOtEinplanen = async function() {
   const sys   = document.getElementById('zpOtSEQ').checked ? 'SEQ' : 'SEP';
   const monat = document.getElementById('zpOtMonat').value;
   const jahr  = document.getElementById('zpOtJahr').value;
-  if (!datum)          { zpOtSetStatus('error', 'Bitte ein Datum wählen.');         return; }
-  if (!zeit)           { zpOtSetStatus('error', 'Bitte Uhrzeit angeben.');           return; }
-  if (!monat || !jahr) { zpOtSetStatus('error', 'Bitte Buchungs-Periode angeben.'); return; }
+  if (!datum)          { zpOtSetStatus('error', T('Bitte ein Datum wählen.'));         return; }
+  if (!zeit)           { zpOtSetStatus('error', T('Bitte Uhrzeit angeben.'));           return; }
+  if (!monat || !jahr) { zpOtSetStatus('error', T('Bitte Buchungs-Periode angeben.')); return; }
   const today = new Date(); today.setHours(0,0,0,0);
-  if (new Date(datum+'T00:00:00') < today) { zpOtSetStatus('error', 'Datum liegt in der Vergangenheit.'); return; }
+  if (new Date(datum+'T00:00:00') < today) { zpOtSetStatus('error', T('Datum liegt in der Vergangenheit.')); return; }
 
   const miNum  = parseInt(monat) - 1;
   const bapi_jobs = _buildSchedBapiJobs(miNum, jahr, sys);
   if (!bapi_jobs.length) {
-    zpOtSetStatus('error', `Keine buchbaren Darlehen für Periode ${MONAT_NAMEN_ZP[+monat]} ${jahr}.`);
+    zpOtSetStatus('error', `${T('Keine buchbaren Darlehen für Periode')} ${T(MONAT_NAMEN_ZP[+monat])} ${jahr}.`);
     return;
   }
 
   const fire_at = datum + 'T' + zeit + ':00';
   const periode = `${String(monat).padStart(2,'0')}/${jahr}`;
-  zpOtSetStatus('info', `Wird eingetragen... (${bapi_jobs.length} BAPI-Jobs für ${bapi_jobs.length/2|0} Darlehen)`);
+  zpOtSetStatus('info', `${T('Wird eingetragen...')} (${bapi_jobs.length} ${T('BAPI-Jobs für')} ${bapi_jobs.length/2|0} ${T('Darlehen')})`);
   try {
     const r = await fetch(ORCH_URL + '/zinsen/run-once', {
       method: 'POST',
@@ -5644,15 +5872,15 @@ window.zpOtEinplanen = async function() {
     try { resBody = await r.json(); } catch(je) { resBody = {}; }
     if (!r.ok) {
       const detail = resBody.detail || resBody.message || `HTTP ${r.status}`;
-      zpOtSetStatus('error', `Fehler vom Orchestrator: ${detail}`);
+      zpOtSetStatus('error', `${T('Fehler vom Orchestrator:')} ${detail}`);
       console.error('run-once error:', resBody);
       return;
     }
     zpOtSetStatus('success',
-      `Eingetragen (ID ${resBody.id}) – ${zpFmtDatum(datum)}, ${zeit} Uhr - ${MONAT_NAMEN_ZP[+monat]} ${jahr} - ${sys} - ${bapi_jobs.length} BAPI-Jobs`);
+      `${T('Eingetragen')} (ID ${resBody.id}) – ${zpFmtDatum(datum)}, ${zeit} ${T('Uhr -')} ${T(MONAT_NAMEN_ZP[+monat])} ${jahr} - ${sys} - ${bapi_jobs.length} BAPI-Jobs`);
     await zpLoadRunOnce();
   } catch(e) {
-    zpOtSetStatus('error', `Orchestrator nicht erreichbar (localhost:8000): ${e.message}`);
+    zpOtSetStatus('error', `${T('Orchestrator nicht erreichbar (localhost:8000):')} ${e.message}`);
     console.error('run-once fetch error:', e);
   }
 };
@@ -5672,21 +5900,21 @@ async function zpLoadRunOnce() {
   if (!tbody) return;
   try {
     const r = await fetch(ORCH_URL + '/zinsen/run-once');
-    if (!r.ok) { tbody.innerHTML = '<tr><td colspan="5" style="color:var(--muted)">Fehler beim Laden.</td></tr>'; return; }
+    if (!r.ok) { tbody.innerHTML = `<tr><td colspan="5" style="color:var(--muted)">${T('Fehler beim Laden.')}</td></tr>`; return; }
     const rows = await r.json();
     if (!rows.length) {
-      tbody.innerHTML = '<tr><td colspan="5" style="color:var(--muted);text-align:center;padding:14px">Keine geplanten Läufe.</td></tr>';
+      tbody.innerHTML = `<tr><td colspan="5" style="color:var(--muted);text-align:center;padding:14px">${T('Keine geplanten Läufe.')}</td></tr>`;
       return;
     }
     tbody.innerHTML = rows.map(ro => {
       const dt  = new Date(ro.fire_at);
       const dtDE = `${String(dt.getDate()).padStart(2,'0')}.${String(dt.getMonth()+1).padStart(2,'0')}.${dt.getFullYear()} ${String(dt.getHours()).padStart(2,'0')}:${String(dt.getMinutes()).padStart(2,'0')}`;
       const badgeCfg = {
-        pending:  {bg:'rgba(31,111,235,.15)', fg:'var(--accent)',  label:'Ausstehend'},
-        running:  {bg:'rgba(245,158,11,.15)', fg:'#b45309',        label:'Laeuft...'},
+        pending:  {bg:'rgba(31,111,235,.15)', fg:'var(--accent)',  label:T('Ausstehend')},
+        running:  {bg:'rgba(245,158,11,.15)', fg:'#b45309',        label:T('Laeuft...')},
         ok:       {bg:'rgba(22,163,74,.15)',  fg:'#16a34a',        label:'OK'},
-        error:    {bg:'rgba(220,38,38,.15)',  fg:'var(--err)',      label:'Fehler'},
-        cancelled:{bg:'rgba(100,100,100,.12)',fg:'var(--muted)',    label:'Storniert'},
+        error:    {bg:'rgba(220,38,38,.15)',  fg:'var(--err)',      label:T('Fehler')},
+        cancelled:{bg:'rgba(100,100,100,.12)',fg:'var(--muted)',    label:T('Storniert')},
       }[ro.status] || {bg:'rgba(100,100,100,.12)',fg:'var(--muted)',label:ro.status};
       let detail = '';
       if (ro.result) {
@@ -5701,7 +5929,7 @@ async function zpLoadRunOnce() {
           if (res.errors && res.errors.length)
             detail = `<div style="font-size:10px;color:var(--err);margin-top:2px">${res.errors.map(e=>e.loan+': '+e.msg).join(' | ')}</div>`;
           else if (res.ok && res.ok.length)
-            detail = `<div style="font-size:10px;color:#16a34a;margin-top:2px">${res.ok.map(e=>e.loan+': Beleg <b>'+_cleanDoc(e.doc)+'</b>').join(' | ')}</div>`;
+            detail = `<div style="font-size:10px;color:#16a34a;margin-top:2px">${res.ok.map(e=>e.loan+': '+T('Beleg')+' <b>'+_cleanDoc(e.doc)+'</b>').join(' | ')}</div>`;
         } catch(e) {}
       }
       const badge = `<span style="background:${badgeCfg.bg};color:${badgeCfg.fg};padding:2px 8px;border-radius:4px;font-size:11px">${badgeCfg.label}</span>${detail}`;
@@ -5711,7 +5939,7 @@ async function zpLoadRunOnce() {
       const btn = `<div style="display:flex;gap:4px;justify-content:flex-end;flex-wrap:wrap">
         ${canRun    ? `<button class="btn primary" onclick="zpExecuteNow(${ro.id})"
                         title="Buchung sofort ausfuehren"
-                        style="padding:3px 10px;font-size:11px;">Jetzt</button>` : ''}
+                        style="padding:3px 10px;font-size:11px;">${T('Jetzt')}</button>` : ''}
         ${canDelete ? `<button class="btn" onclick="zpDeleteRunOnce(${ro.id})"
                         title="Eintrag loeschen"
                         style="padding:3px 10px;font-size:11px;color:var(--err);border-color:var(--err)">Löschen</button>` : ''}
@@ -5728,25 +5956,25 @@ async function zpLoadRunOnce() {
       </tr>`;
     }).join('');
   } catch(e) {
-    tbody.innerHTML = '<tr><td colspan="5" style="color:var(--muted)">Orchestrator nicht erreichbar.</td></tr>';
+    tbody.innerHTML = `<tr><td colspan="5" style="color:var(--muted)">${T('Orchestrator nicht erreichbar.')}</td></tr>`;
   }
 }
 window.zpDeleteRunOnce = async function(id) {
-  if (!confirm(`Eintrag #${id} unwiderruflich löschen?`)) return;
+  if (!confirm(`${T('Eintrag')} #${id} ${T('unwiderruflich löschen?')}`)) return;
   try {
     const r = await fetch(ORCH_URL + '/zinsen/run-once/' + id, {method: 'DELETE'});
-    if (!r.ok && r.status !== 204) { alert('Fehler beim Löschen (Status ' + r.status + ').'); return; }
+    if (!r.ok && r.status !== 204) { alert(`${T('Fehler beim Löschen')} (${T('Status')} ${r.status}).`); return; }
     await zpLoadRunOnce();
-  } catch(e) { alert('Orchestrator nicht erreichbar.'); }
+  } catch(e) { alert(T('Orchestrator nicht erreichbar.')); }
 };
 
 let _zpRunningPoll = null;
 window.zpExecuteNow = async function(id) {
-  if (!confirm(`RunOnce ID ${id} sofort ausführen?\n\nDie Buchung wird unmittelbar über die Bridge an SAP gesendet.`)) return;
+  if (!confirm(`RunOnce ID ${id} ${T('sofort ausführen?')}\n\n${T('Die Buchung wird unmittelbar über die Bridge an SAP gesendet.')}`)) return;
   try {
     const r = await fetch(ORCH_URL + '/zinsen/run-once/' + id + '/execute', {method: 'POST'});
     const data = await r.json();
-    if (!r.ok) { alert('Fehler: ' + (data.detail || r.status)); return; }
+    if (!r.ok) { alert(`${T('Fehler:')} ` + (data.detail || r.status)); return; }
     await zpLoadRunOnce();
     if (_zpRunningPoll) clearInterval(_zpRunningPoll);
     _zpRunningPoll = setInterval(async () => {
@@ -5757,7 +5985,7 @@ window.zpExecuteNow = async function(id) {
         _zpRunningPoll = null;
       }
     }, 2000);
-  } catch(e) { alert('Orchestrator nicht erreichbar: ' + e.message); }
+  } catch(e) { alert(`${T('Orchestrator nicht erreichbar:')} ` + e.message); }
 };
 
 // ═══════════════════════════════════════════════════════════
@@ -5796,7 +6024,7 @@ function initStammdaten() {
     const tsEl = document.getElementById('sdTs' + cap);
     if (tsEl) {
       const d = new Date(entry.ts);
-      tsEl.textContent = 'Stand: ' + d.toLocaleDateString('de-DE') + ' ' + d.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});
+      tsEl.textContent = T('Stand:') + ' ' + d.toLocaleDateString('de-DE') + ' ' + d.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});
     }
   }
 }
@@ -5807,8 +6035,8 @@ async function loadStammdaten(entity) {
   const cap    = entity.charAt(0).toUpperCase() + entity.slice(1);
   const btn    = document.getElementById('btnLoad' + cap);
   const status = document.getElementById('sdGlobalStatus');
-  if (btn)    { btn.disabled = true; btn.textContent = 'Laed...'; }
-  if (status) status.textContent = 'Lade ' + entity + '...';
+  if (btn)    { btn.disabled = true; btn.textContent = T('Laed...'); }
+  if (status) status.textContent = T('Lade') + ' ' + entity + '...';
 
   const bukrs = document.getElementById('sdBukrs')?.value || '0435';
   const kokrs = document.getElementById('sdKokrs')?.value || '1000';
@@ -5839,16 +6067,16 @@ async function loadStammdaten(entity) {
     const tsEl = document.getElementById('sdTs' + cap);
     if (tsEl) {
       const d = new Date();
-      tsEl.textContent = 'Stand: ' + d.toLocaleDateString('de-DE') + ' ' + d.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});
+      tsEl.textContent = T('Stand:') + ' ' + d.toLocaleDateString('de-DE') + ' ' + d.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});
     }
-    if (status) status.textContent = records.length + ' ' + cap + ' geladen';
+    if (status) status.textContent = records.length + ' ' + cap + ' ' + T('geladen');
   } catch(e) {
     console.error('[YCONN] Stammdaten-Fehler:', e);
     const body = document.getElementById('sdBody' + cap);
-    if (body) body.innerHTML = '<div class="sd-empty" style="color:var(--err)">Fehler: ' + e.message + '</div>';
+    if (body) body.innerHTML = `<div class="sd-empty" style="color:var(--err)">${T('Fehler:')} ` + e.message + '</div>';
     if (status) status.textContent = e.message;
   } finally {
-    if (btn) { btn.disabled = false; btn.textContent = 'Laden'; }
+    if (btn) { btn.disabled = false; btn.textContent = T('Laden'); }
   }
 }
 
@@ -5874,7 +6102,7 @@ function sdRenderEntity(entity, records) {
   if (cnt) { cnt.textContent = rows.length; cnt.style.display = rows.length ? '' : 'none'; }
 
   if (!rows.length) {
-    body.innerHTML = '<div class="sd-empty">' + (q ? 'Keine Treffer' : 'Keine Daten') + '</div>';
+    body.innerHTML = '<div class="sd-empty">' + (q ? T('Keine Treffer') : T('Keine Daten')) + '</div>';
     return;
   }
 
@@ -5901,7 +6129,7 @@ function sdFilterAll() {
 function sdExportCsv(entity) {
   const cache = sdGetCache();
   const entry = cache[entity];
-  if (!entry || !entry.data.length) { alert('Keine Daten. Bitte zuerst laden.'); return; }
+  if (!entry || !entry.data.length) { alert(T('Keine Daten. Bitte zuerst laden.')); return; }
   const cfg  = _SD_COLS[entity];
   const rows = [cfg.heads.join(';')].concat(
     entry.data.map(r => cfg.fields.map(f => '"' + (r[f]||''). toString().replace(/"/g,'""') + '"').join(';'))
@@ -5914,7 +6142,7 @@ function sdExportCsv(entity) {
 }
 
 function sdClear(entity) {
-  if (!confirm(entity + '-Daten löschen?')) return;
+  if (!confirm(entity + T('-Daten löschen?'))) return;
   const cache = sdGetCache();
   delete cache[entity];
   localStorage.setItem(SD_CACHE_KEY, JSON.stringify(cache));
@@ -5922,25 +6150,25 @@ function sdClear(entity) {
   const body = document.getElementById('sdBody' + cap);
   const cnt  = document.getElementById('sdCnt'  + cap);
   const tsEl = document.getElementById('sdTs'   + cap);
-  if (body)  body.innerHTML = '<div class="sd-empty">Noch nicht geladen</div>';
+  if (body)  body.innerHTML = `<div class="sd-empty">${T('Noch nicht geladen')}</div>`;
   if (cnt)   { cnt.textContent = '0'; cnt.style.display = 'none'; }
   if (tsEl)  tsEl.textContent = '';
 }
 
 function kontenDiagnose() {
   const entry = sdGetCache()['konten'];
-  if (!entry) { alert('Konten noch nicht geladen.'); return; }
+  if (!entry) { alert(T('Konten noch nicht geladen.')); return; }
   const recs   = entry.data;
   const bilanz = recs.filter(r => r.xbilk === 'X').length;
-  alert('GL-Konten\n\nGesamt: ' + recs.length + '\nBilanz: ' + bilanz + '\nG&V: ' + (recs.length-bilanz) + '\n\nStand: ' + new Date(entry.ts).toLocaleString('de-DE'));
+  alert(`${T('GL-Konten')}\n\n${T('Gesamt:')} ` + recs.length + `\n${T('Bilanz:')} ` + bilanz + `\n${T('G&V:')} ` + (recs.length-bilanz) + `\n\n${T('Stand:')} ` + new Date(entry.ts).toLocaleString('de-DE'));
 }
 
 function kstDiagnose() {
   const entry = sdGetCache()['kostenstellen'];
-  if (!entry) { alert('Kostenstellen noch nicht geladen.'); return; }
+  if (!entry) { alert(T('Kostenstellen noch nicht geladen.')); return; }
   const recs  = entry.data;
   const abtlg = [...new Set(recs.map(r => r.abtei).filter(Boolean))];
-  alert('Kostenstellen\n\nGesamt: ' + recs.length + '\nAbteilungen: ' + abtlg.length + '\n\nStand: ' + new Date(entry.ts).toLocaleString('de-DE'));
+  alert(`${T('Kostenstellen')}\n\n${T('Gesamt:')} ` + recs.length + `\n${T('Abteilungen:')} ` + abtlg.length + `\n\n${T('Stand:')} ` + new Date(entry.ts).toLocaleString('de-DE'));
 }
 
 </script>

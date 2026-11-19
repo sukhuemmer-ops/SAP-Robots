@@ -1,0 +1,506 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<script>
+if(location.protocol==='file:'){
+  var _fn=(location.pathname.split('/').pop()||location.pathname.split('\\').pop());
+  location.replace('http://localhost:8000/cockpit/'+_fn+location.search+location.hash);
+}
+</script>
+<title>YCONN | U.S. Tariff – Erstattung Kunden/CBP</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--navy:#17365D;--blue:#2F75B5;--teal:#b45309;--teal-l:#f59e0b;
+      --bg:#F4F7FB;--white:#fff;--line:#D9E2F0;--muted:#6B7A99;
+      --ok:#1E7E34;--err:#C0392B;--warn:#856404;}
+html,body{height:100%;font-family:"Segoe UI",Arial,sans-serif;font-size:14px;background:var(--bg);}
+.sidebar{width:250px;background:linear-gradient(180deg,#17365D 0%,#204C78 100%);color:white;
+  padding:22px 16px;position:fixed;inset:0 auto 0 0;overflow-y:auto;z-index:100;}
+.brand{font-weight:800;font-size:27px;letter-spacing:1px;padding:4px 10px 22px;
+  border-bottom:1px solid rgba(255,255,255,.16);color:#fff;}
+.brand span{color:#7FD7D7;}
+.nav{margin-top:22px;}
+.nav a{display:flex;align-items:center;gap:11px;padding:12px 13px;margin:5px 0;
+  color:#E8F0F8;text-decoration:none;border-radius:9px;font-size:14px;font-weight:500;transition:.15s;}
+.nav a:hover:not(.active){background:rgba(255,255,255,.10);color:#fff;}
+.nav a.active{background:#fff;color:var(--navy);font-weight:700;}
+.nav-grp{display:block;font-size:10px;text-transform:uppercase;color:rgba(255,255,255,.45);
+  padding:10px 13px 3px;letter-spacing:.5px;}
+.content{margin-left:250px;padding:24px 28px;min-height:100vh;}
+.page-header{margin-bottom:20px;}
+.page-header h1{font-size:22px;color:var(--navy);font-weight:800;}
+.page-header p{color:var(--muted);font-size:13px;margin-top:3px;}
+#status-bar{padding:10px 16px;border-radius:8px;font-size:13px;margin-bottom:18px;
+  display:none;font-weight:500;}
+#status-bar.success{background:#E6F4EA;color:var(--ok);}
+#status-bar.error{background:#FDECEA;color:var(--err);}
+#status-bar.info{background:#EAF3FF;color:var(--teal);}
+.panel{background:var(--white);border:1px solid var(--line);border-radius:12px;margin-bottom:20px;}
+.panel-head{padding:14px 20px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;}
+.panel-head h2{font-size:14px;color:var(--navy);font-weight:700;}
+.panel-body{padding:20px;}
+.btn{padding:8px 18px;border-radius:7px;border:1px solid var(--line);font-size:13px;
+  font-weight:600;cursor:pointer;font-family:inherit;transition:.15s;}
+.btn.primary{background:var(--teal);color:#fff;border-color:var(--teal);}
+.btn.primary:hover{background:var(--teal-l);}
+.btn.secondary{background:#fff;color:var(--navy);}
+.btn.secondary:hover{background:#F0F5FA;}
+.btn.xs{padding:4px 10px;font-size:12px;}
+.btn:disabled{opacity:.55;cursor:not-allowed;}
+.tbl-wrap{overflow-x:auto;}
+table{width:100%;border-collapse:collapse;font-size:12px;}
+th{padding:8px 10px;text-align:left;background:#FFF7EA;color:var(--navy);font-size:11px;
+  font-weight:700;text-transform:uppercase;letter-spacing:.04em;border-bottom:2px solid var(--line);
+  white-space:nowrap;}
+td{padding:7px 10px;border-bottom:1px solid #F0F4F8;color:#333;vertical-align:middle;white-space:nowrap;}
+tr:hover td{background:#FFFBF2;}
+.badge{display:inline-block;padding:2px 9px;border-radius:99px;font-size:11px;font-weight:600;white-space:nowrap;}
+.badge.ok{background:#E6F4EA;color:var(--ok);}
+.badge.warn{background:#FFF3CD;color:var(--warn);}
+.badge.err{background:#FDECEA;color:var(--err);}
+.badge.muted{background:#EEF1F6;color:var(--muted);}
+.kpi-row{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:20px;}
+.kpi{background:var(--white);border:1px solid var(--line);border-radius:10px;padding:14px 20px;flex:1;min-width:160px;}
+.kpi-label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin-bottom:4px;}
+.kpi-value{font-size:22px;font-weight:800;color:var(--navy);}
+.kpi-sub{font-size:11px;color:var(--muted);margin-top:2px;}
+select, input[type=text], input[type=password], input[type=number], input[type=date]{
+  padding:6px 8px;border:1px solid var(--line);border-radius:6px;font-size:12px;font-family:inherit;}
+input[type=number]{width:90px;}
+input[type=date]{width:118px;}
+input[type=checkbox]{width:16px;height:16px;cursor:pointer;}
+td.va-group-start{border-left:2px solid var(--line);}
+.va-filter-row th{background:#fff;padding:5px 8px;border-bottom:2px solid var(--line);}
+.va-filter-row input[type=text]{width:100%;min-width:88px;font-size:11px;padding:4px 6px;}
+/* G-162 (2026-11-09, Nutzer-Skizze "Filter" + "2026/2025" statt "alle" am
+   Monat-Feld): Monat-Filter von Freitext-Suche auf ein echtes Jahr-Dropdown
+   (Alle/2025/2026/...) umgestellt. */
+.va-filter-row select{width:100%;min-width:88px;font-size:11px;padding:4px 6px;font-family:inherit;
+  border:1px solid var(--line);border-radius:7px;color:inherit;background:#fff;}
+.va-filter-row .vaf-reset{width:100%;}
+input[type=text]::-webkit-calendar-picker-indicator{display:none !important;}
+</style>
+</head>
+<body>
+
+<aside class="sidebar">
+  <div class="brand">Y<span>CONN</span></div>
+  <div class="nav">
+    <a href="startseite.html">← Startseite</a>
+    <div class="nav-grp">U.S. Tariff</div>
+    <a id="navlink-import" href="us-tariff.html">🛃 Übersicht</a>
+    <a id="navlink-detailscbp" href="us-tariff-details-cbp.html">📄 Details-CBP</a>
+    <a id="navlink-detailskunde" href="us-tariff-details-kunde.html">🏢 Details-Kunde</a>
+    <a id="navlink-detailszusammenfassung" href="us-tariff-details-zusammenfassung.html">📈 Details-Zusammenfassung</a>
+    <a id="navlink-verrechnung" href="us-tariff-verrechnung.html" class="active">📋 Erstattung Kunden/CBP</a>
+  </div>
+</aside>
+
+<div class="content">
+  <div class="page-header">
+    <h1>📋 Erstattung Kunden/CBP</h1>
+    <p>Monatliche Vollständigkeits-Prüfung seit 01.01.2025: an CBP beantragt oder an Kunden verrechnet · U.S. Tariff</p>
+  </div>
+
+  <div id="status-bar"></div>
+
+  <p style="font-size:12px;color:var(--muted);margin-bottom:16px;max-width:900px">
+    Jede Zeile ist eine Kombination aus Monat, Zoll-Tarif-Code und Kunde (dieselbe Granularität wie im
+    Konfiguration-Tab). „CBP beantragt" wird automatisch aus dem bestehenden Claim-Status der Tariff-Datenbank
+    abgeleitet. Die Kunden-Verrechnung und die IFRS-Felder (Vertrag unterschrieben / CBP-Portal-Zusage) werden hier
+    manuell gepflegt. Ziel: jede bezahlte Zoll-Position ist am Ende entweder an CBP beantragt oder an den Kunden
+    verrechnet – „Offen" zeigt die Lücke dazwischen.
+  </p>
+
+  <div class="kpi-row" id="va-kpi-row">
+    <div class="kpi"><div class="kpi-label">Bezahlt gesamt (seit 01/2025)</div><div class="kpi-value" id="kpi-bezahlt">–</div></div>
+    <div class="kpi"><div class="kpi-label">Offen (Lücke)</div><div class="kpi-value" id="kpi-offen" style="color:var(--err)">–</div></div>
+    <!-- G-163 (2026-11-09, Nutzer-Wunsch "IFRS-Erloesabgrenzung loeschen,
+         mit Filter fuer Jahr/Monat ersetzen"): KPI-Kachel entfernt, an ihrer
+         Stelle steht jetzt ein Zeitraum-Filter (Jahr + Monat), der dieselbe
+         Granularitaet bietet wie die zuvor hier hinzugefuegte Jahr-Auswahl
+         in der MONAT-Spalte (siehe G-162) - diese wurde dafuer entfernt, um
+         zwei unterschiedliche Jahr-Filter an verschiedenen Stellen zu
+         vermeiden. Wirkt wie alle anderen Filter auf Tabelle UND die
+         uebrigen KPI-Kacheln (ueber _vaFilters/getFilteredVaRows()). -->
+    <div class="kpi">
+      <div class="kpi-label">Zeitraum-Filter</div>
+      <div style="display:flex;gap:4px;margin-top:2px">
+        <select id="hdr-jahr-filter" onchange="onHdrZeitraumFilterChange()" style="flex:1;font-size:12px;padding:5px 4px;min-width:0;">
+          <option value="">Alle Jahre</option>
+        </select>
+        <select id="hdr-monat-filter" onchange="onHdrZeitraumFilterChange()" style="flex:1;font-size:12px;padding:5px 4px;min-width:0;">
+          <option value="">Alle Monate</option>
+        </select>
+      </div>
+    </div>
+    <div class="kpi"><div class="kpi-label">Positionen</div><div class="kpi-value" id="kpi-counts" style="font-size:15px">–</div>
+      <div class="kpi-sub">offen / teilweise / vollständig</div></div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head">
+      <h2>📋 Monatsabgleich je Tarif &amp; Kunde</h2>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+        <input type="text" id="va-kunde-filter" list="va-kunde-filter-list" placeholder="Alle Kunden (suchen…)"
+          autocomplete="off" style="min-width:220px" onchange="loadVerrechnung()">
+        <datalist id="va-kunde-filter-list"></datalist>
+        <label style="font-size:12px;color:var(--muted);display:flex;align-items:center;gap:5px;cursor:pointer">
+          <input type="checkbox" id="va-nur-offen" onchange="loadVerrechnung()"> nur offene/teilweise Posten
+        </label>
+      </div>
+    </div>
+    <div class="panel-body tbl-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th rowspan="2">Monat</th>
+            <th rowspan="2">Tarif</th>
+            <th rowspan="2">Kunde</th>
+            <th rowspan="2">Bezahlt</th>
+            <th rowspan="2">Zuordnung</th>
+            <th rowspan="2">CBP beantragt</th>
+            <th colspan="3" style="text-align:center">Kunden-Verrechnung</th>
+            <th colspan="4" style="text-align:center">IFRS-Erlösabgrenzung</th>
+            <th rowspan="2">Offen</th>
+            <th rowspan="2">Status</th>
+            <th rowspan="2">Kommentar</th>
+            <th rowspan="2"></th>
+          </tr>
+          <tr>
+            <th class="va-group-start">Status</th><th>Betrag</th><th>Datum</th>
+            <th class="va-group-start">Vertrag?</th><th>CBP-Zusage?</th><th>Zusage-Betrag</th><th>Accrual</th>
+          </tr>
+          <tr class="va-filter-row">
+            <!-- G-163: Jahr-Filter aus dieser Zelle entfernt - lebt jetzt
+                 (zusammen mit Monat) im "Zeitraum-Filter" oben im KPI-
+                 Bereich, siehe hdr-jahr-filter/hdr-monat-filter. -->
+            <th></th>
+            <th>
+              <input type="text" id="vaf-tarif" list="vaf-tarif-list" placeholder="Alle (suchen…)" autocomplete="off" oninput="onVaColumnFilterChange()">
+              <datalist id="vaf-tarif-list"></datalist>
+            </th>
+            <th>
+              <input type="text" id="vaf-kunde" list="vaf-kunde-list" placeholder="Alle (suchen…)" autocomplete="off" oninput="onVaColumnFilterChange()">
+              <datalist id="vaf-kunde-list"></datalist>
+            </th>
+            <th></th>
+            <th>
+              <input type="text" id="vaf-zuordnung" list="vaf-zuordnung-list" placeholder="Alle" autocomplete="off" oninput="onVaColumnFilterChange()">
+              <datalist id="vaf-zuordnung-list">
+                <option value="CBP"></option>
+                <option value="Kunde"></option>
+                <option value="Beide"></option>
+              </datalist>
+            </th>
+            <th style="text-align:right">
+              <span style="font-weight:400;color:var(--muted)">Σ</span> <span id="vaf-cbp-sum">0,00</span>
+            </th>
+            <th class="va-group-start"></th><th></th><th></th>
+            <th class="va-group-start"></th><th></th><th></th><th></th>
+            <th></th>
+            <th>
+              <input type="text" id="vaf-status" list="vaf-status-list" placeholder="Alle" autocomplete="off" oninput="onVaColumnFilterChange()">
+              <datalist id="vaf-status-list">
+                <option value="offen"></option>
+                <option value="teilweise"></option>
+                <option value="vollständig"></option>
+              </datalist>
+            </th>
+            <th></th>
+            <th><button class="btn secondary xs vaf-reset" onclick="resetVaColumnFilters()" title="Spalten-Filter zurücksetzen">↺</button></th>
+          </tr>
+        </thead>
+        <tbody id="va-body"><tr><td colspan="17" style="text-align:center;color:var(--muted)">Lädt…</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+</div>
+
+<script>
+var _ORCH = window.location.origin.replace(':8765',':8000');
+var AUTH = window.AUTH || {};
+
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function(c) {
+    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+  });
+}
+function fmtAmount(n) {
+  return (n == null ? 0 : n).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+function showStatus(msg, type) {
+  var el = document.getElementById('status-bar');
+  el.textContent = msg;
+  el.className = type || 'info';
+  el.style.display = 'block';
+  if (type === 'success') setTimeout(function(){ el.style.display = 'none'; }, 4000);
+}
+
+var _vaRows = [];
+var _vaByKey = {};
+var _vaKundenLoaded = false;
+// G-163: "monat" (Freitext-/Jahr-Filter in der MONAT-Spalte) ersetzt durch
+// "jahr"/"monatNum" - gesteuert ueber den neuen Zeitraum-Filter im KPI-
+// Bereich (hdr-jahr-filter/hdr-monat-filter), siehe getFilteredVaRows().
+var _vaFilters = { jahr: '', monatNum: '', tarif: '', kunde: '', zuordnung: '', status: '' };
+
+function vaKey(r) {
+  return (r.year_month || '').replace(/\//g, '-') + '__' + r.duty_code_idx + '__' + r.kunden_nr;
+}
+
+function fillVaDatalist(id, values) {
+  var dl = document.getElementById(id);
+  dl.innerHTML = values.map(function(v) { return '<option value="' + esc(v) + '"></option>'; }).join('');
+}
+
+// G-162/G-163: generische Dropdown-Befuellung mit "Alle ..."-Option, die
+// aktuelle Auswahl bleibt ueber ein Neu-Laden hinweg erhalten, falls der
+// Wert in den neuen Optionen weiterhin vorkommt. Verwendet fuer den
+// Zeitraum-Filter (Jahr/Monat) im KPI-Bereich.
+function fillVaSelect(id, alleLabel, options) {
+  var sel = document.getElementById(id);
+  var current = sel.value;
+  sel.innerHTML = '<option value="">' + esc(alleLabel) + '</option>' + options.map(function(o) {
+    return '<option value="' + esc(o) + '">' + esc(o) + '</option>';
+  }).join('');
+  if (current && options.indexOf(current) >= 0) sel.value = current;
+}
+
+function populateVaColumnFilters() {
+  var jahre = Array.from(new Set(_vaRows.map(function(r) { return (r.year_month || '').slice(0, 4); })
+    .filter(Boolean))).sort().reverse();
+  var monate = Array.from(new Set(_vaRows.map(function(r) { return (r.year_month || '').slice(5, 7); })
+    .filter(Boolean))).sort();
+  var tarife = Array.from(new Set(_vaRows.map(function(r) { return r.label; }))).sort(function(a, b) {
+    return (a || '').localeCompare(b || '', 'de');
+  });
+  var kundenSet = Array.from(new Set(_vaRows.map(function(r) { return r.kundenname || r.kunden_nr; }))).sort(function(a, b) {
+    return (a || '').localeCompare(b || '', 'de');
+  });
+  fillVaSelect('hdr-jahr-filter', 'Alle Jahre', jahre);
+  fillVaSelect('hdr-monat-filter', 'Alle Monate', monate);
+  fillVaDatalist('vaf-tarif-list', tarife);
+  fillVaDatalist('vaf-kunde-list', kundenSet);
+}
+
+function ownerLabelText(owner) {
+  if (owner === 'kunde') return 'Kunde';
+  if (owner === 'beide') return 'Beide';
+  return 'CBP';
+}
+function statusLabelText(status) {
+  if (status === 'vollstaendig') return 'vollständig';
+  if (status === 'teilweise') return 'teilweise';
+  return 'offen';
+}
+function norm(s) { return (s == null ? '' : String(s)).toLowerCase(); }
+
+function getFilteredVaRows() {
+  var f = _vaFilters;
+  var fTarif = norm(f.tarif), fKunde = norm(f.kunde), fZuordnung = norm(f.zuordnung), fStatus = norm(f.status);
+  return _vaRows.filter(function(r) {
+    // G-163: year_month hat das feste Format "YYYY/MM" (siehe vaKey()) -
+    // exakter Jahr-/Monat-Abgleich statt Freitext-Teilstring-Suche.
+    if (f.jahr && (r.year_month || '').slice(0, 4) !== f.jahr) return false;
+    if (f.monatNum && (r.year_month || '').slice(5, 7) !== f.monatNum) return false;
+    if (fTarif && !norm(r.label).includes(fTarif)) return false;
+    if (fKunde && !norm(r.kundenname || r.kunden_nr).includes(fKunde) && !norm(r.kunden_nr).includes(fKunde)) return false;
+    if (fZuordnung && !norm(ownerLabelText(r.owner_type)).includes(fZuordnung)) return false;
+    if (fStatus && !norm(statusLabelText(r.status_gesamt)).includes(fStatus)) return false;
+    return true;
+  });
+}
+
+function computeVaSummary(rows) {
+  var sumBezahlt = 0, sumOffen = 0, sumIfrs = 0, sumCbpBeantragt = 0;
+  var counts = { offen: 0, teilweise: 0, vollstaendig: 0 };
+  rows.forEach(function(r) {
+    sumBezahlt += r.bezahlt || 0;
+    sumOffen += r.offen_betrag || 0;
+    sumIfrs += r.ifrs_accrual_betrag || 0;
+    sumCbpBeantragt += r.cbp_beantragt_betrag || 0;
+    if (counts[r.status_gesamt] != null) counts[r.status_gesamt]++;
+  });
+  return {
+    bezahlt_gesamt: Math.round(sumBezahlt * 100) / 100,
+    offen_gesamt: Math.round(sumOffen * 100) / 100,
+    ifrs_accrual_gesamt: Math.round(sumIfrs * 100) / 100,
+    cbp_beantragt_gesamt: Math.round(sumCbpBeantragt * 100) / 100,
+    anzahl_offen: counts.offen, anzahl_teilweise: counts.teilweise, anzahl_vollstaendig: counts.vollstaendig,
+  };
+}
+
+function applyVaFilters() {
+  var filtered = getFilteredVaRows();
+  renderVaTable(filtered);
+  var summary = computeVaSummary(filtered);
+  renderVaKpis(summary);
+  document.getElementById('vaf-cbp-sum').textContent = fmtAmount(summary.cbp_beantragt_gesamt);
+}
+
+function onVaColumnFilterChange() {
+  _vaFilters.tarif = document.getElementById('vaf-tarif').value.trim();
+  _vaFilters.kunde = document.getElementById('vaf-kunde').value.trim();
+  _vaFilters.zuordnung = document.getElementById('vaf-zuordnung').value.trim();
+  _vaFilters.status = document.getElementById('vaf-status').value.trim();
+  applyVaFilters();
+}
+
+// G-163: Zeitraum-Filter (Jahr/Monat) im KPI-Bereich - eigener Handler,
+// da die beiden Selects dort und nicht in der Tabellen-Filterzeile sitzen.
+function onHdrZeitraumFilterChange() {
+  _vaFilters.jahr = document.getElementById('hdr-jahr-filter').value;
+  _vaFilters.monatNum = document.getElementById('hdr-monat-filter').value;
+  applyVaFilters();
+}
+
+function resetVaColumnFilters() {
+  _vaFilters = { jahr: '', monatNum: '', tarif: '', kunde: '', zuordnung: '', status: '' };
+  ['vaf-tarif', 'vaf-kunde', 'vaf-zuordnung', 'vaf-status'].forEach(function(id) {
+    document.getElementById(id).value = '';
+  });
+  ['hdr-jahr-filter', 'hdr-monat-filter'].forEach(function(id) {
+    document.getElementById(id).value = '';
+  });
+  applyVaFilters();
+}
+
+var _vaKundenLabelToNr = {};
+
+async function loadVaKundenFilter() {
+  if (_vaKundenLoaded) return;
+  var dl = document.getElementById('va-kunde-filter-list');
+  try {
+    var r = await fetch(_ORCH + '/us-tariff/stammdaten/kunden-liste');
+    var kunden = await r.json();
+    _vaKundenLabelToNr = {};
+    dl.innerHTML = kunden.map(function(k) {
+      var label = (k.kundenname ? k.kundenname + ' ' : '') + '(' + k.kunden_nr + ')';
+      _vaKundenLabelToNr[label] = k.kunden_nr;
+      return '<option value="' + esc(label) + '"></option>';
+    }).join('');
+    _vaKundenLoaded = true;
+  } catch (e) { /* Filter bleibt dann leer - kein Hartstopp */ }
+}
+
+function ownerBadge(owner) {
+  if (owner === 'kunde') return '<span class="badge ok">Kunde</span>';
+  if (owner === 'beide') return '<span class="badge warn">Beide</span>';
+  return '<span class="badge muted">CBP</span>';
+}
+function statusBadge(status) {
+  if (status === 'vollstaendig') return '<span class="badge ok">vollständig</span>';
+  if (status === 'teilweise') return '<span class="badge warn">teilweise</span>';
+  return '<span class="badge err">offen</span>';
+}
+
+async function loadVerrechnung() {
+  await loadVaKundenFilter();
+  var body = document.getElementById('va-body');
+  body.innerHTML = '<tr><td colspan="17" style="text-align:center;color:var(--muted)">Lädt…</td></tr>';
+  var kundenLabel = document.getElementById('va-kunde-filter').value.trim();
+  var kundenNr = kundenLabel ? (_vaKundenLabelToNr[kundenLabel] || '') : '';
+  var nurOffen = document.getElementById('va-nur-offen').checked;
+  var url = _ORCH + '/us-tariff/verrechnung/report?nur_offen=' + (nurOffen ? 'true' : 'false');
+  if (kundenNr) url += '&kunden_nr=' + encodeURIComponent(kundenNr);
+  try {
+    var r = await fetch(url);
+    var data = await r.json();
+    if (!r.ok) throw new Error((data && data.detail) || ('HTTP ' + r.status));
+    _vaRows = data.rows || [];
+    _vaByKey = {};
+    _vaRows.forEach(function(row) { _vaByKey[vaKey(row)] = row; });
+    populateVaColumnFilters();
+    applyVaFilters();
+  } catch (e) {
+    body.innerHTML = '<tr><td colspan="17" style="text-align:center;color:#ef4444">Fehler: ' + esc(e.message) + '</td></tr>';
+  }
+}
+
+function renderVaKpis(s) {
+  document.getElementById('kpi-bezahlt').textContent = fmtAmount(s.bezahlt_gesamt);
+  document.getElementById('kpi-offen').textContent = fmtAmount(s.offen_gesamt);
+  // G-163: kpi-ifrs-Kachel entfernt (ersetzt durch den Zeitraum-Filter) -
+  // s.ifrs_accrual_gesamt wird zwar weiterhin in computeVaSummary()
+  // berechnet, aber nirgends mehr angezeigt.
+  document.getElementById('kpi-counts').textContent =
+    (s.anzahl_offen || 0) + ' / ' + (s.anzahl_teilweise || 0) + ' / ' + (s.anzahl_vollstaendig || 0);
+}
+
+function renderVaTable(rows) {
+  var body = document.getElementById('va-body');
+  if (!rows.length) {
+    body.innerHTML = '<tr><td colspan="17" style="text-align:center;color:var(--muted)">'
+      + (_vaRows.length ? 'Keine Positionen für die gewählten Filter.' : 'Keine Positionen seit 01/2025 gefunden.')
+      + '</td></tr>';
+    return;
+  }
+  body.innerHTML = rows.map(function(r) {
+    var k = vaKey(r);
+    return '<tr data-key="' + esc(k) + '">'
+      + '<td>' + esc(r.year_month) + '</td>'
+      + '<td title="' + esc(r.label) + '">' + esc((r.label || '').split(' ')[0]) + '</td>'
+      + '<td>' + esc(r.kundenname || r.kunden_nr) + '</td>'
+      + '<td style="text-align:right">' + fmtAmount(r.bezahlt) + '</td>'
+      + '<td>' + ownerBadge(r.owner_type) + '</td>'
+      + '<td style="text-align:right">' + fmtAmount(r.cbp_beantragt_betrag) + '</td>'
+      + '<td class="va-group-start"><select id="va-status-' + k + '">'
+        + '<option value="offen"' + (r.kunde_status === 'offen' ? ' selected' : '') + '>offen</option>'
+        + '<option value="beantragt"' + (r.kunde_status === 'beantragt' ? ' selected' : '') + '>beantragt</option>'
+        + '<option value="verrechnet"' + (r.kunde_status === 'verrechnet' ? ' selected' : '') + '>verrechnet</option>'
+      + '</select></td>'
+      + '<td><input type="number" step="0.01" id="va-betrag-' + k + '" value="' + (r.kunde_betrag || '') + '"></td>'
+      + '<td><input type="date" id="va-datum-' + k + '" value="' + esc(r.kunde_datum || '') + '"></td>'
+      + '<td class="va-group-start" style="text-align:center"><input type="checkbox" id="va-vertrag-' + k + '"' + (r.vertrag_unterschrieben ? ' checked' : '') + '></td>'
+      + '<td style="text-align:center"><input type="checkbox" id="va-zusage-' + k + '"' + (r.cbp_portal_zusage ? ' checked' : '') + '></td>'
+      + '<td><input type="number" step="0.01" id="va-zbetrag-' + k + '" value="' + (r.cbp_zusage_betrag || '') + '"></td>'
+      + '<td style="text-align:right">' + fmtAmount(r.ifrs_accrual_betrag) + '</td>'
+      + '<td style="text-align:right;color:' + (r.offen_betrag > 0 ? 'var(--err)' : '#333') + '">' + fmtAmount(r.offen_betrag) + '</td>'
+      + '<td>' + statusBadge(r.status_gesamt) + '</td>'
+      + '<td><input type="text" id="va-comment-' + k + '" value="' + esc(r.comment || '') + '" style="min-width:140px"></td>'
+      + '<td><button class="btn primary xs" onclick="saveVaRow(' + JSON.stringify(k) + ')">💾</button></td>'
+      + '</tr>';
+  }).join('');
+}
+
+async function saveVaRow(key) {
+  var row = _vaByKey[key];
+  if (!row) return;
+  var status = document.getElementById('va-status-' + key).value;
+  var betrag = document.getElementById('va-betrag-' + key).value;
+  var datum = document.getElementById('va-datum-' + key).value;
+  var vertrag = document.getElementById('va-vertrag-' + key).checked;
+  var zusage = document.getElementById('va-zusage-' + key).checked;
+  var zbetrag = document.getElementById('va-zbetrag-' + key).value;
+  var comment = document.getElementById('va-comment-' + key).value;
+  try {
+    var r = await fetch(_ORCH + '/us-tariff/verrechnung', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        year_month: row.year_month, duty_code_idx: row.duty_code_idx, kunden_nr: row.kunden_nr,
+        kunde_status: status, kunde_betrag: betrag === '' ? null : parseFloat(betrag),
+        kunde_datum: datum, vertrag_unterschrieben: vertrag, cbp_portal_zusage: zusage,
+        cbp_zusage_betrag: zbetrag === '' ? null : parseFloat(zbetrag), comment: comment,
+      }),
+    });
+    var data = await r.json().catch(function(){ return {}; });
+    if (!r.ok) throw new Error(data.detail || ('HTTP ' + r.status));
+    showStatus('Gespeichert.', 'success');
+    await loadVerrechnung();
+  } catch (e) {
+    showStatus('Fehler beim Speichern: ' + e.message, 'error');
+  }
+}
+
+(function init() {
+  loadVerrechnung();
+})();
+</script>
+
+</body>
+</html>

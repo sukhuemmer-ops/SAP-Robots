@@ -49,7 +49,7 @@ if errorlevel 1 (
 
 set ROBOT_ID=AP
 set WORKER_ID=worker-ap-local
-set ORCHESTRATOR_URL=http://localhost:8000
+set ORCHESTRATOR_URL=https://localhost:8000
 
 echo === Worker %WORKER_ID% startet (Robot=%ROBOT_ID%) ===
 echo === Strg+C zum Stoppen ===

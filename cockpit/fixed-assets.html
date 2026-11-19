@@ -1,0 +1,1297 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fixed Assets – Anlage anlegen</title>
+<script src="auth.js"></script>
+<style>
+  :root {
+    --bg:#0f1117; --card:#1a1d27; --border:#2a2d3a;
+    --accent:#5b8dee; --green:#27ae60; --red:#e74c3c;
+    --orange:#f39c12; --text:#e8eaf6; --muted:#8892a4; --radius:10px;
+    --input-blue: rgba(91,141,238,.10);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--text);font-family:'Segoe UI',sans-serif;font-size:13px}
+  header{background:var(--card);border-bottom:1px solid var(--border);padding:12px 24px;
+    display:flex;align-items:center;gap:12px}
+  header h1{font-size:17px;font-weight:600}
+  .back{color:var(--accent);text-decoration:none;font-size:13px}
+  .status-bar{background:#12151e;border-bottom:1px solid var(--border);padding:6px 24px;
+    display:flex;gap:20px;font-size:12px;color:var(--muted)}
+  .status-bar span b{color:var(--text)}
+
+  /* ── Sticky oberer Bereich ── */
+  .sticky-zone{position:sticky;top:0;z-index:90;background:var(--bg);
+    box-shadow:0 4px 16px rgba(0,0,0,.5)}
+  .main{padding:20px 24px}
+  .main-scroll{padding:20px 24px;padding-top:16px}
+
+  /* ── Header controls ── */
+  .ctrl-row{display:flex;align-items:flex-end;gap:12px;margin-bottom:16px;
+    background:var(--card);border:1px solid var(--border);border-radius:var(--radius);
+    padding:14px 16px;flex-wrap:wrap}
+  .ctrl-field{display:flex;flex-direction:column;gap:4px}
+  label{font-size:11px;color:var(--muted)}
+  input,select{background:#12151e;border:1px solid var(--border);border-radius:6px;
+    color:var(--text);padding:6px 10px;font-size:12px;outline:none;width:100%}
+  input:focus,select:focus{border-color:var(--accent)}
+
+  .btn{padding:7px 14px;border:none;border-radius:6px;cursor:pointer;
+    font-size:12px;font-weight:500;display:inline-flex;align-items:center;gap:5px}
+  .btn-primary{background:var(--accent);color:#fff}
+  .btn-success{background:var(--green);color:#fff}
+  .btn-danger{background:var(--red);color:#fff}
+  .btn-outline{background:none;border:1px solid var(--border);color:var(--text)}
+  .btn:disabled{opacity:.4;cursor:not-allowed}
+
+  /* ── Table ── */
+  .tbl-wrap{overflow-x:auto;border:1px solid var(--border);border-radius:var(--radius)}
+  table{border-collapse:collapse;width:100%;font-size:11px;min-width:1600px}
+  thead th{background:#0d1020;color:var(--muted);padding:7px 8px;white-space:nowrap;
+    border-bottom:1px solid var(--border);font-weight:500;text-align:center;position:sticky;top:0;z-index:1}
+  thead th.input-col{color:#93c5fd}   /* blau = Eingabespaltentitel */
+  thead th.out-col{color:#86efac}     /* grün = Ausgabespalten */
+  tbody tr{border-bottom:1px solid rgba(255,255,255,.04)}
+  tbody tr:hover{background:rgba(91,141,238,.05)}
+  tbody tr.row-ok td{background:rgba(39,174,96,.06)}
+  tbody tr.row-err td{background:rgba(231,76,60,.06)}
+  td{padding:4px 5px;vertical-align:middle}
+  td.num-col{text-align:center;color:var(--muted);font-size:10px;padding:0 4px}
+  td input{background:var(--input-blue);border:1px solid rgba(91,141,238,.25);
+    border-radius:4px;color:var(--text);padding:5px 7px;font-size:11px;
+    width:100%;min-width:60px}
+  td input:focus{border-color:var(--accent);outline:none;background:rgba(91,141,238,.18)}
+  td input.wide{min-width:120px}
+  td input.date-field{min-width:90px}
+  td input.narrow{min-width:40px}
+
+  /* Status / AnlageNr output cells */
+  td.out-anlage{font-weight:700;color:var(--accent);text-align:center;
+    font-family:'Courier New',monospace;font-size:12px;min-width:90px}
+  td.out-status{text-align:center;min-width:90px}
+  .s-ok{display:inline-block;padding:2px 8px;border-radius:10px;font-size:10px;
+    font-weight:600;background:rgba(39,174,96,.2);color:var(--green)}
+  .s-err{display:inline-block;padding:2px 8px;border-radius:10px;font-size:10px;
+    font-weight:600;background:rgba(231,76,60,.2);color:var(--red)}
+  .s-pend{display:inline-block;padding:2px 8px;border-radius:10px;font-size:10px;
+    font-weight:600;background:rgba(243,156,18,.2);color:var(--orange)}
+  td.del-col{text-align:center;width:28px}
+  /* ── Leasing / Kauf Typ-Badges ── */
+  .typ-leasing{display:inline-block;padding:1px 7px;border-radius:8px;font-size:10px;
+    font-weight:700;background:rgba(251,191,36,.15);color:#fbbf24;border:1px solid rgba(251,191,36,.3)}
+  .typ-kauf{display:inline-block;padding:1px 7px;border-radius:8px;font-size:10px;
+    font-weight:700;background:rgba(148,163,184,.1);color:var(--muted);border:1px solid rgba(148,163,184,.2)}
+  /* ── PDF Drag-and-Drop Zone ── */
+  .pdf-drop{display:inline-flex;align-items:center;gap:4px;
+    border:1.5px dashed rgba(91,141,238,.4);border-radius:6px;padding:3px 8px;
+    font-size:10px;color:var(--muted);cursor:pointer;transition:all .2s;white-space:nowrap;
+    min-width:90px;justify-content:center;user-select:none}
+  .pdf-drop:hover,.pdf-drop.dz-over{
+    border-color:var(--accent);color:var(--accent);background:rgba(91,141,238,.1)}
+  .pdf-drop.dz-has{border-style:solid;border-color:var(--green);color:var(--green)}
+  .pdf-drop.dz-has:hover{background:rgba(39,174,96,.1)}
+  .pdf-drop.dz-uploading{border-color:var(--orange);color:var(--orange);animation:pulse .7s infinite alternate}
+  @keyframes pulse{from{opacity:.5}to{opacity:1}}
+  /* ── Filter-Tabs Leasing/Kauf ── */
+  .typ-tabs{display:flex;gap:6px}
+  .typ-tab{padding:3px 12px;border-radius:16px;font-size:11px;font-weight:600;
+    cursor:pointer;border:1px solid var(--border);color:var(--muted);background:transparent;
+    transition:all .15s}
+  .typ-tab.active{background:rgba(91,141,238,.18);color:var(--accent);border-color:rgba(91,141,238,.4)}
+  .typ-tab.t-leas.active{background:rgba(251,191,36,.15);color:#fbbf24;border-color:rgba(251,191,36,.4)}
+  .typ-tab.t-kauf.active{background:rgba(148,163,184,.1);color:var(--text);border-color:rgba(148,163,184,.3)}
+
+  .hist-btn-template,.hist-btn-copy,.hist-btn-edit{
+    display:inline-block;padding:2px 7px;border-radius:6px;font-size:10px;
+    font-weight:600;cursor:pointer;border:1px solid;transition:opacity .15s,color .15s;
+    white-space:nowrap}
+  .hist-btn-template{
+    background:rgba(91,141,238,.12);color:var(--accent);
+    border-color:rgba(91,141,238,.35)}
+  .hist-btn-template:hover{background:rgba(91,141,238,.22)}
+  .hist-btn-edit{
+    background:rgba(251,191,36,.10);color:#fbbf24;
+    border-color:rgba(251,191,36,.35);margin-left:4px}
+  .hist-btn-edit:hover{background:rgba(251,191,36,.22)}
+
+  /* ── Edit-Modal ─────────────────────────────────────────────── */
+  #editModal{
+    display:none;position:fixed;inset:0;z-index:900;
+    background:rgba(0,0,0,.65);align-items:center;justify-content:center;
+    backdrop-filter:blur(2px)}
+  #editModal.open{display:flex}
+  #editModalBox{
+    background:#1a1d2e;border:1px solid rgba(91,141,238,.35);border-radius:12px;
+    width:min(680px,95vw);max-height:88vh;overflow-y:auto;
+    box-shadow:0 16px 60px rgba(0,0,0,.7);display:flex;flex-direction:column}
+  /* Header */
+  #emHeader{
+    display:flex;align-items:center;justify-content:space-between;
+    padding:16px 22px 14px;border-bottom:1px solid rgba(255,255,255,.08)}
+  #emHeader h3{margin:0;font-size:14px;font-weight:700;
+    color:#e2e8f0;letter-spacing:.3px}
+  #emHeader .em-nr-badge{
+    font-family:'Courier New',monospace;font-size:13px;font-weight:700;
+    color:var(--accent);background:rgba(91,141,238,.12);
+    padding:3px 10px;border-radius:6px;border:1px solid rgba(91,141,238,.3)}
+  #emClose{background:none;border:none;cursor:pointer;
+    color:#64748b;font-size:18px;line-height:1;padding:2px 6px;border-radius:4px}
+  #emClose:hover{color:#e2e8f0;background:rgba(255,255,255,.08)}
+  /* Body */
+  #emBody{padding:20px 22px}
+  .em-section{margin-bottom:18px}
+  .em-section-title{
+    font-size:10px;font-weight:700;letter-spacing:1px;
+    text-transform:uppercase;color:#5b8dee;margin:0 0 10px;
+    padding-bottom:5px;border-bottom:1px solid rgba(91,141,238,.2)}
+  .em-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px 14px}
+  .em-wide{grid-column:1/-1}
+  .em-2col{grid-column:span 2}
+  .em-field{display:flex;flex-direction:column;gap:5px}
+  .em-field span{font-size:10px;font-weight:600;color:#94a3b8;letter-spacing:.3px}
+  .em-field input,.em-field select{
+    background:#0f111a;border:1px solid #2d3148;border-radius:6px;
+    color:#e2e8f0;padding:7px 10px;font-size:12px;
+    transition:border-color .15s}
+  .em-field input:focus,.em-field select:focus{
+    outline:none;border-color:var(--accent);background:#131627}
+  .em-field input[readonly]{
+    color:#64748b;background:#0c0e1a;cursor:default}
+  /* Footer */
+  #emFooter{
+    display:flex;justify-content:flex-end;gap:8px;
+    padding:14px 22px;border-top:1px solid rgba(255,255,255,.08)}
+  #emFooter button{
+    padding:7px 20px;border-radius:7px;font-size:12px;
+    font-weight:600;cursor:pointer;border:1px solid;transition:all .15s}
+  #emBtnCancel{
+    background:none;color:#64748b;border-color:#2d3148}
+  #emBtnCancel:hover{background:#1e2235;color:#e2e8f0;border-color:#3d4468}
+  #emBtnSave{
+    background:rgba(91,141,238,.2);color:var(--accent);
+    border-color:rgba(91,141,238,.5)}
+  #emBtnSave:hover{background:rgba(91,141,238,.35);border-color:var(--accent)}
+  .del-btn{background:none;border:none;cursor:pointer;color:var(--muted);
+    font-size:14px;padding:2px 6px;border-radius:4px}
+  .del-btn:hover{color:var(--red)}
+
+  /* ── Progressbar ── */
+  .progress-bar-wrap{display:none;background:#12151e;border-radius:6px;
+    border:1px solid var(--border);height:10px;overflow:hidden;margin:12px 0}
+  .progress-bar{height:100%;background:var(--accent);transition:width .3s;width:0}
+
+  /* ── Result summary ── */
+  .result-summary{display:none;padding:10px 14px;border-radius:8px;margin:12px 0;
+    font-size:12px;border:1px solid}
+  .result-summary.ok{background:rgba(39,174,96,.1);border-color:rgba(39,174,96,.4);color:var(--green)}
+  .result-summary.err{background:rgba(231,76,60,.1);border-color:rgba(231,76,60,.4);color:var(--red)}
+
+  .info-box{background:rgba(91,141,238,.08);border:1px solid rgba(91,141,238,.3);
+    border-radius:8px;padding:10px 14px;font-size:11px;color:var(--muted);
+    margin-bottom:14px;line-height:1.6}
+  .info-box b{color:var(--text)}
+
+  .section-title{font-size:12px;font-weight:600;color:var(--muted);
+    text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px}
+</style>
+</head>
+<body>
+
+<div class="sticky-zone">
+<header>
+  <a class="back" href="startseite.html">← Startseite</a>
+  <span style="color:var(--muted)">|</span>
+  <h1>🏗 Fixed Assets – Anlage anlegen (AS01)</h1>
+</header>
+
+<div class="status-bar">
+  <span>SAP-System: <b id="sbSystem">–</b></span>
+  <span>Benutzer: <b id="sbUser">–</b></span>
+  <span>Bridge: <b id="sbBridge" style="color:var(--muted)">prüfe…</b></span>
+</div>
+
+<div class="main">
+
+  <div class="info-box">
+    <b>Anleitung:</b> Felder mit <span style="color:#93c5fd">blauem Hintergrund</span> füllen →
+    <b>Anlegen</b> drücken. SAP vergibt die <b>AnlageNr.</b> automatisch und der Status wechselt auf <span style="color:var(--green)">✓ Erledigt</span>.<br>
+    Die Buchungskreis-Vorgabe ist <b>0435</b>. Transaktion: <b>AS01</b> (Anlage anlegen) · <b>AS02</b> (ändern).
+  </div>
+
+  <!-- ── Kontrollzeile ── -->
+  <div class="ctrl-row">
+    <div class="ctrl-field">
+      <label>Transaktion</label>
+      <select id="ctrlTransaktion" style="width:90px">
+        <option value="AS01">AS01</option>
+        <option value="AS02">AS02</option>
+      </select>
+    </div>
+    <div class="ctrl-field">
+      <label>Company</label>
+      <input id="ctrlBukrs" value="0435" style="width:60px">
+    </div>
+    <div style="flex:1"></div>
+    <button class="btn btn-outline" onclick="addRow()">+ Zeile</button>
+    <button class="btn btn-outline" onclick="importExcel()" title="Excel einfügen (Strg+V)">📋 Einfügen</button>
+    <button class="btn btn-outline" onclick="saveAllRows()" id="btnSave" title="Alle Zeilen in Datenbank speichern">💾 Speichern</button>
+    <button class="btn btn-outline" onclick="clearAll()" style="color:var(--red)">🗑 Alle löschen</button>
+    <button class="btn btn-success" id="btnAnlegen" onclick="runAS01()">▶ Anlegen</button>
+  </div>
+
+  <!-- ── Fortschritt ── -->
+  <div class="progress-bar-wrap" id="progressWrap">
+    <div class="progress-bar" id="progressBar"></div>
+  </div>
+  <div class="result-summary" id="resultSummary"></div>
+
+  <!-- ── Eingabe-Tabelle ── -->
+  <div class="tbl-wrap">
+    <table id="assetTable">
+      <thead>
+        <tr>
+          <th class="num-col">#</th>
+          <th class="input-col" title="Leasing oder Kauf">Typ</th>
+          <th class="input-col">Anlage Klasse</th>
+          <th class="input-col">Buchungstext</th>
+          <th class="input-col">Kost. Verantw.</th>
+          <th class="input-col">Anlage Bezeichnung</th>
+          <th class="input-col">Aktivierungsdatum</th>
+          <th class="input-col">Cost Center</th>
+          <th class="input-col">Plant</th>
+          <th class="input-col">Lieferant</th>
+          <th class="input-col">PO / Hersteller</th>
+          <th class="input-col">Inter Order</th>
+          <th class="input-col" title="Nutzungsdauer IFRS (Jahre)">ND-IFRS</th>
+          <th class="input-col" title="Nutzungsdauer HGB (Jahre)">ND-HGB</th>
+          <th class="input-col" title="Seriennummer">Serien-Nr.</th>
+          <th class="input-col" title="Menge">Qty</th>
+          <th class="out-col">AnlageNr.</th>
+          <th class="out-col">Status</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody id="tableBody"></tbody>
+    </table>
+  </div>
+
+  <div style="margin-top:10px;display:flex;gap:8px;align-items:center;padding-bottom:4px">
+    <button class="btn btn-outline" onclick="addRow()">+ Zeile hinzufügen</button>
+    <span style="font-size:11px;color:var(--muted)" id="rowCount"></span>
+  </div>
+
+</div><!-- /main -->
+</div><!-- /sticky-zone -->
+
+<div class="main-scroll">
+  <!-- ══════════════════════════════════════════════════════════
+       BEREITS ANGELEGT – Historische Datensätze aus Excel
+       ══════════════════════════════════════════════════════════ -->
+  <div style="margin-top:8px">
+    <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px;flex-wrap:wrap">
+      <div class="section-title" style="margin:0">Bereits angelegt (171 Einträge)</div>
+      <!-- Typ-Filter Tabs -->
+      <div class="typ-tabs">
+        <button class="typ-tab active" id="tab_all"   onclick="setTypTab('all')">Alle</button>
+        <button class="typ-tab t-leas" id="tab_leas"  onclick="setTypTab('leasing')">🔶 Leasing</button>
+        <button class="typ-tab t-kauf" id="tab_kauf"  onclick="setTypTab('kauf')">⬛ Kauf</button>
+      </div>
+      <div style="display:flex;gap:6px;flex:1;max-width:360px">
+        <input id="histSearch" type="text" placeholder="Suche: AnlageNr., Bezeichnung, Buchungstext …"
+          oninput="filterHist()"
+          style="flex:1;background:#12151e;border:1px solid var(--border);border-radius:6px;
+            color:var(--text);padding:5px 10px;font-size:11px;outline:none">
+      </div>
+      <div style="display:flex;gap:6px;font-size:11px">
+        <label style="cursor:pointer;display:flex;align-items:center;gap:4px">
+          <input type="checkbox" id="flt_erledigt" checked onchange="filterHist()"> ✓ Erledigt
+        </label>
+        <label style="cursor:pointer;display:flex;align-items:center;gap:4px">
+          <input type="checkbox" id="flt_angelegt" checked onchange="filterHist()"> ✓ Angelegt
+        </label>
+        <label style="cursor:pointer;display:flex;align-items:center;gap:4px">
+          <input type="checkbox" id="flt_offen" checked onchange="filterHist()"> ⚠ Offen
+        </label>
+      </div>
+      <span style="font-size:11px;color:var(--muted)" id="histCount"></span>
+    </div>
+
+    <div class="tbl-wrap">
+      <table id="histTable">
+        <thead>
+          <tr>
+            <th style="text-align:center">#</th>
+            <th style="color:#86efac">AnlageNr.</th>
+            <th>Klasse</th>
+            <th>Bezeichnung</th>
+            <th>Buchungstext</th>
+            <th>Kost.Verantw.</th>
+            <th>Aktivierung</th>
+            <th>Cost Center</th>
+            <th>Plant</th>
+            <th>Lieferant</th>
+            <th>PO</th>
+            <th>ND-I</th>
+            <th>ND-H</th>
+            <th>Qty</th>
+            <th style="color:#86efac">Status</th>
+            <th style="color:#86efac">Erledigt am</th>
+            <th style="color:#fbbf24" title="Leasing oder Kauf">Typ</th>
+            <th style="color:#86efac" title="Leasing-Vertrag PDF">Vertrag</th>
+            <th title="Als Vorlage übernehmen"></th>
+          </tr>
+        </thead>
+        <tbody id="histBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ── Konfiguration ────────────────────────────────────────────────────────────
+const ORC        = window.location.origin;
+const BRIDGE_URL = window.location.origin.replace(':8000', ':8765');
+let rowIdSeq = 0;
+
+// SAP-Systeme (identisch mit kundenstamm.html)
+const SAP_SYSTEMS = {
+  SEP: { ashost:'172.28.189.8',  sysnr:'06', client:'600', lang:'EN' },
+  SEQ: { ashost:'172.28.189.11', sysnr:'05', client:'600', lang:'EN' },
+};
+
+// ── Session-Helper (liest yconn_user aus localStorage / sessionStorage) ──────
+function _getYconnSession() {
+  try {
+    const raw = localStorage.getItem('yconn_user') || sessionStorage.getItem('yconn_user') || '{}';
+    return JSON.parse(raw);
+  } catch(e) { return {}; }
+}
+
+// Baut sapAuth-Objekt aus gespeicherter Session
+function _buildSapAuth() {
+  const s      = _getYconnSession();
+  const sysKey = (s.sap_system || 'SEP').toUpperCase();
+  const sys    = SAP_SYSTEMS[sysKey] || SAP_SYSTEMS.SEP;
+  return {
+    user:       s.sap_username || s.user || '',
+    passwd:     s.passwd       || s.sap_password || '',
+    ashost:     sys.ashost,
+    sysnr:      sys.sysnr,
+    client:     sys.client,
+    lang:       'EN',
+    sap_system: sysKey,
+  };
+}
+
+// ── Init ─────────────────────────────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', () => {
+  if (typeof requireLogin === 'function') requireLogin();
+
+  // Status-Bar befüllen
+  const s = _getYconnSession();
+  document.getElementById('sbSystem').textContent = (s.sap_system || 'SEP').toUpperCase();
+  document.getElementById('sbUser').textContent   = s.sap_username || s.user || '–';
+
+  checkBridge();
+
+  // Gespeicherte Einträge laden; falls keine vorhanden → 3 leere Startzeilen
+  loadSavedRows().then(() => {
+    if (!document.querySelectorAll('#tableBody tr').length) {
+      for (let i = 0; i < 3; i++) addRow();
+    }
+  });
+
+  // Contracts laden, dann History rendern + DB-angelegt-Einträge ergänzen
+  loadContracts().then(() => {
+    renderHist(EXISTING_ASSETS);
+    loadAngelagtRows();   // DB-Einträge mit sap_status=angelegt in History einblenden
+  });
+});
+
+// ── Bridge-Status prüfen ──────────────────────────────────────────────────────
+async function checkBridge() {
+  const el = document.getElementById('sbBridge');
+  el.textContent = 'prüfe…';
+  el.style.color = 'var(--muted)';
+  try {
+    const r = await fetch(BRIDGE_URL + '/health', { signal: AbortSignal.timeout(4000) });
+    if (r.ok) {
+      el.textContent = '● Online';
+      el.style.color = 'var(--green)';
+    } else {
+      el.textContent = `✗ HTTP ${r.status}`;
+      el.style.color = 'var(--red)';
+    }
+  } catch {
+    el.textContent = '✗ Nicht erreichbar';
+    el.style.color = 'var(--red)';
+  }
+}
+
+// ── Zeilenverwaltung ─────────────────────────────────────────────────────────
+function addRow(data = {}) {
+  rowIdSeq++;
+  const id  = rowIdSeq;
+  const idx = document.querySelectorAll('#tableBody tr').length + 1;
+  const tbody = document.getElementById('tableBody');
+  // dbid: Datenbank-ID (gesetzt nach Speichern in DB)
+  const tr = document.createElement('tr');
+  tr.id = `row-${id}`;
+  tr.dataset.rid  = id;
+  tr.dataset.dbid = data.dbid || '';   // Datenbank-ID (leer bis erste Speicherung)
+
+  // Default werte aus data oder leer
+  const v = (k, def='') => data[k] !== undefined ? data[k] : def;
+
+  tr.innerHTML = `
+    <td class="num-col" id="rn-${id}">${idx}</td>
+    <td style="text-align:center">
+      <select id="r${id}_typ" class="narrow" style="width:76px;font-size:11px"
+        onchange="this.style.color=this.value==='Leasing'?'#fbbf24':'var(--muted)'">
+        <option value="Kauf" ${v('typ','Kauf')==='Kauf'?'selected':''}>Kauf</option>
+        <option value="Leasing" ${v('typ','Kauf')==='Leasing'?'selected':''}>Leasing</option>
+      </select>
+    </td>
+    <td><input class="narrow" id="r${id}_anlkl"  value="${esc(v('anlage_klasse'))}" placeholder="70000"></td>
+    <td><input class="wide"   id="r${id}_btext"  value="${esc(v('buchungstext'))}"  placeholder="Leas-back-Maschine"></td>
+    <td><input              id="r${id}_kverant" value="${esc(v('kost_verantw'))}"  placeholder="Herr Müller"></td>
+    <td><input class="wide"   id="r${id}_anlbez"  value="${esc(v('anlage_bez'))}"   placeholder="Anlage Bezeichnung"></td>
+    <td><input class="date-field" id="r${id}_aktiv" value="${esc(v('aktiv_datum'))}" placeholder="31.12.2024"></td>
+    <td><input              id="r${id}_kostl"   value="${esc(v('kostenstelle'))}"  placeholder="0435-2030"></td>
+    <td><input class="narrow" id="r${id}_werk"  value="${esc(v('werk'))}"          placeholder="C060"></td>
+    <td><input              id="r${id}_lifnr"   value="${esc(v('lieferant'))}"     placeholder="L372960"></td>
+    <td><input              id="r${id}_po"      value="${esc(v('po'))}"            placeholder="10002080"></td>
+    <td><input class="narrow" id="r${id}_iauf"  value="${esc(v('innen_auf'))}"     placeholder=""></td>
+    <td><input class="narrow" id="r${id}_ndifrs" value="${esc(v('nd_ifrs','5'))}"  placeholder="5"></td>
+    <td><input class="narrow" id="r${id}_ndhgb"  value="${esc(v('nd_hgb','5'))}"   placeholder="5"></td>
+    <td><input              id="r${id}_sernr"   value="${esc(v('serien_nr'))}"     placeholder="Seriennummer"></td>
+    <td><input class="narrow" id="r${id}_qty"   value="${esc(v('quantity','1'))}"  placeholder="1"></td>
+    <td class="out-anlage" id="r${id}_anlagenr">${v('anlage_nr','')}</td>
+    <td class="out-status" id="r${id}_status">
+      ${v('anlage_nr') ? '<span class="s-ok">✓ Erledigt</span>' : '<span class="s-pend">–</span>'}
+    </td>
+    <td class="del-col"><button class="del-btn" onclick="delRow(${id})" title="Zeile löschen">✕</button></td>
+  `;
+  tbody.appendChild(tr);
+  updateRowNumbers();
+  updateCount();
+}
+
+function delRow(id) {
+  const tr = document.getElementById(`row-${id}`);
+  if (!tr) return;
+  const dbid = tr.dataset.dbid;
+  if (dbid) {
+    fetch(`${ORC}/fixed-assets/${dbid}`, { method: 'DELETE' }).catch(() => {});
+  }
+  tr.remove();
+  updateRowNumbers();
+  updateCount();
+}
+
+function updateRowNumbers() {
+  document.querySelectorAll('#tableBody tr').forEach((tr, i) => {
+    const rn = tr.querySelector('[id^="rn-"]');
+    if(rn) rn.textContent = i + 1;
+  });
+}
+
+function updateCount() {
+  const n = document.querySelectorAll('#tableBody tr').length;
+  document.getElementById('rowCount').textContent = `${n} Zeile${n!==1?'n':''}`;
+}
+
+function clearAll() {
+  if(!confirm('Alle Zeilen löschen?')) return;
+  document.querySelectorAll('#tableBody tr').forEach(tr => {
+    const dbid = tr.dataset.dbid;
+    if (dbid) fetch(`${ORC}/fixed-assets/${dbid}`, { method: 'DELETE' }).catch(() => {});
+  });
+  document.getElementById('tableBody').innerHTML = '';
+  rowIdSeq = 0;
+  updateCount();
+  hideResult();
+}
+
+// ── Daten aus Tabelle lesen ──────────────────────────────────────────────────
+function getRows() {
+  const rows = [];
+  document.querySelectorAll('#tableBody tr').forEach(tr => {
+    const id  = tr.dataset.rid;
+    const anlkl = document.getElementById(`r${id}_anlkl`)?.value.trim();
+    if(!anlkl) return;  // leere Zeilen überspringen
+    rows.push({
+      anlage_klasse: anlkl,
+      buchungstext:  document.getElementById(`r${id}_btext`)?.value.trim()  || '',
+      kost_verantw:  document.getElementById(`r${id}_kverant`)?.value.trim() || '',
+      anlage_bez:    document.getElementById(`r${id}_anlbez`)?.value.trim()  || '',
+      aktiv_datum:   document.getElementById(`r${id}_aktiv`)?.value.trim()   || '',
+      kostenstelle:  document.getElementById(`r${id}_kostl`)?.value.trim()   || '',
+      werk:          document.getElementById(`r${id}_werk`)?.value.trim()     || '',
+      lieferant:     document.getElementById(`r${id}_lifnr`)?.value.trim()   || '',
+      po:            document.getElementById(`r${id}_po`)?.value.trim()      || '',
+      innen_auf:     document.getElementById(`r${id}_iauf`)?.value.trim()    || '',
+      nd_ifrs:       document.getElementById(`r${id}_ndifrs`)?.value.trim()  || '5',
+      nd_hgb:        document.getElementById(`r${id}_ndhgb`)?.value.trim()   || '5',
+      serien_nr:     document.getElementById(`r${id}_sernr`)?.value.trim()   || '',
+      quantity:      document.getElementById(`r${id}_qty`)?.value.trim()     || '1',
+      _rowId:        id,
+    });
+  });
+  return rows;
+}
+
+// ── AS01 ausführen ───────────────────────────────────────────────────────────
+async function runAS01() {
+  const rows = getRows();
+  if(!rows.length) { alert('Keine Zeilen mit Anlage Klasse vorhanden.'); return; }
+
+  const bukrs      = document.getElementById('ctrlBukrs').value.trim() || '0435';
+  const transaktion = document.getElementById('ctrlTransaktion').value;
+
+  const btn = document.getElementById('btnAnlegen');
+  btn.disabled = true;
+  btn.textContent = '⏳ Läuft…';
+
+  // Fortschrittsbalken
+  const pw = document.getElementById('progressWrap');
+  const pb = document.getElementById('progressBar');
+  pw.style.display = 'block';
+  pb.style.width   = '5%';
+  hideResult();
+
+  // Alle Zeilen als "in Bearbeitung" markieren
+  rows.forEach(r => {
+    document.getElementById(`r${r._rowId}_anlagenr`).textContent = '…';
+    document.getElementById(`r${r._rowId}_status`).innerHTML = '<span class="s-pend">⏳</span>';
+    document.querySelector(`#row-${r._rowId}`).classList.remove('row-ok','row-err');
+  });
+
+  // Vor SAP: alle Zeilen in DB speichern
+  await saveAllRows();
+
+  try {
+    const payload = {
+      method: 'GUI',
+      tcode:  'AS01_CREATE',
+      payload: {                                  // Bridge erwartet nested "payload"-Key
+        bukrs,
+        transaktion,
+        assets: rows.map(({_rowId, ...a}) => a), // _rowId nicht mitsenden
+        _sap_auth: _buildSapAuth(),
+      },
+    };
+
+    pb.style.width = '25%';
+    const resp = await fetch(BRIDGE_URL + '/run', {
+      method:  'POST',
+      headers: {'Content-Type':'application/json'},
+      body:    JSON.stringify(payload),
+    });
+    pb.style.width = '85%';
+
+    if(!resp.ok) {
+      const txt = await resp.text();
+      throw new Error(`Bridge HTTP ${resp.status}: ${txt}`);
+    }
+
+    const data = await resp.json();
+    pb.style.width = '100%';
+
+    // Ergebnisse einpflegen
+    const results = data.result?.results || data.results || [];
+    let okCnt = 0, errCnt = 0;
+
+    results.forEach((res, i) => {
+      const row = rows[res.idx !== undefined ? res.idx : i];
+      if(!row) return;
+      const id = row._rowId;
+      const tr = document.getElementById(`row-${id}`);
+      if(res.status === 'ok') {
+        document.getElementById(`r${id}_anlagenr`).textContent = res.anlage_nr || '?';
+        document.getElementById(`r${id}_status`).innerHTML = '<span class="s-ok">✓ Erledigt</span>';
+        tr.classList.add('row-ok');
+        // DB: AnlageNr. + Status auf "angelegt" setzen (nicht löschen → wird beim Reload in History geladen)
+        _dbUpdateAssetNr(tr.dataset.dbid, res.anlage_nr, res.message);
+        // In EXISTING_ASSETS eintragen → erscheint sofort in der History-Liste unten
+        EXISTING_ASSETS.push({
+          k:   row.anlage_klasse || '',
+          bt:  row.buchungstext  || '',
+          kv:  row.kost_verantw  || '',
+          d:   row.anlage_bez    || '',
+          e:   row.aktiv_datum   || '',
+          cc:  row.kostenstelle  || '',
+          w:   row.werk          || '',
+          l:   row.lieferant     || '',
+          po:  row.po            || '',
+          ia:  row.innen_auf     || '',
+          ni:  row.nd_ifrs       || '5',
+          nh:  row.nd_hgb        || '5',
+          sn:  row.serien_nr     || '',
+          qty: row.quantity      || '1',
+          nr:  res.anlage_nr     || '?',
+          st:  'angelegt',
+          ed:  '',
+        });
+        filterHist();
+        okCnt++;
+      } else {
+        document.getElementById(`r${id}_anlagenr`).textContent = '–';
+        document.getElementById(`r${id}_status`).innerHTML =
+          `<span class="s-err" title="${esc(res.message||'')}">✗ Fehler</span>`;
+        tr.classList.add('row-err');
+        // DB: Fehlerstatus merken
+        _dbUpdateAssetNr(tr.dataset.dbid, '', res.message);
+        errCnt++;
+      }
+    });
+
+    showResult(okCnt, errCnt, rows.length);
+
+  } catch(e) {
+    console.error(e);
+    rows.forEach(r => {
+      document.getElementById(`r${r._rowId}_status`).innerHTML =
+        `<span class="s-err" title="${esc(e.message)}">✗ Fehler</span>`;
+      document.querySelector(`#row-${r._rowId}`).classList.add('row-err');
+    });
+    showResult(0, rows.length, rows.length, e.message);
+  }
+
+  pb.style.width   = '100%';
+  btn.disabled     = false;
+  btn.textContent  = '▶ Anlegen';
+  setTimeout(() => { pw.style.display = 'none'; pb.style.width = '0'; }, 2000);
+}
+
+// ── Excel-Einfügen (Strg+V aus Excel kopierter Bereich) ─────────────────────
+function importExcel() {
+  const txt = prompt(
+    'Excel-Zeilen einfügen (Tab-getrennt):\n' +
+    'Spaltenreihenfolge: AnlageKlasse | Buchungstext | KostVerantw | AnlageBez | ' +
+    'AktivDatum | Kostenstelle | Werk | Lieferant | PO | InnenAuf | ND-IFRS | ND-HGB | SerienNr | Qty',
+    ''
+  );
+  if(!txt) return;
+  txt.trim().split('\n').forEach(line => {
+    const cols = line.split('\t');
+    if(cols.length < 1 || !cols[0].trim()) return;
+    addRow({
+      anlage_klasse: (cols[0]  || '').trim(),
+      buchungstext:  (cols[1]  || '').trim(),
+      kost_verantw:  (cols[2]  || '').trim(),
+      anlage_bez:    (cols[3]  || '').trim(),
+      aktiv_datum:   (cols[4]  || '').trim(),
+      kostenstelle:  (cols[5]  || '').trim(),
+      werk:          (cols[6]  || '').trim(),
+      lieferant:     (cols[7]  || '').trim(),
+      po:            (cols[8]  || '').trim(),
+      innen_auf:     (cols[9]  || '').trim(),
+      nd_ifrs:       (cols[10] || '5').trim(),
+      nd_hgb:        (cols[11] || '5').trim(),
+      serien_nr:     (cols[12] || '').trim(),
+      quantity:      (cols[13] || '1').trim(),
+    });
+  });
+}
+
+// ── Hilfsfunktionen ──────────────────────────────────────────────────────────
+function esc(s) {
+  return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;')
+    .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+function showResult(ok, err, total, errMsg) {
+  const el = document.getElementById('resultSummary');
+  el.style.display = 'block';
+  if(err === 0) {
+    el.className = 'result-summary ok';
+    el.textContent = `✓ Alle ${ok} Anlagen erfolgreich angelegt.`;
+  } else if(ok === 0) {
+    el.className = 'result-summary err';
+    el.textContent = `✗ ${err} Fehler${errMsg ? ': ' + errMsg : ''}`;
+  } else {
+    el.className = 'result-summary err';
+    el.textContent = `⚠ ${ok} von ${total} angelegt, ${err} Fehler.`;
+  }
+}
+function hideResult() {
+  document.getElementById('resultSummary').style.display = 'none';
+}
+
+// ── Historische Daten (aus Creation-Asset-Number-TR_AS01 V.03.xlsm) ──────────
+const EXISTING_ASSETS=[{"k":"23000","bt":"Artimis Suite","kv":"H. Stief","d":"Artimis Suite Basic Framework","e":"30.09.2022","cc":"0435-5777","w":"C060","l":"L20010","po":"81851","ia":"F5699E","ni":"3","nh":"3","sn":"1781285664_11520","qty":"1","nr":"10000127","st":"erledigt","ed":"27.12.2022"},{"k":"23000","bt":"SAP ERP","kv":"H.Björn Bodenstein","d":"SAP Anwendungssoftware ERP","e":"01.12.2022","cc":"0435-D6003","w":"C060","l":"L367079","po":"11067893","ia":"11067893","ni":"3","nh":"3","sn":"2022-hsa-29509","qty":"1","nr":"10000128","st":"erledigt","ed":"27.12.2022"},{"k":"23000","bt":"VPN-Fortinet","kv":"H.Björn Bodenstein","d":"VPN-Fortinet IT-Security","e":"01.12.2022","cc":"0435-D6003","w":"C060","l":"L16374","po":"220915","ia":"20915","ni":"3","nh":"3","sn":"VAU22103638","qty":"1","nr":"10000129","st":"erledigt","ed":"27.12.2022"},{"k":"23000","bt":"IHS Marktdatenbank","kv":"H.Björn Bodenstein","d":"IHS Marktdatenbank - Auto LV Ptrain Engine - S&P Global","e":"04.10.2022","cc":"0435-D5000","w":"C060","l":"L100057","po":"30444355","ia":"682893","ni":"4","nh":"4","sn":"2000013432","qty":"1","nr":"10000130","st":"erledigt","ed":"27.12.2022"},{"k":"89100","bt":"iphone 13","kv":"H.Björn Bodenstein","d":"iphone 13 -GWG","e":"14.10.2022","cc":"0435-5090","w":"C060","l":"L21001","po":"491706436755","ia":"491706436755","ni":"1","nh":"1","sn":"355178638210851","qty":"1","nr":"10000131","st":"erledigt","ed":"04.01.2023"},{"k":"89100","bt":"iphone 13","kv":"H.Björn Bodenstein","d":"iphone 13 -GWG","e":"14.10.2022","cc":"0435-5090","w":"C060","l":"L21001","po":"4915170654162","ia":"4915170654162","ni":"1","nh":"1","sn":"355178638024237","qty":"1","nr":"10000132","st":"erledigt","ed":"04.01.2023"},{"k":"89100","bt":"iphone 13","kv":"H.Björn Bodenstein","d":"iphone 13 -GWG","e":"14.10.2022","cc":"0435-5090","w":"C060","l":"L21001","po":"4916093124992","ia":"4916093124992","ni":"1","nh":"1","sn":"355178638809355","qty":"1","nr":"10000133","st":"erledigt","ed":"04.01.2023"},{"k":"23000","bt":"Software","kv":"H.Björn Bodenstein","d":"Software .riess MigrationSuite","e":"01.11.2022","cc":"0435-5090","w":"C060","l":"L374312","po":"PO-220810-02","ia":"PO-220810-02","ni":"3","nh":"3","sn":"99999999","qty":"1","nr":"10000134","st":"erledigt","ed":"04.01.2023"},{"k":"89100","bt":"iphone 13","kv":"H.Björn Bodenstein","d":"iphone 13 -GWG","e":"14.10.2022","cc":"0435-5777","w":"C060","l":"L21001","po":"491702001914","ia":"491702001914","ni":"3","nh":"3","sn":"359328800732796","qty":"1","nr":"10000135","st":"erledigt","ed":"04.01.2023"},{"k":"23000","bt":"WAN, Single License","kv":"H.Björn Bodenstein","d":"Kauf - FKM inside Ansys (WAN, Single License)","e":"05.10.2022","cc":"0435-5090","w":"C060","l":"L100021","po":"SAL-22-CAT-004","ia":"SAL-22-CAT-004","ni":"3","nh":"3","sn":"99999999","qty":"1","nr":"10000136","st":"erledigt","ed":"04.01.2023"},{"k":"23000","bt":"SAP Hana","kv":"H.Björn Bodenstein","d":"SAP Eng. Contr. Cent. Prof User","e":"30.06.2022","cc":"0435-5090","w":"C060","l":"L367079","po":"2022-hsa-27608","ia":"2022-hsa-27608","ni":"3","nh":"3","sn":"99999999","qty":"1","nr":"10000137","st":"erledigt","ed":"04.01.2023"},{"k":"23000","bt":"SAP Hana","kv":"H.Björn Bodenstein","d":"SAP Eng. Contr. Cent. Int. to PTC Creo","e":"30.06.2022","cc":"0435-5090","w":"C060","l":"L367079","po":"2022-hsa-27608","ia":"2022-hsa-27608","ni":"3","nh":"3","sn":"99999999","qty":"1","nr":"10000138","st":"erledigt","ed":"04.01.2023"},{"k":"23000","bt":"SAP Hana","kv":"H.Björn Bodenstein","d":"SAP Hana, runtime ed. Appl.","e":"30.06.2022","cc":"0435-5090","w":"C060","l":"L367079","po":"2022-hsa-27608","ia":"2022-hsa-27608","ni":"3","nh":"3","sn":"99999999","qty":"1","nr":"10000139","st":"erledigt","ed":"04.01.2023"},{"k":"23000","bt":"Serviceerweiterung","kv":"H.Björn Bodenstein","d":"Serviceerweiterung Jump Host Server","e":"11.08.2022","cc":"0435-5090","w":"C060","l":"L367079","po":"111381V01","ia":"111381V01","ni":"3","nh":"3","sn":"99999999","qty":"1","nr":"10000140","st":"erledigt","ed":"04.01.2023"},{"k":"23000","bt":"Windows Server Operating Syst.","kv":"H.Björn Bodenstein","d":"CTS Windows Server 2022 Datac. - 16 Core","e":"28.09.2022","cc":"0435-5090","w":"C060","l":"L367079","po":"111381V01","ia":"111381V01","ni":"3","nh":"3","sn":"99999999","qty":"1","nr":"10000141","st":"erledigt","ed":"04.01.2023"},{"k":"23000","bt":"Windows Server Operating Syst.","kv":"H.Björn Bodenstein","d":"CTS Exchange Server Standard 2019","e":"28.09.2022","cc":"0435-5090","w":"C060","l":"L367079","po":"111381V01","ia":"111381V01","ni":"3","nh":"3","sn":"99999999","qty":"1","nr":"10000142","st":"erledigt","ed":"04.01.2023"},{"k":"23000","bt":"SAP ERP","kv":"H.Björn Bodenstein","d":"SAP-ERP-PACKAGE","e":"30.06.2022","cc":"0435-5090","w":"C060","l":"L367079","po":"2022-hsa-26709","ia":"2022-hsa-26709","ni":"3","nh":"3","sn":"99999999","qty":"1","nr":"10000143","st":"erledigt","ed":"04.01.2023"},{"k":"80000","bt":"Science Equipment","kv":"Fr. Machatschek","d":"Bresser Science ETD-301","e":"25.10.2022","cc":"0435-5090","w":"C060","l":"L217","po":"4500001323","ia":"4500001323","ni":"5","nh":"5","sn":"99999999","qty":"1","nr":"10000144","st":"erledigt","ed":"04.01.2023"},{"k":"80000","bt":"Science Equipment","kv":"Fr. Machatschek","d":"Bresser C-Mount MikroCam Adapter","e":"25.10.2022","cc":"0435-5090","w":"C060","l":"L217","po":"4500001323","ia":"4500001323","ni":"5","nh":"5","sn":"99999999","qty":"1","nr":"10000145","st":"erledigt","ed":"04.01.2023"},{"k":"80000","bt":"Science Equipment","kv":"Fr. Machatschek","d":"Bresser MikroCam PRO HDMI 4K","e":"25.10.2022","cc":"0435-5090","w":"C060","l":"L217","po":"4500001323","ia":"4500001323","ni":"5","nh":"5","sn":"99999999","qty":"1","nr":"10000146","st":"erledigt","ed":"04.01.2023"},{"k":"89100","bt":"Stehleuchte","kv":"Fr. Machatschek","d":"Stehleuchte LED Factory - GWG","e":"08.11.2022","cc":"0435-5019","w":"C060","l":"L2414","po":"240233","ia":"240233","ni":"1","nh":"1","sn":"99999999","qty":"1","nr":"10000147","st":"erledigt","ed":"04.01.2023"},{"k":"89100","bt":"Stehleuchte","kv":"Fr. Machatschek","d":"Stehleuchte LED Factory - GWG","e":"08.11.2022","cc":"0435-5019","w":"C060","l":"L2414","po":"240233","ia":"240233","ni":"1","nh":"1","sn":"99999999","qty":"1","nr":"10000148","st":"erledigt","ed":"04.01.2023"},{"k":"89100","bt":"Stehleuchte","kv":"Fr. Machatschek","d":"Stehleuchte LED Factory - GWG","e":"08.11.2022","cc":"0435-5019","w":"C060","l":"L2414","po":"240233","ia":"240233","ni":"1","nh":"1","sn":"99999999","qty":"1","nr":"10000149","st":"erledigt","ed":"04.01.2023"},{"k":"89100","bt":"Akustik Rahmen","kv":"Fr. Machatschek","d":"Akustik Rahmen 4farbige Motive - GWG","e":"01.04.2022","cc":"0435-5019","w":"C060","l":"L373459","po":"999999","ia":"999999","ni":"1","nh":"1","sn":"99999999","qty":"1","nr":"10000158","st":"erledigt","ed":"04.01.2023"},{"k":"89100","bt":"Akustik Rahmen","kv":"Fr. Machatschek","d":"Akustik Rahmen 4farbige Motive - GWG","e":"01.04.2022","cc":"0435-5019","w":"C060","l":"L373459","po":"999999","ia":"999999","ni":"1","nh":"1","sn":"99999999","qty":"1","nr":"10000159","st":"erledigt","ed":"04.01.2023"},{"k":"80000","bt":"Notebook","kv":"H.Björn Bodenstein","d":"HP EliteBook x360 1030 G8 Notebook","e":"09.08.2022","cc":"0435-5090","w":"C060","l":"L16374","po":"999999","ia":"999999","ni":"3","nh":"3","sn":"CND2212RJ3","qty":"1","nr":"10000160","st":"erledigt","ed":"04.01.2023"},{"k":"80000","bt":"Notebook","kv":"H.Björn Bodenstein","d":"HP EliteBook x360 1030 G8 Notebook","e":"09.08.2022","cc":"0435-5090","w":"C060","l":"L16374","po":"999999","ia":"999999","ni":"3","nh":"3","sn":"CND2213F6R","qty":"1","nr":"10000161","st":"erledigt","ed":"04.01.2023"},{"k":"80000","bt":"Mulifunktionsgerät","kv":"Fr. Machatschek","d":"TASKalfa 3252ci","e":"31.08.2022","cc":"0435-5019","w":"C060","l":"L16374","po":"999999","ia":"999999","ni":"3","nh":"3","sn":"W2S7320513","qty":"1","nr":"10000162","st":"erledigt","ed":"04.01.2023"},{"k":"89100","bt":"Diverse Büromöbel","kv":"Fr. Machatschek","d":"Diverse Büromöbel - GWG","e":"29.06.2022","cc":"0435-5019","w":"C060","l":"L2414","po":"237283","ia":"237283","ni":"1","nh":"1","sn":"99999999","qty":"1","nr":"10000150","st":"offen","ed":""},{"k":"89100","bt":"Rechteck Platte","kv":"Fr. Machatschek","d":"Arbeitsplatz mit Rechteck Platte","e":"29.06.2022","cc":"0435-5019","w":"C060","l":"L2414","po":"237283","ia":"237283","ni":"1","nh":"1","sn":"99999999","qty":"30","nr":"10000163","st":"erledigt","ed":"04.01.2023"},{"k":"89100","bt":"Kabelkanal","kv":"Fr. Machatschek","d":"Kinnarps Kabelkanal 1470mm","e":"29.06.2022","cc":"0435-5019","w":"C060","l":"L2414","po":"237283","ia":"237283","ni":"1","nh":"1","sn":"99999999","qty":"30","nr":"10000164","st":"erledigt","ed":"04.01.2023"},{"k":"89100","bt":"Kabelführung","kv":"Fr. Machatschek","d":"Kinnarps Kabelführung 1300mm","e":"29.06.2022","cc":"0435-5019","w":"C060","l":"L2414","po":"237283","ia":"237283","ni":"1","nh":"1","sn":"99999999","qty":"30","nr":"10000165","st":"erledigt","ed":"04.01.2023"},{"k":"89100","bt":"Elektrisches Modul","kv":"Fr. Machatschek","d":"Kinnarps Elektrisches Modul 2","e":"29.06.2022","cc":"0435-5019","w":"C060","l":"L2414","po":"237283","ia":"237283","ni":"1","nh":"1","sn":"99999999","qty":"30","nr":"10000166","st":"erledigt","ed":"04.01.2023"},{"k":"89100","bt":"Konferenztisch","kv":"Fr. Machatschek","d":"Kinnarps Oberon Konferenztisch mit 2 Säulen","e":"29.06.2022","cc":"0435-5019","w":"C060","l":"L2414","po":"237283","ia":"237283","ni":"1","nh":"1","sn":"99999999","qty":"1","nr":"10000167","st":"erledigt","ed":"04.01.2023"},{"k":"89100","bt":"Tisch mit Säule","kv":"Fr. Machatschek","d":"Kinnarps Oberon Tisch mit Säule","e":"29.06.2022","cc":"0435-5019","w":"C060","l":"L2414","po":"237283","ia":"237283","ni":"1","nh":"1","sn":"99999999","qty":"2","nr":"10000168","st":"erledigt","ed":"04.01.2023"},{"k":"89100","bt":"Grund Aufsatzschr.","kv":"Fr. Machatschek","d":"Grund/Aufsatzschr. 3P 3OH 120cm","e":"29.06.2022","cc":"0435-5019","w":"C060","l":"L2414","po":"237283","ia":"237283","ni":"1","nh":"1","sn":"99999999","qty":"12","nr":"10000169","st":"erledigt","ed":"04.01.2023"},{"k":"89100","bt":"Grundschrank","kv":"Fr. Machatschek","d":"Grundschrank 6P 6OH 100cm, mit Türen","e":"29.06.2022","cc":"0435-5019","w":"C060","l":"L2414","po":"237283","ia":"237283","ni":"1","nh":"1","sn":"99999999","qty":"6","nr":"10000170","st":"erledigt","ed":"04.01.2023"},{"k":"89100","bt":"Grundschrank","kv":"Fr. Machatschek","d":"Grundschrank 4P 6OH 80cm, mit Türen","e":"29.06.2022","cc":"0435-5019","w":"C060","l":"L2414","po":"237283","ia":"237283","ni":"1","nh":"1","sn":"99999999","qty":"4","nr":"10000171","st":"erledigt","ed":"04.01.2023"},{"k":"89100","bt":"Container","kv":"Fr. Machatschek","d":"Kinnarps Space Container PL64S","e":"29.06.2022","cc":"0435-5019","w":"C060","l":"L2414","po":"237283","ia":"237283","ni":"1","nh":"1","sn":"99999999","qty":"6","nr":"10000172","st":"erledigt","ed":"04.01.2023"},{"k":"89100","bt":"Stehleuchte","kv":"Fr. Machatschek","d":"Stehleuchte LED Factory","e":"29.06.2022","cc":"0435-5019","w":"C060","l":"L2414","po":"237283","ia":"237283","ni":"1","nh":"1","sn":"99999999","qty":"17","nr":"10000173","st":"erledigt","ed":"04.01.2023"},{"k":"89100","bt":"Arbeitstisch","kv":"Fr. Machatschek","d":"Kinnarps Nano Arbeitstisch, Rechteck-Form","e":"29.06.2022","cc":"0435-5019","w":"C060","l":"L2414","po":"237283","ia":"237283","ni":"1","nh":"1","sn":"99999999","qty":"2","nr":"10000174","st":"erledigt","ed":"04.01.2023"},{"k":"89100","bt":"Arbeitstisch","kv":"Fr. Machatschek","d":"Kinnarps Nano Arbeitstisch, Rechteck-Form","e":"29.06.2022","cc":"0435-5019","w":"C060","l":"L2414","po":"237283","ia":"237283","ni":"1","nh":"1","sn":"99999999","qty":"2","nr":"10000175","st":"erledigt","ed":"04.01.2023"},{"k":"89100","bt":"Drehstuhl","kv":"Fr. Machatschek","d":"Stilo ES mesh Drehstuhl mit hoher Netz Rückenlehn.","e":"29.06.2022","cc":"0435-5019","w":"C060","l":"L2414","po":"237283","ia":"237283","ni":"1","nh":"1","sn":"99999999","qty":"1","nr":"10000176","st":"erledigt","ed":"04.01.2023"},{"k":"89100","bt":"Drehstuhl","kv":"Fr. Machatschek","d":"Indeed mesh Drehstuhl mit höhenverstellbarer Netz Rückehn.","e":"29.06.2022","cc":"0435-5019","w":"C060","l":"L2414","po":"237283","ia":"237283","ni":"1","nh":"1","sn":"99999999","qty":"29","nr":"10000177","st":"erledigt","ed":"04.01.2023"},{"k":"89100","bt":"Drehstuhl","kv":"Fr. Machatschek","d":"to-sync-meet, Vierbeiner mit Rollen u. Netz-Rückenlehn.","e":"29.06.2022","cc":"0435-5019","w":"C060","l":"L2414","po":"237283","ia":"237283","ni":"1","nh":"1","sn":"99999999","qty":"32","nr":"10000178","st":"erledigt","ed":"04.01.2023"},{"k":"89100","bt":"Drehstuhl","kv":"Fr. Machatschek","d":"Armlehnen, Paar, Kunststoff, schwarz","e":"29.06.2022","cc":"0435-5019","w":"C060","l":"L2414","po":"237283","ia":"237283","ni":"1","nh":"1","sn":"99999999","qty":"32","nr":"10000179","st":"erledigt","ed":"04.01.2023"},{"k":"80000","bt":"Stehtisch","kv":"Fr. Machatschek","d":"Stehtisch mit V Fuß","e":"19.12.2022","cc":"0435-2103","w":"C060","l":"L2414","po":"1162132","ia":"1162132","ni":"13","nh":"13","sn":"99999999","qty":"1","nr":"10000180","st":"erledigt","ed":"26.01.2023"},{"k":"89100","bt":"Sitztisch","kv":"Fr. Machatschek","d":"Sitztisch mit Säulenfuß GWG","e":"19.12.2022","cc":"0435-2103","w":"C060","l":"L2414","po":"1162132","ia":"1162132","ni":"1","nh":"1","sn":"99999999","qty":"2","nr":"10000182","st":"erledigt","ed":"26.01.2023"},{"k":"50100","bt":"Gebäude lease","kv":"Fr. Machatschek","d":"Nägelsbachstraße","e":"01.08.2022","cc":"0435-5019","w":"C060","l":"L373463","po":"L373463","ia":"L373463","ni":"10","nh":"10","sn":"99999999","qty":"1","nr":"10000183","st":"angelegt","ed":""},{"k":"84100","bt":"Fahrzeug lease","kv":"Fr. Machatschek","d":"Geschäftsfahrzeug Audi SQ8 TFSI","e":"01.09.2022","cc":"0435-5019","w":"C060","l":"L374292","po":"K139441","ia":"K139441","ni":"3","nh":"3","sn":"99999999","qty":"1","nr":"10000184","st":"angelegt","ed":""},{"k":"23000","bt":"Software - APIS IQ-FMEA Pro","kv":"Hr. Bodenstein","d":"APIS IQ-FMEA Pro","e":"19.09.2022","cc":"0435-5777","w":"C060","l":"L305","po":"4016665","ia":"221198","ni":"3","nh":"3","sn":"221198","qty":"1","nr":"10000185","st":"erledigt","ed":"27.01.2023"},{"k":"23000","bt":"Software","kv":"Hr. Bodenstein","d":"DL Einrichtung CO / PA im SAP - System","e":"30.09.2022","cc":"0435-5090","w":"C060","l":"L367079","po":"111381_30504V01","ia":"111381_30504V01","ni":"3","nh":"3","sn":"99999999","qty":"1","nr":"10000186","st":"erledigt","ed":"27.01.2023"},{"k":"23000","bt":"Software","kv":"Hr. Bodenstein","d":"Einzelauftrag für Entwicklungsdienstleistungen","e":"31.10.2022","cc":"0435-5090","w":"C060","l":"L367079","po":"EA50090313/F006","ia":"EA50090313/F006","ni":"3","nh":"3","sn":"99999999","qty":"1","nr":"10000187","st":"erledigt","ed":"27.01.2023"},{"k":"23000","bt":"Software","kv":"Hr. Bodenstein","d":"Anpassung Cloud Services","e":"31.10.2022","cc":"0435-5090","w":"C060","l":"L367079","po":"2022-hsa-27091","ia":"2022-hsa-27091","ni":"3","nh":"3","sn":"99999999","qty":"1","nr":"10000188","st":"erledigt","ed":"27.01.2023"},{"k":"23000","bt":"Software","kv":"Hr. Bodenstein","d":"ECTR-Einführung exkl. CAD-Integration","e":"31.10.2022","cc":"0435-5090","w":"C060","l":"L367079","po":"2022-hsa-30470","ia":"2022-hsa-30470","ni":"3","nh":"3","sn":"99999999","qty":"1","nr":"10000189","st":"erledigt","ed":"27.01.2023"},{"k":"89100","bt":"Science Equipment","kv":"Fr. Machatschek","d":"Bresser C-Mount MikroCam Adapter - GWG","e":"25.10.2022","cc":"0435-5777","w":"C060","l":"L217","po":"4500001323","ia":"4500001323","ni":"1","nh":"1","sn":"99999999","qty":"1","nr":"10000190","st":"erledigt","ed":"30.01.2023"},{"k":"80000","bt":"Notebook","kv":"H.Björn Bodenstein","d":"HP EliteBook x360 1030 G8 Notebook","e":"04.08.2023","cc":"0435-5090","w":"C060","l":"L16374","po":"4500003806","ia":"4500003806","ni":"3","nh":"3","sn":"CND3141WR2","qty":"1","nr":"10000191","st":"angelegt","ed":""},{"k":"80000","bt":"Notebook","kv":"H.Björn Bodenstein","d":"HP EliteBook x360 1030 G8 Notebook","e":"04.08.2023","cc":"0435-5090","w":"C060","l":"L16374","po":"4500003806","ia":"4500003806","ni":"3","nh":"3","sn":"CND3141WR2","qty":"1","nr":"10000192","st":"angelegt","ed":""},{"k":"80000","bt":"Notebook","kv":"H.Björn Bodenstein","d":"HP EliteBook 640 G10 Notebook","e":"04.08.2023","cc":"0435-5090","w":"C060","l":"L16374","po":"4500003806","ia":"4500003806","ni":"3","nh":"3","sn":"5CD3159KTD","qty":"1","nr":"10000193","st":"angelegt","ed":""},{"k":"84100","bt":"Fahrzeug lease ERH-CS 507","kv":"Poolfahrzeug","d":"Geschäftsfahrzeug Audi SQ8 TFSI","e":"04.08.2022","cc":"0435-5019","w":"C060","l":"L374292","po":"K139441","ia":"K139441","ni":"3","nh":"3","sn":"99999999","qty":"1","nr":"10000195","st":"angelegt","ed":""},{"k":"84100","bt":"Fahrzeug Lease ERH-CS 125","kv":"Herr Baume","d":"Geschäftsfahrzeug Audi Avant 40 TFSI","e":"20.12.2023","cc":"0435-5040","w":"C060","l":"L374292","po":"K668313","ia":"K668313","ni":"3","nh":"3","sn":"99999999","qty":"1","nr":"10000196","st":"angelegt","ed":""},{"k":"84100","bt":"Fahrzeug lease ERH-CS 343","kv":"Herr Bodenstein","d":"Geschäftsfahrzeug Audi Q3 SB S Line 45 TFSI","e":"01.08.2023","cc":"0435-5090","w":"C060","l":"L374292","po":"K373672","ia":"K373672","ni":"3","nh":"3","sn":"99999999","qty":"1","nr":"10000197","st":"angelegt","ed":""},{"k":"84100","bt":"Fahrzeug lease ERH-CS 22","kv":"Herr Fellmann","d":"Geschäftsfahrzeug Audi Q7 S Line  50 TDI","e":"01.09.2023","cc":"0435-4022","w":"C060","l":"L374292","po":"K184902","ia":"K184902","ni":"3","nh":"3","sn":"99999999","qty":"1","nr":"10000198","st":"angelegt","ed":""},{"k":"84100","bt":"Fahrzeug lease ERH-CS 109","kv":"Herr Grillmeier","d":"Geschäftsfahrzeug Tiguan Allspace R-Line 2,0l TDI-SCR","e":"01.03.2023","cc":"0435-4022","w":"C060","l":"L374292","po":"K960770","ia":"K960770","ni":"3","nh":"3","sn":"99999999","qty":"1","nr":"10000199","st":"angelegt","ed":""},{"k":"84100","bt":"Fahrzeug lease ERH-CS 125","kv":"Herr Baume","d":"Poolfahrzeug Passat Variant Business 2,0 TDI SCR","e":"04.08.2022","cc":"0435-5040","w":"C060","l":"L374292","po":"M324751","ia":"M324751","ni":"3","nh":"3","sn":"99999999","qty":"1","nr":"10000200","st":"angelegt","ed":""},{"k":"84100","bt":"Fahrzeug lease ERH-CS 108","kv":"Herr Sass","d":"Geschäftsfahrzeug Tiguan Allspace Life 2,0 TDI SCR","e":"01.03.2023","cc":"0435-3121","w":"C060","l":"L374292","po":"K184871","ia":"K184871","ni":"3","nh":"3","sn":"99999999","qty":"1","nr":"10000201","st":"angelegt","ed":""},{"k":"84100","bt":"Fahrzeug lease ERH-CS 180","kv":"Herr Steininger","d":"Geschäftsfahrzeug Audi Q5 S line 40 TDI","e":"01.04.2023","cc":"0435-4022","w":"C060","l":"L374292","po":"K711932","ia":"K711932","ni":"3","nh":"3","sn":"99999999","qty":"1","nr":"10000202","st":"angelegt","ed":""},{"k":"84100","bt":"Fahrzeug lease ERH-CS 150","kv":"Herr Stief","d":"Geschäftsfahrzeug Tiguan Allspace R line 2,0 l TDI SCR","e":"01.12.2022","cc":"0435-3013","w":"C060","l":"L374292","po":"K191212","ia":"K191212","ni":"3","nh":"3","sn":"99999999","qty":"1","nr":"10000203","st":"angelegt","ed":""},{"k":"84100","bt":"Fahrzeug lease EHR-CS 220","kv":"Herr Thiam","d":"Geschäftsfahrzeug Tiguan Allspae Move 2,0 l TSI OPF","e":"01.12.2023","cc":"0435-4013","w":"C060","l":"L374292","po":"M565206","ia":"M565206","ni":"3","nh":"3","sn":"99999999","qty":"1","nr":"10000204","st":"angelegt","ed":""},{"k":"84100","bt":"Fahrzeug lease ERH-CS 82","kv":"Herr Ullein","d":"Geschäftsfahrzeug Tiguan R Line 2,0l TDI SCR","e":"01.07.2022","cc":"0435-3116","w":"C060","l":"L374292","po":"K138781","ia":"K138781","ni":"3","nh":"3","sn":"99999999","qty":"1","nr":"10000205","st":"angelegt","ed":""},{"k":"84100","bt":"Fahrzeug lease ERH-CS 800","kv":"Herr von Bauer","d":"Geschäftsfahrzeug Audi S6 Avant TDI 253","e":"01.02.2023","cc":"0435-5019","w":"C060","l":"L374292","po":"K139333","ia":"K139333","ni":"3","nh":"3","sn":"99999999","qty":"1","nr":"10000206","st":"angelegt","ed":""},{"k":"57000","bt":"Klimaanlagen","kv":"Herr von Bauer","d":"Klimaanlagen Mitsubishi PKFY-P20-P50","e":"15.08.2024","cc":"0435-5019","w":"C060","l":"L100315","po":"4500008410","ia":"4500008410","ni":"8","nh":"8","sn":"99999999","qty":"1","nr":"10000207","st":"angelegt","ed":""},{"k":"23000","bt":"Software CashFlow","kv":"Hr. Bodenstein","d":"Software Cash-FlowForeCast","e":"20.09.2024","cc":"0435-5013","w":"C060","l":"L100203","po":"20240601","ia":"20240601","ni":"3","nh":"3","sn":"99999999","qty":"1","nr":"10000208","st":"angelegt","ed":""},{"k":"23000","bt":"Software PayConnect","kv":"Hr. Bodenstein","d":"Software Bank-Posting-Clearing Remittance","e":"15.11.2024","cc":"0435-5013","w":"C060","l":"L100203","po":"20240701","ia":"20240601","ni":"3","nh":"3","sn":"99999999","qty":"1","nr":"10000209","st":"angelegt","ed":""},{"k":"95100","bt":"Toolig","kv":"Alexeder Preus","d":"Tooling Hydrel Mgt. GER","e":"31.01.2025","cc":"0435-2018","w":"C060","l":"L352773","po":"4000000","ia":"4000000","ni":"3","nh":"3","sn":"99999999","qty":"1","nr":"90000001","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"BROSSES MACHINE A CHAINES I832 N#5","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10000074","ia":"10000074","ni":"5","nh":"5","sn":"1233600/1233601","qty":"1","nr":"10000210","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"MACHINE A CHAINES I832 N#5","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10000109","ia":"10000109","ni":"5","nh":"5","sn":"1233600/1233600","qty":"1","nr":"10000211","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"PLATE FORME SORTIE MACHINE A CHAINES N#5 I832","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10000135","ia":"10000135","ni":"5","nh":"5","sn":"1233600/1233605","qty":"1","nr":"10000212","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"BROSSE STATION RIVETAGE I632-4","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10000136","ia":"10000136","ni":"5","nh":"5","sn":"1237200/1237202","qty":"1","nr":"10000213","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"4 CAMERAS  ROBOT I632-4     Cognex","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10000137","ia":"10000137","ni":"5","nh":"5","sn":"1237200/1237201","qty":"1","nr":"10000214","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"LIGNE ROBOTISEE I632-4","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10000138","ia":"10000138","ni":"5","nh":"5","sn":"1237200/1237200","qty":"1","nr":"10000215","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"PASSERELLE ALU 6 MARCHES MACHINE  CHAINES I832 N#5","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10000144","ia":"10000144","ni":"5","nh":"5","sn":"1233600/1233604","qty":"1","nr":"10000216","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"PASSERELLE ALU 4 MARCHES MACHINE  CHAINES I832 N#5","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10000145","ia":"10000145","ni":"5","nh":"5","sn":"1233600/1233603","qty":"1","nr":"10000217","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"2 MOTORISATIONS AVANCE MACHINE A CHAINES I832 N#5","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10000146","ia":"10000146","ni":"5","nh":"5","sn":"1233600/1233602","qty":"1","nr":"10000218","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"MODIFICATION MACHINE A CHAINES I832 N#5","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10000284","ia":"10000284","ni":"5","nh":"5","sn":"1233600/1233606","qty":"1","nr":"10000219","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"2#me STATION TAMPOGRAPHIE LASER I832","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10000658","ia":"10000658","ni":"5","nh":"5","sn":"1266700/1266700","qty":"1","nr":"10000220","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"ROBOT 5 I832 CHERAW MODIFICATION 1 PREHENSEUR","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10000679","ia":"10000679","ni":"5","nh":"5","sn":"12345546/1234554603","qty":"1","nr":"10000221","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"ESCABEAU ALUMINIUM MACHINE A CHAINES N#2  I832 L42","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10000759","ia":"10000759","ni":"5","nh":"5","sn":"1186800/1186802","qty":"1","nr":"10000222","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"TABLE ELEVATRICE CHARIOT A PLATEFORME 632G2","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10000865","ia":"10000865","ni":"5","nh":"5","sn":"1251000/1251002","qty":"1","nr":"10000223","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"STATION DE GRAVAGE LASER CHERAW L42","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10000888","ia":"10000888","ni":"5","nh":"5","sn":"1252000/1252000","qty":"1","nr":"10000224","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"TAMPOGRAPHIE I632 H18056","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10000889","ia":"10000889","ni":"5","nh":"5","sn":"1251900/1251900","qty":"1","nr":"10000225","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"MACHINE A CHAINES I632 N#7 L41-7","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10000891","ia":"10000891","ni":"5","nh":"5","sn":"1251800/1251800","qty":"1","nr":"10000226","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"MACHINE A CHAINES I632 N#6 L41-6","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10000899","ia":"10000899","ni":"5","nh":"5","sn":"1251500/1251500","qty":"1","nr":"10000227","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"ASPIRATEUR DIMEX SORTIE MACHINES ASSEMBLAGE I832","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10000906","ia":"10000906","ni":"5","nh":"5","sn":"1251400/1251400","qty":"1","nr":"10000228","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"PASSERELLE LAT DROITE MC I832 N#5","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10000907","ia":"10000907","ni":"5","nh":"5","sn":"12365341/1236534103","qty":"1","nr":"10000229","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"PASSERELLE LAT DROITE MC I832 N#4","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10000908","ia":"10000908","ni":"5","nh":"5","sn":"12345541/1234554103","qty":"1","nr":"10000230","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"PASSERELLE LAT GAUCHE MC I832 N#5","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10000909","ia":"10000909","ni":"5","nh":"5","sn":"12365341/1236534102","qty":"1","nr":"10000231","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"PASSERELLE LAT GAUCHE MC I832 N#4","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10000910","ia":"10000910","ni":"5","nh":"5","sn":"12345541/1234554102","qty":"1","nr":"10000232","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"PASSERELLE ARRIERE MC I832 N#4","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10000911","ia":"10000911","ni":"5","nh":"5","sn":"12345541/1234554101","qty":"1","nr":"10000233","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"PASSERELLE ARRIERE MC I832 N#5","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10000912","ia":"10000912","ni":"5","nh":"5","sn":"12365341/1236534101","qty":"1","nr":"10000234","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"MACHINE ASSEMBLAGE I832 L42-5 CHERAW","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10000913","ia":"10000913","ni":"5","nh":"5","sn":"12365341/12365341","qty":"1","nr":"10000235","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"MACHINE ASSEMBLAGE I832 L42-4 CHERAW","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10000914","ia":"10000914","ni":"5","nh":"5","sn":"12345541/12345541","qty":"1","nr":"10000236","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"ROBOT N#5 I832 CHERAW","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10000915","ia":"10000915","ni":"5","nh":"5","sn":"12345546/12345546","qty":"1","nr":"10000237","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"ROBOT 832- N#4   SCANNER+IMPRIMANTE","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10000927","ia":"10000927","ni":"5","nh":"5","sn":"1248500/1248507","qty":"1","nr":"10000238","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"ROBOT 832- N#4   BALANCE DE CONDITIONNEMENT","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10000928","ia":"10000928","ni":"5","nh":"5","sn":"1248500/1248506","qty":"1","nr":"10000239","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"ROBOT 832- N#4   TABLE DE CONDITIONNEMENT","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10000929","ia":"10000929","ni":"5","nh":"5","sn":"1248500/1248505","qty":"1","nr":"10000240","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"ROBOT 832- N#4   SYSTEME DE BROSSES CTS","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10000930","ia":"10000930","ni":"5","nh":"5","sn":"1248500/1248504","qty":"1","nr":"10000241","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"ROBOT 832- N#4   TABLE D'ACUMULATION","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10000931","ia":"10000931","ni":"5","nh":"5","sn":"1248500/1248503","qty":"1","nr":"10000242","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"ROBOT 832- N#4   6 CAMERAS COGNEX","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10000932","ia":"10000932","ni":"5","nh":"5","sn":"1248500/1248502","qty":"1","nr":"10000243","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"ROBOT 832- N#4   TAMPOGRAPHIE","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10000933","ia":"10000933","ni":"5","nh":"5","sn":"1248500/1248501","qty":"1","nr":"10000244","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"ROBOT 832- N#4   HIMBER","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10000934","ia":"10000934","ni":"5","nh":"5","sn":"1248500/1248500","qty":"1","nr":"10000245","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"PLATEFORME ACCES MACHINE I632 N#7 COUSTILLIER","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10001011","ia":"10001011","ni":"5","nh":"5","sn":"1251800/1251804","qty":"1","nr":"10000246","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"SYSTEME CAPTEUR COULEUR STATION TAMPO LASE I832","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10001038","ia":"10001038","ni":"5","nh":"5","sn":"1255500/1255504","qty":"1","nr":"10000247","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"Capteur aiguille bouch## L41-6","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10001048","ia":"10001048","ni":"5","nh":"5","sn":"1251500/1251504","qty":"1","nr":"10000248","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"Modification boite # axes Machine # chaines I632","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10001053","ia":"10001053","ni":"5","nh":"5","sn":"1251800/1251805","qty":"1","nr":"10000249","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"Modification boite # axes Machine # chaines I632","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10001054","ia":"10001054","ni":"5","nh":"5","sn":"1251500/1251503","qty":"1","nr":"10000250","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"STATION TAMPO LASER EN LIGNE 832 LASER KEYENCE","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10001063","ia":"10001063","ni":"5","nh":"5","sn":"1255500/1255503","qty":"1","nr":"10000251","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"CAMERAS STATION TAMPO LASE EN LIGNE 832","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10001064","ia":"10001064","ni":"5","nh":"5","sn":"1255500/1255502","qty":"1","nr":"10000252","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"COFFRET ELECTRIQUE TAMPO LASER EN LIGNE 832","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10001065","ia":"10001065","ni":"5","nh":"5","sn":"1255500/1255501","qty":"1","nr":"10000253","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"STATION TAMPO LASER EN LIGNE 832","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10001066","ia":"10001066","ni":"5","nh":"5","sn":"1255500/1255500","qty":"1","nr":"10000254","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"GODETS ROBOT 5 I832 CHERAW","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10001076","ia":"10001076","ni":"5","nh":"5","sn":"12345546/1234554601","qty":"1","nr":"10000255","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"PIGNON STATION RIVETAGE ROBOT 832 N#4","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10001101","ia":"10001101","ni":"5","nh":"5","sn":"1248500/1248508","qty":"1","nr":"10000256","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"PASSERELLE MACHINE I632 N#6","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10001108","ia":"10001108","ni":"5","nh":"5","sn":"1251500/1251501","qty":"1","nr":"10000257","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"PASSERELLE  LAT DROITE MACHINE A CHAINES I632 N#7","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10001112","ia":"10001112","ni":"5","nh":"5","sn":"1251800/1251803","qty":"1","nr":"10000258","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"PASSERELLE LAT GAUCHE MACHINE A CHAINES I632 N#7","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10001113","ia":"10001113","ni":"5","nh":"5","sn":"1251800/1251802","qty":"1","nr":"10000259","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"PASSERELLE  ARRIERE MACHINE A CHAINES I632 N#7","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10001114","ia":"10001114","ni":"5","nh":"5","sn":"1251800/1251801","qty":"1","nr":"10000260","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"LIGNE ROBOTISEE I632-4 MODIFICATION","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10001119","ia":"10001119","ni":"5","nh":"5","sn":"1237200/1237206","qty":"1","nr":"10000261","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"RECONDITIONNEMENT GRAISSEUSE ROBOT 5 I832 CHERAW","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10001120","ia":"10001120","ni":"5","nh":"5","sn":"12345546/1234554602","qty":"1","nr":"10000262","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"PASSERELLE LAT DROITE  MACHINE 632 N#8","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10001127","ia":"10001127","ni":"5","nh":"5","sn":"1254000/1254002","qty":"1","nr":"10000263","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"PASSERELLE LAT GAUCHE MACHINE 632 N#8","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10001128","ia":"10001128","ni":"5","nh":"5","sn":"1254000/1254002","qty":"1","nr":"10000264","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"PASSERELLE ARRIERE MACHINE 632 N#8","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10001129","ia":"10001129","ni":"5","nh":"5","sn":"1254000/1254001","qty":"1","nr":"10000265","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"MACHINE 632-8","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10001130","ia":"10001130","ni":"5","nh":"5","sn":"1254000/1254000","qty":"1","nr":"10000266","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"RETROFIT MACHINE A CHAINES I632 N#6 L41-6","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10001131","ia":"10001131","ni":"5","nh":"5","sn":"1251500/1251502","qty":"1","nr":"10000267","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"ASPIRATEUR DIMEX  GRAISSEUSE  L41-4","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10002046","ia":"10002046","ni":"5","nh":"5","sn":"1237200/1237205","qty":"1","nr":"10000268","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"PC CONDITIONNEMENT DAIMLER MOVE I832","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10002077","ia":"10002077","ni":"5","nh":"5","sn":"1186900/1186902","qty":"1","nr":"10000269","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"CONVOYEUR SORTIE 1ERE PARKSON L DAIMLER MOVE I832","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10002078","ia":"10002078","ni":"5","nh":"5","sn":"1189100/1189101","qty":"1","nr":"10000270","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"1ERE MC TIRAGE DAIMLER MOVE I832","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10002080","ia":"10002080","ni":"5","nh":"5","sn":"1188900/1188900","qty":"1","nr":"10000271","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"1ERE MC FERMETURE DAIMLER MOVE I832","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10002082","ia":"10002082","ni":"5","nh":"5","sn":"1188700/1188700","qty":"1","nr":"10000272","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"CONDITIONNEMENT  DAIMLER MOVE I832","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10002101","ia":"10002101","ni":"5","nh":"5","sn":"1186900/1186900","qty":"1","nr":"10000273","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"GRAISSEUSE  DAIMLER MOVE I832","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10002102","ia":"10002102","ni":"5","nh":"5","sn":"1130200/1130202","qty":"1","nr":"10000274","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"RIVETEUSE DAIMLER MOVE I832","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10002103","ia":"10002103","ni":"5","nh":"5","sn":"1147400/1147401","qty":"1","nr":"10000275","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"MC CHAINES I832 DAIMLER MOVE N#2 L42-2","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10002104","ia":"10002104","ni":"5","nh":"5","sn":"1186800/1186800","qty":"1","nr":"10000276","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"1ERE PARKSON L DAIMLER MOVE I832","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10002105","ia":"10002105","ni":"5","nh":"5","sn":"1189100/1189100","qty":"1","nr":"10000277","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"2 SWORDBRUSH TAMPOGRAPHIE AUTOMATIQUE L42 BIS I832","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10002219","ia":"10002219","ni":"5","nh":"5","sn":"1200900/1200904","qty":"1","nr":"10000278","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"ASPIRATEUR TAMPOGRAPHIE AUTOMATIQUE L42 BIS i832","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10002220","ia":"10002220","ni":"5","nh":"5","sn":"1200900/1200903","qty":"1","nr":"10000279","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"CAMERA ROBOT L42 BIS I832","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10002221","ia":"10002221","ni":"5","nh":"5","sn":"1200900/1200902","qty":"1","nr":"10000280","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"TETE IMPRESSION TAMPOGRAPHIE AUTOMATIQUE L42 BIS","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10002222","ia":"10002222","ni":"5","nh":"5","sn":"1200900/1200901","qty":"1","nr":"10000281","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"TAMPOGRAPHIE AUTOMATIQUE L42 BIS I832","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10002223","ia":"10002223","ni":"5","nh":"5","sn":"1200900/1200900","qty":"1","nr":"10000282","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"FILTERMIST GRAISSEUSE DAIMLER MOVE I832","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10002242","ia":"10002242","ni":"5","nh":"5","sn":"1130200/1130203","qty":"1","nr":"10000283","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"PINCES ROBOT 5 I832 CHERAW","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10002346","ia":"10002346","ni":"5","nh":"5","sn":"12345546/1234554602","qty":"1","nr":"10000284","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"SYSTEME CAPTEUR COULEUR TAMPO  LASER EN LIGNE 832","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10002348","ia":"10002348","ni":"5","nh":"5","sn":"1255500/1255505","qty":"1","nr":"10000285","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"MACHINE A CHAINES I932 HEMI","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10002351","ia":"10002351","ni":"5","nh":"5","sn":"1267600","qty":"1","nr":"10000286","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"ROBOT  I932 HEMI","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10002352","ia":"10002352","ni":"5","nh":"5","sn":"1267600","qty":"1","nr":"10000287","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"ROBOT  I932 HEMI 4 CAMERAS","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10002353","ia":"10002353","ni":"5","nh":"5","sn":"1267600","qty":"1","nr":"10000288","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"ROBOT  I932 HEMI ECRAN +IMPRIMANTE +DOUCHETTE","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10002354","ia":"10002354","ni":"5","nh":"5","sn":"1267600","qty":"1","nr":"10000289","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"2 PASSERELLES MACHINE A CHAINES I932","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10002356","ia":"10002356","ni":"5","nh":"5","sn":"1267600","qty":"1","nr":"10000290","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"MACHINE A CHAINE I632 RAIL ECRASE","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10002371","ia":"10002371","ni":"5","nh":"5","sn":"1251500/1251505","qty":"1","nr":"10000291","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"MACHINE A CHAINE I632 RAIL ECRASE","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10002372","ia":"10002372","ni":"5","nh":"5","sn":"1251800/1251806","qty":"1","nr":"10000292","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"MACHINE A CHAINE I632 RAIL ECRASE","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10002373","ia":"10002373","ni":"5","nh":"5","sn":"1254000/1254003","qty":"1","nr":"10000293","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"Machine de fermeture Cheraw I932 ligne 45","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10002387","ia":"10002387","ni":"5","nh":"5","sn":"1267600","qty":"1","nr":"10000294","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"SYSTEME DE COUPAGE I632 MACHINE N°6","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10002409","ia":"10002409","ni":"5","nh":"5","sn":"1251500/1251506","qty":"1","nr":"10000295","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"ROBOT I832- N°4 IMPRIMANTE ZEBRA","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10002358","ia":"10002358","ni":"5","nh":"5","sn":"1248500/1248509","qty":"1","nr":"10000296","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"TABLES CONDITIONNEMENT ASSEMBLAGE IT 832","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10000166","ia":"10000166","ni":"5","nh":"5","sn":"1245200/1245204","qty":"1","nr":"10000297","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"TABLES CONDITIONNEMENT ASSEMBLAGE IT 632","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10000167","ia":"10000167","ni":"5","nh":"5","sn":"1245200/1245203","qty":"1","nr":"10000298","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"TABLES CONDITIONNEMENT ASSEMBLAGE IT 632","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10000168","ia":"10000168","ni":"5","nh":"5","sn":"1245200/1245202","qty":"1","nr":"10000299","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr von Bauer","d":"TABLES CONDITIONNEMENT LIGNE ROBOT I632 N#4","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10001075","ia":"10001075","ni":"5","nh":"5","sn":"1245200/1245218","qty":"1","nr":"10000300","st":"angelegt","ed":""},{"k":"70000","bt":"Tooling","kv":"Johanna Schmidt","d":"Spritzgiesswerkzeug. 6856, 60% d. WZ-Kosten","e":"30.09.2025","cc":"0435-2009","w":"C060","l":"L352102","po":"4500012645","ia":"4500012645","ni":"3","nh":"3","sn":"6856","qty":"1","nr":"10000301","st":"angelegt","ed":""},{"k":"70000","bt":"Tooling","kv":"Lucian Botez","d":"Tooling Hydrel Mgt. GER, F-346350.64-8610.KETTE.KSYSM","e":"01.03.2025","cc":"0435-2018","w":"C060","l":"L373455","po":"4000000","ia":"4000000","ni":"3","nh":"3","sn":"99999999","qty":"1","nr":"10000302","st":"angelegt","ed":""},{"k":"80000","bt":"Notebook","kv":"H.Axel von Bauer","d":"HP EliteBook 6 G1li 13 touch","e":"01.03.2026","cc":"0435-5019","w":"C060","l":"L16374","po":"","ia":"","ni":"3","nh":"3","sn":"","qty":"1","nr":"10000303","st":"angelegt","ed":""},{"k":"84100","bt":"Fahrzeug lease ER-CA 5","kv":"Herr Haberkorn","d":"Geschäftsfahrzeug C300 de T-Modell mit EQ Hybrid","e":"01.12.2025","cc":"0435-5019","w":"C060","l":"L100559","po":"100000179021","ia":"100000179021","ni":"3","nh":"3","sn":"99999999","qty":"1","nr":"10000304","st":"angelegt","ed":""},{"k":"84100","bt":"Fahrzeug lease ER-CS 86E","kv":"Herr Janik","d":"Geschäftsfahrzeug VW Tiguan Elegance 1,5 Ehybrid 6-g","e":"01.12.2025","cc":"0435-4022","w":"C060","l":"L374292","po":"R089053","ia":"R089053","ni":"3","nh":"3","sn":"99999999","qty":"1","nr":"10000305","st":"angelegt","ed":""},{"k":"70000","bt":"Leas-back-Maschine","kv":"Herr Müller","d":"kfz-Mercedes AMG E53-Hybrid","e":"31.12.2024","cc":"0435-2030","w":"C060","l":"L372960","po":"10002080","ia":"10002080","ni":"5","nh":"5","sn":"WIKLH6DBXTA287467","qty":"1","nr":"10000306","st":"angelegt","ed":""},
+{"k":"84100","bt":"Fahrzeug lease ER-CA 5","kv":"Herr Fellmann","d":"Mercedes C 300 de T-Modell mit EQ Hybrid","e":"01.12.2025","cc":"0435-4022","w":"C060","l":"L91279","po":"100000179021","ia":"100000179021","ni":"3","nh":"3","sn":"99999999","qty":"1","nr":"10000307","st":"angelegt","ed":""},
+{"k":"84100","bt":"Fahrzeug lease ERH-CS 103","kv":"Herr Sass","d":"VW Tayron elegance 2,0 TDI SCR","e":"01.02.2026","cc":"0435-3121","w":"C060","l":"L91274","po":"R208409","ia":"R208409","ni":"3","nh":"3","sn":"99999999","qty":"1","nr":"10000308","st":"angelegt","ed":""},
+{"k":"84100","bt":"Fahrzeug lease ERH-CS 21E","kv":"Herr Grillmeier","d":"VW Tayron Elegance 1,5l eHybrid","e":"01.02.2026","cc":"0435-4022","w":"C060","l":"L91276","po":"R623421","ia":"R623421","ni":"3","nh":"3","sn":"99999999","qty":"1","nr":"10000309","st":"angelegt","ed":""},
+{"k":"84100","bt":"Fahrzeug lease ER-CS 503 E","kv":"Herr von Bauer","d":"Mercedes AMG E 53 Hybrid 4 MaTIC+Tmodell","e":"02.04.2026","cc":"0435-5013","w":"C060","l":"L91272","po":"100000191557","ia":"100000191557","ni":"3","nh":"3","sn":"99999999","qty":"1","nr":"10000310","st":"angelegt","ed":""},
+{"k":"84100","bt":"Fahrzeug lease ERH-CS28E","kv":"Herr Ullein","d":"Tiguan R-Line 1,5 l eHybrid OPF 130 kW","e":"16.04.2026","cc":"0435-2009","w":"C060","l":"L91278","po":"1CNWYRN","ia":"1CNWYRN","ni":"3","nh":"3","sn":"99999999","qty":"1","nr":"10000311","st":"angelegt","ed":""},
+{"k":"84100","bt":"Fahrzeug lease ERH_CS 60","kv":"Herr Steininger","d":"Mercedes-Benz Typ GLC 300 de 4MATIC mit EQ Hybrid Tech.","e":"16.04.2026","cc":"0435-4022","w":"C060","l":"L91277","po":"854681824287","ia":"100000201667","ni":"3","nh":"3","sn":"99999999","qty":"1","nr":"10000312","st":"angelegt","ed":""},
+{"k":"84100","bt":"Fahrrad Lease","kv":"Sales","d":"Fahrrad Sales","e":"01.08.2026","cc":"0435-4022","w":"C060","l":"L100650","po":"B185482L","ia":"B185482L","ni":"3","nh":"3","sn":"99999999","qty":"1","nr":"10000313","st":"angelegt","ed":""},
+{"k":"84100","bt":"Fahrrad Lease","kv":"R&D Development","d":"Fahrrad R&D Development","e":"01.08.2026","cc":"0435-3116","w":"C060","l":"L100650","po":"B186002L","ia":"B186002L","ni":"3","nh":"3","sn":"99999999","qty":"1","nr":"10000314","st":"angelegt","ed":""},
+{"k":"84100","bt":"Fahrrad Lease","kv":"R&D","d":"Fahrrad R&D","e":"01.07.2026","cc":"0435-3121","w":"C060","l":"L100650","po":"B181773L","ia":"B181773L","ni":"3","nh":"3","sn":"99999999","qty":"1","nr":"10000315","st":"angelegt","ed":""},
+{"k":"84100","bt":"Fahrrad Lease","kv":"R&D Testing","d":"Fahrrad R&D Testing","e":"01.07.2026","cc":"0435-3013","w":"C060","l":"L100650","po":"B181455L","ia":"B181455L","ni":"3","nh":"3","sn":"99999999","qty":"1","nr":"10000316","st":"angelegt","ed":""}];
+
+// ── Datenbank: Speichern & Laden ─────────────────────────────────────────────
+
+function _rowToPayload(tr) {
+  const id = tr.dataset.rid;
+  const v  = sel => document.getElementById(sel)?.value?.trim() || '';
+  return {
+    bukrs:         document.getElementById('ctrlBukrs')?.value.trim() || '0435',
+    transaktion:   document.getElementById('ctrlTransaktion')?.value  || 'AS01',
+    typ:           document.getElementById(`r${id}_typ`)?.value       || 'Kauf',
+    anlage_klasse: v(`r${id}_anlkl`),
+    buchungstext:  v(`r${id}_btext`),
+    kost_verantw:  v(`r${id}_kverant`),
+    anlage_bez:    v(`r${id}_anlbez`),
+    aktiv_datum:   v(`r${id}_aktiv`),
+    kostenstelle:  v(`r${id}_kostl`),
+    werk:          v(`r${id}_werk`),
+    lieferant:     v(`r${id}_lifnr`),
+    po:            v(`r${id}_po`),
+    innen_auf:     v(`r${id}_iauf`),
+    nd_ifrs:       v(`r${id}_ndifrs`) || '5',
+    nd_hgb:        v(`r${id}_ndhgb`)  || '5',
+    serien_nr:     v(`r${id}_sernr`),
+    quantity:      v(`r${id}_qty`)    || '1',
+    anlage_nr:     document.getElementById(`r${id}_anlagenr`)?.textContent.trim() || '',
+    sap_status:    'offen',
+    created_by:    _getYconnSession()?.sap_username || '',
+  };
+}
+
+async function saveAllRows() {
+  const rows = [];
+  document.querySelectorAll('#tableBody tr').forEach(tr => {
+    const payload = _rowToPayload(tr);
+    if (!payload.anlage_klasse) return;   // leere Zeilen überspringen
+    payload._dbid  = tr.dataset.dbid || '';
+    payload._rowEl = tr;
+    rows.push(payload);
+  });
+  if (!rows.length) { showSaveToast('Keine Daten zum Speichern.', false); return; }
+
+  const btn = document.getElementById('btnSave');
+  if (btn) { btn.disabled = true; btn.textContent = '⏳…'; }
+
+  let saved = 0, errors = 0;
+  for (const r of rows) {
+    const dbid = r._dbid;
+    const tr   = r._rowEl;
+    delete r._dbid; delete r._rowEl;
+    try {
+      let res;
+      if (dbid) {
+        res = await fetch(`${ORC}/fixed-assets/${dbid}`, {
+          method: 'PUT', headers: {'Content-Type':'application/json'},
+          body: JSON.stringify(r),
+        });
+      } else {
+        res = await fetch(`${ORC}/fixed-assets`, {
+          method: 'POST', headers: {'Content-Type':'application/json'},
+          body: JSON.stringify(r),
+        });
+      }
+      if (res.ok) {
+        const j = await res.json();
+        tr.dataset.dbid = j.id;
+        saved++;
+      } else { errors++; }
+    } catch { errors++; }
+  }
+
+  if (btn) { btn.disabled = false; btn.textContent = '💾 Speichern'; }
+  showSaveToast(
+    errors === 0
+      ? `✓ ${saved} Eintrag${saved !== 1 ? 'e' : ''} gespeichert`
+      : `⚠ ${saved} gespeichert, ${errors} Fehler`,
+    errors === 0
+  );
+}
+
+// Lädt per DB gespeicherte "angelegt"-Einträge und fügt sie der History hinzu.
+// Sorgt für Persistenz über Seitenneuladen hinweg, ohne EXISTING_ASSETS hardcoden zu müssen.
+async function loadAngelagtRows() {
+  try {
+    const r = await fetch(`${ORC}/fixed-assets?sap_status=angelegt`);
+    if (!r.ok) return;
+    const rows = await r.json();
+    if (!rows.length) return;
+    rows.forEach(a => {
+      // Duplikat-Schutz: nicht einfügen wenn AnlageNr. bereits in EXISTING_ASSETS vorhanden
+      if (a.anlage_nr && EXISTING_ASSETS.some(e => e.nr === a.anlage_nr)) return;
+      EXISTING_ASSETS.push({
+        k:   a.anlage_klasse || '',
+        bt:  a.buchungstext  || '',
+        kv:  a.kost_verantw  || '',
+        d:   a.anlage_bez    || '',
+        e:   a.aktiv_datum   || '',
+        cc:  a.kostenstelle  || '',
+        w:   a.werk          || '',
+        l:   a.lieferant     || '',
+        po:  a.po            || '',
+        ia:  a.innen_auf     || '',
+        ni:  a.nd_ifrs       || '5',
+        nh:  a.nd_hgb        || '5',
+        sn:  a.serien_nr     || '',
+        qty: a.quantity      || '1',
+        nr:  a.anlage_nr     || '?',
+        st:  'angelegt',
+        ed:  '',
+      });
+    });
+    filterHist();
+  } catch { /* ignorieren */ }
+}
+
+async function loadSavedRows() {
+  try {
+    const r = await fetch(`${ORC}/fixed-assets?sap_status=offen`);
+    if (!r.ok) return;
+    const rows = await r.json();
+    if (!rows.length) return;
+    // Anfangs-Leerzeilen entfernen (wurden von addRow x5 angelegt)
+    document.getElementById('tableBody').innerHTML = '';
+    rowIdSeq = 0;
+    rows.forEach(a => addRow({
+      dbid:          a.id,
+      anlage_klasse: a.anlage_klasse,
+      buchungstext:  a.buchungstext,
+      kost_verantw:  a.kost_verantw,
+      anlage_bez:    a.anlage_bez,
+      aktiv_datum:   a.aktiv_datum,
+      kostenstelle:  a.kostenstelle,
+      werk:          a.werk,
+      lieferant:     a.lieferant,
+      po:            a.po,
+      innen_auf:     a.innen_auf,
+      nd_ifrs:       a.nd_ifrs,
+      nd_hgb:        a.nd_hgb,
+      serien_nr:     a.serien_nr,
+      quantity:      a.quantity,
+      typ:           a.typ,
+    }));
+    showSaveToast(`↩ ${rows.length} gespeicherte Einträge geladen`, true);
+  } catch { /* ignorieren */ }
+}
+
+async function _dbUpdateAssetNr(dbid, anlage_nr, sap_message) {
+  if (!dbid) return;
+  try {
+    // Hole aktuellen Stand, update dann nur anlage_nr + status
+    const r = await fetch(`${ORC}/fixed-assets/${dbid}`);
+    if (!r.ok) return;
+    const rec = await r.json();
+    rec.anlage_nr  = anlage_nr;
+    rec.sap_status = anlage_nr ? 'angelegt' : 'fehler';
+    rec.sap_message = sap_message || '';
+    await fetch(`${ORC}/fixed-assets/${dbid}`, {
+      method: 'PUT', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify(rec),
+    });
+  } catch { /* ignorieren */ }
+}
+
+function showSaveToast(msg, ok = true) {
+  let el = document.getElementById('saveToast');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'saveToast';
+    el.style.cssText = `position:fixed;bottom:24px;right:24px;z-index:999;
+      padding:10px 20px;border-radius:8px;font-size:12px;font-weight:600;
+      pointer-events:none;transition:opacity .4s`;
+    document.body.appendChild(el);
+  }
+  el.textContent = msg;
+  el.style.background = ok ? 'rgba(39,174,96,.92)' : 'rgba(231,76,60,.92)';
+  el.style.color = '#fff';
+  el.style.opacity = '1';
+  clearTimeout(el._t);
+  el._t = setTimeout(() => { el.style.opacity = '0'; }, 3000);
+}
+
+// ── Leasing-Erkennung ────────────────────────────────────────────────────────
+function isLeasing(bt) {
+  return /leas/i.test(bt || '');
+}
+
+// ── Vertrag-Set (von API geladen) ─────────────────────────────────────────────
+let CONTRACT_SET = new Set();
+
+async function loadContracts() {
+  try {
+    const r = await fetch('/assets/contracts');
+    if (r.ok) {
+      const j = await r.json();
+      CONTRACT_SET = new Set(j.contracts || []);
+    }
+  } catch { /* Bridge nicht erreichbar → leeres Set */ }
+}
+
+// ── Drag-and-Drop Dropzone ────────────────────────────────────────────────────
+function buildDropZone(nr) {
+  const hasFile = CONTRACT_SET.has(String(nr));
+  if (hasFile) {
+    return `<div class="pdf-drop dz-has" data-nr="${esc(nr)}"
+      ondragover="dzOver(event,this)" ondragleave="dzLeave(this)" ondrop="dzDrop(event,this)"
+      onclick="dzOpen('${esc(nr)}')" title="Vertrag öffnen / neues PDF ablegen">
+      📄 Vertrag
+    </div>`;
+  }
+  return `<div class="pdf-drop" data-nr="${esc(nr)}"
+    ondragover="dzOver(event,this)" ondragleave="dzLeave(this)" ondrop="dzDrop(event,this)"
+    onclick="dzPickFile(this)" title="PDF-Vertrag hier ablegen oder klicken">
+    📎 Ablegen
+  </div>`;
+}
+
+function dzOver(e, el) { e.preventDefault(); el.classList.add('dz-over'); }
+function dzLeave(el)   { el.classList.remove('dz-over'); }
+
+function dzDrop(e, el) {
+  e.preventDefault();
+  el.classList.remove('dz-over');
+  const file = e.dataTransfer.files[0];
+  if (!file) return;
+  if (!file.name.toLowerCase().endsWith('.pdf')) {
+    alert('Nur PDF-Dateien erlaubt!'); return;
+  }
+  uploadContract(el.dataset.nr, file, el);
+}
+
+function dzPickFile(el) {
+  const inp = document.createElement('input');
+  inp.type = 'file'; inp.accept = '.pdf';
+  inp.onchange = () => { if (inp.files[0]) uploadContract(el.dataset.nr, inp.files[0], el); };
+  inp.click();
+}
+
+function dzOpen(nr) {
+  window.open(`/assets/${encodeURIComponent(nr)}/contract`, '_blank');
+}
+
+async function uploadContract(nr, file, el) {
+  el.classList.add('dz-uploading');
+  el.textContent = '⏳ Upload…';
+  const fd = new FormData();
+  fd.append('file', file, `${nr}.pdf`);
+  try {
+    const r = await fetch(`/assets/${encodeURIComponent(nr)}/contract`, { method:'POST', body: fd });
+    if (r.ok) {
+      CONTRACT_SET.add(String(nr));
+      el.outerHTML = buildDropZone(nr);
+    } else {
+      const j = await r.json().catch(() => ({}));
+      alert(`Fehler: ${j.detail || r.status}`);
+      el.classList.remove('dz-uploading');
+      el.innerHTML = '📎 Ablegen';
+    }
+  } catch(err) {
+    alert(`Upload fehlgeschlagen: ${err.message}`);
+    el.classList.remove('dz-uploading');
+    el.innerHTML = '📎 Ablegen';
+  }
+}
+
+// ── Historische Tabelle rendern & filtern ─────────────────────────────────────
+function renderHist(data) {
+  const tbody = document.getElementById('histBody');
+  tbody.innerHTML = '';
+  data.forEach((a, i) => {
+    const leas  = isLeasing(a.bt);
+    const stBadge = a.st === 'erledigt'
+      ? `<span class="s-ok">✓ Erledigt</span>`
+      : a.st === 'angelegt'
+        ? `<span class="s-ok" style="background:rgba(91,141,238,.18);color:var(--accent)">✓ Angelegt</span>`
+        : `<span class="s-pend">⚠ Offen</span>`;
+    const typBadge = leas
+      ? `<span class="typ-leasing">Leasing</span>`
+      : `<span class="typ-kauf">Kauf</span>`;
+    // PDF-Drop-Zone nur für Leasing-Assets mit einer echten AnlageNr.
+    const dzHtml = (leas && a.nr) ? buildDropZone(a.nr) : '<span style="color:var(--border)">–</span>';
+    const tr = document.createElement('tr');
+    tr.dataset.asset  = JSON.stringify(a);
+    tr.dataset.leasing = leas ? '1' : '0';
+    tr.innerHTML = `
+      <td class="num-col">${i+1}</td>
+      <td style="font-family:'Courier New',monospace;font-weight:700;color:var(--accent);text-align:center">${esc(a.nr)}</td>
+      <td style="text-align:center">${esc(a.k)}</td>
+      <td style="max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(a.d)}">${esc(a.d)}</td>
+      <td>${esc(a.bt)}</td>
+      <td>${esc(a.kv)}</td>
+      <td style="text-align:center">${esc(a.e)}</td>
+      <td>${esc(a.cc)}</td>
+      <td style="text-align:center">${esc(a.w)}</td>
+      <td>${esc(a.l)}</td>
+      <td style="max-width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(a.po)}">${esc(a.po)}</td>
+      <td style="text-align:center">${esc(a.ni)}</td>
+      <td style="text-align:center">${esc(a.nh)}</td>
+      <td style="text-align:center">${esc(a.qty)}</td>
+      <td class="out-status">${stBadge}</td>
+      <td style="text-align:center;font-size:10px;color:var(--muted)">${esc(a.ed)}</td>
+      <td style="text-align:center">${typBadge}</td>
+      <td style="text-align:center;padding:4px 6px">${dzHtml}</td>
+      <td style="text-align:center;white-space:nowrap">
+        <button class="hist-btn-template" title="Als Vorlage in Eingabetabelle übernehmen"
+          onclick="copyAsTemplate(this)">📋 Vorlage</button>
+        <button class="hist-btn-edit" title="Eintrag bearbeiten"
+          onclick="openEditModal('${esc(a.nr)}')">✏️</button>
+      </td>
+    `;
+    tbody.appendChild(tr);
+  });
+  document.getElementById('histCount').textContent = `${data.length} von ${EXISTING_ASSETS.length}`;
+}
+
+// Übernimmt alle Felder als neue Zeile in die Eingabetabelle oben
+function copyAsTemplate(btn) {
+  const tr  = btn.closest('tr');
+  const a   = JSON.parse(tr.dataset.asset || '{}');
+  // Aktivierungsdatum NICHT übernehmen (muss neu gesetzt werden)
+  addRow({
+    anlage_klasse: a.k  || '',
+    buchungstext:  a.bt || '',
+    kost_verantw:  a.kv || '',
+    anlage_bez:    a.d  || '',
+    aktiv_datum:   '',           // leer lassen – neues Datum
+    kostenstelle:  a.cc || '',
+    werk:          a.w  || '',
+    lieferant:     a.l  || '',
+    po:            a.po || '',
+    innen_auf:     a.ia || '',
+    nd_ifrs:       a.ni || '5',
+    nd_hgb:        a.nh || '5',
+    serien_nr:     '',           // neue Seriennummer
+    quantity:      a.qty|| '1',
+  });
+  // Scroll zur Eingabetabelle
+  document.getElementById('assetTable').scrollIntoView({behavior:'smooth', block:'center'});
+  // Kurzes visuelles Feedback auf dem Button
+  const orig = btn.textContent;
+  btn.textContent = '✓ Übernommen';
+  btn.style.color = 'var(--green)';
+  setTimeout(() => { btn.textContent = orig; btn.style.color = ''; }, 1800);
+  // Letzte Zeile kurz highlighten
+  const rows = document.querySelectorAll('#tableBody tr');
+  if (rows.length) {
+    const last = rows[rows.length - 1];
+    last.style.outline = '2px solid var(--accent)';
+    last.style.outlineOffset = '-1px';
+    setTimeout(() => { last.style.outline = ''; last.style.outlineOffset = ''; }, 2000);
+  }
+}
+
+let _typTab = 'all'; // 'all' | 'leasing' | 'kauf'
+
+function setTypTab(tab) {
+  _typTab = tab;
+  ['all','leas','kauf'].forEach(t => document.getElementById('tab_'+t)?.classList.remove('active'));
+  document.getElementById('tab_' + (tab === 'leasing' ? 'leas' : tab === 'kauf' ? 'kauf' : 'all'))?.classList.add('active');
+  filterHist();
+}
+
+function filterHist() {
+  const q  = (document.getElementById('histSearch')?.value || '').toLowerCase();
+  const fE = document.getElementById('flt_erledigt')?.checked;
+  const fA = document.getElementById('flt_angelegt')?.checked;
+  const fO = document.getElementById('flt_offen')?.checked;
+  const data = EXISTING_ASSETS.filter(a => {
+    if (a.st === 'erledigt' && !fE) return false;
+    if (a.st === 'angelegt' && !fA) return false;
+    if (a.st === 'offen'    && !fO) return false;
+    if (_typTab === 'leasing' && !isLeasing(a.bt)) return false;
+    if (_typTab === 'kauf'    &&  isLeasing(a.bt)) return false;
+    if (!q) return true;
+    return (a.nr+a.d+a.bt+a.kv+a.cc+a.l+a.po+a.sn).toLowerCase().includes(q);
+  });
+  renderHist(data);
+}
+
+// ── Edit-Modal ────────────────────────────────────────────────────────────────
+function openEditModal(nr) {
+  const idx = EXISTING_ASSETS.findIndex(a => a.nr === nr);
+  if (idx < 0) return;
+  const a = EXISTING_ASSETS[idx];
+  document.getElementById('em_idx').value      = idx;
+  document.getElementById('em_nr').value       = a.nr  || '';
+  document.getElementById('em_nr_badge').textContent = a.nr || '–';
+  document.getElementById('em_k').value        = a.k   || '';
+  document.getElementById('em_bt').value       = a.bt  || '';
+  document.getElementById('em_kv').value       = a.kv  || '';
+  document.getElementById('em_d').value        = a.d   || '';
+  document.getElementById('em_e').value        = a.e   || '';
+  document.getElementById('em_cc').value       = a.cc  || '';
+  document.getElementById('em_w').value        = a.w   || '';
+  document.getElementById('em_l').value        = a.l   || '';
+  document.getElementById('em_po').value       = a.po  || '';
+  document.getElementById('em_ia').value       = a.ia  || '';
+  document.getElementById('em_ni').value       = a.ni  || '';
+  document.getElementById('em_nh').value       = a.nh  || '';
+  document.getElementById('em_sn').value       = a.sn  || '';
+  document.getElementById('em_qty').value      = a.qty || '1';
+  document.getElementById('em_st').value       = a.st  || 'angelegt';
+  document.getElementById('em_ed').value       = a.ed  || '';
+  document.getElementById('editModal').classList.add('open');
+}
+
+function closeEditModal() {
+  document.getElementById('editModal').classList.remove('open');
+}
+
+function saveEditModal() {
+  const idx = parseInt(document.getElementById('em_idx').value, 10);
+  if (isNaN(idx) || idx < 0) return;
+  const a = EXISTING_ASSETS[idx];
+  a.k   = document.getElementById('em_k').value.trim();
+  a.bt  = document.getElementById('em_bt').value.trim();
+  a.kv  = document.getElementById('em_kv').value.trim();
+  a.d   = document.getElementById('em_d').value.trim();
+  a.e   = document.getElementById('em_e').value.trim();
+  a.cc  = document.getElementById('em_cc').value.trim();
+  a.w   = document.getElementById('em_w').value.trim();
+  a.l   = document.getElementById('em_l').value.trim();
+  a.po  = document.getElementById('em_po').value.trim();
+  a.ia  = document.getElementById('em_ia').value.trim();
+  a.ni  = document.getElementById('em_ni').value.trim();
+  a.nh  = document.getElementById('em_nh').value.trim();
+  a.sn  = document.getElementById('em_sn').value.trim();
+  a.qty = document.getElementById('em_qty').value.trim();
+  a.st  = document.getElementById('em_st').value;
+  a.ed  = document.getElementById('em_ed').value.trim();
+  EXISTING_ASSETS[idx] = a;
+  closeEditModal();
+  filterHist();
+  showSaveToast('Eintrag gespeichert', true);
+}
+
+// Escape-Taste schließt Edit-Modal
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && document.getElementById('editModal').classList.contains('open')) {
+    closeEditModal();
+  }
+});
+</script>
+
+<!-- ── Edit-Modal ──────────────────────────────────────────────────────────── -->
+<div id="editModal">
+  <div id="editModalBox">
+    <input type="hidden" id="em_idx">
+
+    <!-- Header -->
+    <div id="emHeader">
+      <h3>✏️ Anlage bearbeiten</h3>
+      <div style="display:flex;align-items:center;gap:10px">
+        <span class="em-nr-badge" id="em_nr_badge">–</span>
+        <button id="emClose" onclick="closeEditModal()" title="Schließen">✕</button>
+      </div>
+    </div>
+
+    <!-- Body -->
+    <div id="emBody">
+      <input type="hidden" id="em_nr">
+
+      <!-- Abschnitt: Stammdaten -->
+      <div class="em-section">
+        <div class="em-section-title">Stammdaten</div>
+        <div class="em-grid">
+          <div class="em-field em-2col">
+            <span>Anlage Bezeichnung</span>
+            <input id="em_d">
+          </div>
+          <div class="em-field">
+            <span>Status</span>
+            <select id="em_st">
+              <option value="offen">Offen</option>
+              <option value="angelegt">Angelegt</option>
+              <option value="erledigt">Erledigt</option>
+            </select>
+          </div>
+          <div class="em-field">
+            <span>Buchungstext</span>
+            <input id="em_bt">
+          </div>
+          <div class="em-field">
+            <span>Kost. Verantw.</span>
+            <input id="em_kv">
+          </div>
+          <div class="em-field">
+            <span>Anlage Klasse</span>
+            <input id="em_k">
+          </div>
+          <div class="em-field">
+            <span>Aktivierungsdatum</span>
+            <input id="em_e" placeholder="TT.MM.JJJJ">
+          </div>
+          <div class="em-field">
+            <span>Erledigt am</span>
+            <input id="em_ed" placeholder="TT.MM.JJJJ">
+          </div>
+        </div>
+      </div>
+
+      <!-- Abschnitt: Buchung -->
+      <div class="em-section">
+        <div class="em-section-title">Buchung</div>
+        <div class="em-grid">
+          <div class="em-field">
+            <span>Cost Center</span>
+            <input id="em_cc">
+          </div>
+          <div class="em-field">
+            <span>Plant</span>
+            <input id="em_w">
+          </div>
+          <div class="em-field">
+            <span>Lieferant</span>
+            <input id="em_l">
+          </div>
+          <div class="em-field">
+            <span>PO / Hersteller</span>
+            <input id="em_po">
+          </div>
+          <div class="em-field">
+            <span>Inter Order</span>
+            <input id="em_ia">
+          </div>
+          <div class="em-field">
+            <!-- leer, Grid-Ausgleich -->
+          </div>
+        </div>
+      </div>
+
+      <!-- Abschnitt: Technische Daten -->
+      <div class="em-section" style="margin-bottom:0">
+        <div class="em-section-title">Technische Daten</div>
+        <div class="em-grid">
+          <div class="em-field em-2col">
+            <span>Serien-Nr.</span>
+            <input id="em_sn">
+          </div>
+          <div class="em-field">
+            <span>Qty</span>
+            <input id="em_qty">
+          </div>
+          <div class="em-field">
+            <span>ND-IFRS (Jahre)</span>
+            <input id="em_ni">
+          </div>
+          <div class="em-field">
+            <span>ND-HGB (Jahre)</span>
+            <input id="em_nh">
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Footer -->
+    <div id="emFooter">
+      <button id="emBtnCancel" onclick="closeEditModal()">Abbrechen</button>
+      <button id="emBtnSave"   onclick="saveEditModal()">💾 Speichern</button>
+    </div>
+  </div>
+</div>
+</body>
+</html>

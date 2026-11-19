@@ -4,6 +4,28 @@ REM Erforderlich: Python 3.10+ installiert und im PATH.
 
 cd /d "%~dp0orchestrator"
 
+REM ----- 0. Pruefen, ob der Orchestrator bereits laeuft (z.B. durch Autostart-Task) -----
+powershell -NoProfile -Command "(Test-NetConnection -ComputerName localhost -Port 8000 -WarningAction SilentlyContinue).TcpTestSucceeded" | findstr /i "True" >nul
+if not errorlevel 1 (
+    echo.
+    echo  ============================================================
+    echo   Der Orchestrator laeuft bereits auf Port 8000!
+    echo   ^(sehr wahrscheinlich automatisch beim Windows-Login gestartet^)
+    echo.
+    echo   Einfach im Browser oeffnen:
+    echo   https://localhost:8000/cockpit/startseite.html
+    echo.
+    echo   Falls du ihn wirklich NEU starten willst:
+    echo     1. Laufenden Prozess beenden ^(Task-Manager -^> python.exe^)
+    echo        oder den Task "YCONN_Orchestrator" im Task Scheduler
+    echo        kurz deaktivieren.
+    echo     2. Dieses Fenster erneut starten.
+    echo  ============================================================
+    echo.
+    pause
+    exit /b 0
+)
+
 REM ----- 1. Python finden -----
 where python >nul 2>nul
 if errorlevel 1 (
@@ -59,9 +81,9 @@ if exist "__pycache__\main.cpython-*.pyc" (
 )
 
 echo.
-echo === Orchestrator startet auf http://localhost:8000 ===
-echo === API-Doku:    http://localhost:8000/docs ===
+echo === Orchestrator startet auf https://localhost:8000 ===
+echo === API-Doku:    https://localhost:8000/docs ===
 echo === Strg+C zum Stoppen ===
 echo.
-".venv\Scripts\python.exe" -m uvicorn main:app --reload --port 8000
+".venv\Scripts\python.exe" -m uvicorn main:app --host 0.0.0.0 --port 8000 --ssl-keyfile ..\key.pem --ssl-certfile ..\cert.pem
 pause

@@ -1,0 +1,1543 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Customer Overdue — YCONN</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script>
+if (location.protocol === 'file:') {
+  var _fn = (location.pathname.split('/').pop() || location.pathname.split('\\').pop());
+  location.replace('http://localhost:8000/cockpit/' + _fn + location.search + location.hash);
+}
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<!-- ExcelJS: used only for the styled multi-tab report export (exportFullExcel) — SheetJS above
+     stays in use for the KAM-Import. ExcelJS supports cell styling/fills/images; the free SheetJS build does not. -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg:#0d1117; --bg2:#161b22; --bg3:#21262d;
+  --border:#30363d; --text:#e6edf3; --muted:#8b949e;
+  --accent:#1f6feb; --ok:#10b981; --warn:#f59e0b; --err:#ef4444;
+  --rp:#14b8a6; --rp-dark:#0f766e;
+  --d30:#34d399; --d60:#2dd4bf; --d90:#38bdf8; --d180:#3b82f6; --d180p:#1e40af;
+}
+html,body { background:#0a1628; color:var(--text);
+  font-family:-apple-system,"Segoe UI",Roboto,sans-serif;
+  font-size:14px; line-height:1.5; min-height:100vh; }
+body::before {
+  content:''; position:fixed; inset:0; z-index:0; pointer-events:none;
+  background:
+    radial-gradient(ellipse 80% 50% at 20% 10%,rgba(20,184,166,.09) 0%,transparent 60%),
+    radial-gradient(ellipse 60% 40% at 80% 80%,rgba(10,40,100,.2) 0%,transparent 55%),
+    #0a1628;
+}
+.wrap { max-width:1800px; margin:0 auto; padding:24px 28px; position:relative; z-index:1; }
+
+/* ── Header ── */
+.page-header {
+  display:flex; align-items:center; gap:14px; flex-wrap:wrap;
+  margin-bottom:24px; padding-bottom:18px; position:relative;
+  border-bottom:1px solid rgba(48,54,61,.6);
+}
+.page-header::after {
+  content:''; position:absolute; bottom:-1px; left:0; right:0; height:1px;
+  background:linear-gradient(90deg,transparent,rgba(20,184,166,.5) 40%,rgba(31,111,235,.4) 70%,transparent);
+}
+.hdr-icon { width:40px; height:40px; border-radius:12px; flex-shrink:0;
+  display:flex; align-items:center; justify-content:center; font-size:20px;
+  background:linear-gradient(135deg,#0f766e,#14b8a6); }
+.hdr-title  { font-size:19px; font-weight:700; letter-spacing:-.3px; }
+.hdr-sub    { font-size:11px; color:var(--muted); margin-top:1px; }
+.hdr-spacer { flex:1; }
+.hdr-stichtag { font-size:12px; color:var(--muted); display:flex; align-items:center; gap:6px; }
+
+/* ── Import Panel ── */
+.import-panel {
+  background:var(--bg2); border:1px solid var(--border); border-radius:14px;
+  padding:20px 24px; margin-bottom:20px;
+}
+.import-toggle {
+  display:flex; align-items:center; gap:10px; cursor:pointer; user-select:none;
+}
+.import-toggle-icon { font-size:16px; transition:transform .2s; }
+.import-toggle-icon.open { transform:rotate(90deg); }
+.import-title { font-size:14px; font-weight:700; color:var(--rp); }
+.import-body { margin-top:18px; }
+.form-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)) auto; gap:14px 20px; align-items:end; }
+.form-group { display:flex; flex-direction:column; gap:5px; }
+.form-label { font-size:11px; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:.06em; }
+.form-input, .form-select {
+  padding:8px 12px; border-radius:8px; border:1px solid var(--border);
+  background:var(--bg3); color:var(--text); font-size:13px; transition:border-color .15s;
+}
+.form-input:focus, .form-select:focus { outline:none; border-color:var(--rp); }
+
+.bukrs-grid {
+  display:flex; flex-wrap:wrap; gap:8px; padding:10px;
+  background:var(--bg3); border:1px solid var(--border); border-radius:8px;
+}
+.bukrs-chip {
+  display:flex; align-items:center; gap:5px;
+  padding:4px 12px; border-radius:999px; font-size:11px; font-weight:700;
+  border:1px solid var(--border); background:var(--bg2); cursor:pointer;
+  transition:all .15s; user-select:none;
+}
+.bukrs-chip.sel { background:rgba(20,184,166,.18); border-color:var(--rp); color:var(--rp); }
+.bukrs-chip.sel-all { background:rgba(31,111,235,.18); border-color:#388bfd; color:#79b8ff; }
+
+/* ── Buttons ── */
+.btn {
+  padding:9px 18px; border-radius:8px; border:none; font-size:13px; font-weight:600;
+  cursor:pointer; display:inline-flex; align-items:center; gap:7px; transition:all .15s; white-space:nowrap;
+}
+.btn-primary { background:var(--rp); color:#fff; }
+.btn-primary:hover { background:#0d9488; }
+.btn-primary:disabled { opacity:.5; cursor:not-allowed; }
+.btn-outline { background:transparent; color:var(--text); border:1px solid var(--border); }
+.btn-outline:hover { border-color:var(--rp); color:var(--rp); }
+.btn-sm { padding:5px 12px; font-size:12px; }
+.btn-ok { background:rgba(16,185,129,.15); color:var(--ok); border:1px solid rgba(16,185,129,.3); }
+.btn-ok:hover { background:rgba(16,185,129,.25); }
+.btn-danger { background:rgba(239,68,68,.12); color:var(--err); border:1px solid rgba(239,68,68,.25); }
+.btn-danger:hover { background:rgba(239,68,68,.22); }
+
+/* ── Run Selector ── */
+.run-bar {
+  display:flex; align-items:center; gap:10px; margin-bottom:18px; flex-wrap:wrap;
+}
+.run-bar label { font-size:12px; font-weight:700; color:var(--muted); }
+
+/* ── Tabs ── */
+.tab-bar {
+  display:flex; gap:0; border-bottom:2px solid var(--border); margin-bottom:20px;
+}
+.tab-btn {
+  padding:10px 26px; font-size:13px; font-weight:600; cursor:pointer;
+  border:none; background:none; color:var(--muted);
+  border-bottom:3px solid transparent; margin-bottom:-2px; transition:all .15s;
+}
+.tab-btn.active { color:var(--rp); border-bottom-color:var(--rp); }
+.tab-btn:hover:not(.active) { color:var(--text); }
+.tab-pane { display:none; }
+.tab-pane.active { display:block; }
+
+/* ── KPI Cards ── */
+.kpi-row { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:14px; margin-bottom:22px; }
+.kpi-card {
+  background:var(--bg2); border:1px solid var(--border); border-radius:12px; padding:16px 20px;
+}
+.kpi-label { font-size:11px; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:.06em; }
+.kpi-val   { font-size:22px; font-weight:800; margin-top:4px; }
+.kpi-sub   { font-size:11px; color:var(--muted); margin-top:2px; }
+.kpi-d30   { color:var(--d30); }
+.kpi-d60   { color:var(--d60); }
+.kpi-d90   { color:var(--d90); }
+.kpi-d180  { color:var(--d180); }
+.kpi-d180p { color:var(--d180p); }
+
+/* ── Chart ── */
+.chart-box {
+  background:var(--bg2); border:1px solid var(--border); border-radius:14px;
+  padding:24px; margin-bottom:20px; position:relative;
+}
+.chart-title { font-size:14px; font-weight:700; margin-bottom:18px; color:var(--text); }
+.chart-wrap  { height:320px; position:relative; }
+
+/* ── Tables ── */
+.table-card {
+  background:var(--bg2); border:1px solid var(--border); border-radius:14px; overflow:hidden;
+}
+.table-toolbar {
+  padding:14px 18px; display:flex; align-items:center; gap:10px; flex-wrap:wrap;
+  border-bottom:1px solid var(--border);
+}
+.filter-input {
+  padding:7px 12px; border-radius:8px; border:1px solid var(--border);
+  background:var(--bg3); color:var(--text); font-size:12px; width:220px; transition:border-color .15s;
+}
+.filter-input:focus { outline:none; border-color:var(--rp); }
+.table-wrap { overflow-x:auto; max-height:620px; overflow-y:auto; }
+table { border-collapse:collapse; width:100%; min-width:900px; }
+thead th {
+  background:var(--bg3); padding:9px 12px; text-align:left;
+  font-size:11px; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:.06em;
+  white-space:nowrap; position:sticky; top:0; z-index:2; border-bottom:1px solid var(--border);
+  cursor:pointer; user-select:none;
+}
+thead th:hover { color:var(--text); }
+thead th .sort-arrow { margin-left:4px; opacity:.4; }
+thead th.sorted .sort-arrow { opacity:1; color:var(--rp); }
+tbody tr { border-bottom:1px solid rgba(48,54,61,.5); transition:background .1s; }
+tbody tr:hover { background:rgba(31,111,235,.06); }
+tbody td { padding:8px 12px; font-size:12px; vertical-align:middle; }
+.num { text-align:right; font-variant-numeric:tabular-nums; }
+.eur { font-weight:600; }
+.badge {
+  display:inline-block; padding:2px 8px; border-radius:999px; font-size:10px; font-weight:700;
+  white-space:nowrap;
+}
+.badge-ok    { background:rgba(16,185,129,.15); color:var(--ok);   border:1px solid rgba(16,185,129,.3); }
+.badge-d30   { background:rgba(52,211,153,.15); color:var(--d30);  border:1px solid rgba(52,211,153,.3); }
+.badge-d60   { background:rgba(45,212,191,.15); color:var(--d60);  border:1px solid rgba(45,212,191,.3); }
+.badge-d90   { background:rgba(56,189,248,.15); color:var(--d90);  border:1px solid rgba(56,189,248,.3); }
+.badge-d180  { background:rgba(59,130,246,.15); color:#93c5fd;      border:1px solid rgba(59,130,246,.3); }
+.badge-d180p { background:rgba(30,64,175,.3);   color:#bfdbfe;      border:1px solid rgba(30,64,175,.5); }
+.text-muted { color:var(--muted); }
+
+/* ── Summary editable cells ── */
+.edit-cell { position:relative; }
+.edit-cell input, .edit-cell textarea {
+  width:100%; background:transparent; border:none; border-bottom:1px solid transparent;
+  color:var(--text); font-size:12px; font-family:inherit; resize:none; padding:1px 2px;
+  transition:border-color .15s;
+}
+.edit-cell input:focus, .edit-cell textarea:focus {
+  outline:none; border-bottom-color:var(--rp); background:rgba(20,184,166,.06);
+  border-radius:3px 3px 0 0;
+}
+.save-indicator { font-size:10px; color:var(--ok); display:none; }
+.save-indicator.show { display:inline; }
+
+/* ── Progress / Spinner ── */
+.spinner {
+  display:inline-block; width:16px; height:16px; border:2px solid rgba(20,184,166,.3);
+  border-top-color:var(--rp); border-radius:50%; animation:spin .7s linear infinite;
+}
+@keyframes spin { to { transform:rotate(360deg); } }
+.toast {
+  position:fixed; bottom:28px; right:28px; z-index:999;
+  padding:12px 20px; border-radius:10px; font-size:13px; font-weight:600;
+  border:1px solid; animation:fadeUp .25s ease; max-width:360px;
+}
+@keyframes fadeUp { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:none; } }
+.toast-ok  { background:#0f2d1e; border-color:rgba(16,185,129,.4); color:var(--ok); }
+.toast-err { background:#2d0f0f; border-color:rgba(239,68,68,.4);  color:var(--err); }
+.toast-warn{ background:#2d2410; border-color:rgba(245,158,11,.4); color:var(--warn); }
+.no-data { padding:48px; text-align:center; color:var(--muted); font-size:13px; }
+
+/* ── KAM Panel ── */
+.kam-panel {
+  background:var(--bg2); border:1px solid var(--border); border-radius:14px; padding:20px; margin-top:20px;
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<!-- ── Header ── -->
+<div class="page-header">
+  <div class="hdr-icon">📊</div>
+  <div>
+    <div class="hdr-title">Customer Overdue</div>
+    <div class="hdr-sub">Überfällige Debitorenposten · BAPI_AR_ACC_GETOPENITEMS · Fälligkeit via NETDUEDATE / BSLINE_DATE</div>
+  </div>
+  <div class="hdr-spacer"></div>
+  <div class="hdr-stichtag" id="hdrStichtag"></div>
+  <a href="/" style="color:var(--muted);font-size:12px;text-decoration:none;">← Startseite</a>
+</div>
+
+<!-- ── Import Panel ── -->
+<div class="import-panel">
+  <div class="import-toggle" onclick="toggleImport()">
+    <span class="import-toggle-icon" id="importArrow">▶</span>
+    <span class="import-title">📥 SAP Import (BAPI_AR_ACC_GETOPENITEMS)</span>
+    <span id="importStatus" style="margin-left:auto;font-size:11px;color:var(--muted);"></span>
+  </div>
+  <div class="import-body" id="importBody" style="display:none;">
+    <div class="form-grid">
+      <div class="form-group">
+        <label class="form-label">Stichtag</label>
+        <input type="date" class="form-input" id="keyDateInput">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Belegsalter (Monate)</label>
+        <select class="form-select" id="monthsBack">
+          <option value="12">12 Monate</option>
+          <option value="24">24 Monate</option>
+          <option value="36" selected>36 Monate</option>
+          <option value="48">48 Monate</option>
+        </select>
+      </div>
+      <div class="form-group" style="align-self:end;">
+        <button class="btn btn-primary" id="btnImport" onclick="startImport()">
+          <span class="spinner" id="importSpinner" style="display:none;"></span>
+          📥 SAP Import
+        </button>
+      </div>
+    </div>
+
+    <div style="margin-top:18px; border-top:1px solid var(--border); padding-top:16px;">
+      <div class="form-label" style="margin-bottom:8px;">Gespeicherte Runs laden</div>
+      <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+        <select class="form-select" id="runSelect" style="min-width:280px;" onchange="loadRun(this.value)">
+          <option value="">— Run wählen —</option>
+        </select>
+        <button class="btn btn-outline btn-sm" onclick="deleteRun()">🗑 Löschen</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── KPI Row ── -->
+<div class="kpi-row" id="kpiRow" style="display:none;">
+  <div class="kpi-card">
+    <div class="kpi-label">Total Offen</div>
+    <div class="kpi-val" id="kpiTotal" style="color:var(--text);">—</div>
+    <div class="kpi-sub" id="kpiCount">— Posten</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">&lt; 30 Tage</div>
+    <div class="kpi-val kpi-d30" id="kpiD30">—</div>
+    <div class="kpi-sub kpi-d30" id="kpiD30p"></div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">30–59 Tage</div>
+    <div class="kpi-val kpi-d60" id="kpiD60">—</div>
+    <div class="kpi-sub kpi-d60" id="kpiD60p"></div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">60–89 Tage</div>
+    <div class="kpi-val kpi-d90" id="kpiD90">—</div>
+    <div class="kpi-sub kpi-d90" id="kpiD90p"></div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">90–179 Tage</div>
+    <div class="kpi-val kpi-d180" id="kpiD180">—</div>
+    <div class="kpi-sub kpi-d180" id="kpiD180p"></div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">≥ 180 Tage</div>
+    <div class="kpi-val kpi-d180p" id="kpiD180P">—</div>
+    <div class="kpi-sub kpi-d180p" id="kpiD180Pp"></div>
+  </div>
+</div>
+
+<!-- ── Buchungskreis Filter ── -->
+<div id="bukrsFilterRow" style="display:none;margin-bottom:16px;">
+  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+              background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:10px 16px;">
+    <span style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;
+                 letter-spacing:.06em;white-space:nowrap;">Gesellschaft:</span>
+    <div style="display:flex;flex-wrap:wrap;gap:6px;" id="bukrsFilterChips"></div>
+    <label style="display:flex;align-items:center;gap:7px;margin-left:auto;cursor:pointer;
+                  font-size:11px;font-weight:700;color:var(--muted);white-space:nowrap;
+                  padding:4px 12px;border-radius:999px;border:1px solid var(--border);
+                  background:var(--bg3);"
+           title="Intercompany-Forderungen (Kundenname enthält „CATENSYS“) aus KPIs, Tabellen und Diagramm ausblenden">
+      <input type="checkbox" id="icExcludeToggle" onchange="toggleIcExclusion()"
+             style="width:14px;height:14px;cursor:pointer;accent-color:var(--rp);">
+      🏢 IC-Kunden ausschließen (Catensys)
+    </label>
+  </div>
+</div>
+
+<!-- ── Tabs ── -->
+<div class="tab-bar">
+  <button class="tab-btn active" onclick="switchTab('trend',this)">📈 Overdue Trend</button>
+  <button class="tab-btn" onclick="switchTab('items',this)">📋 Customer Open Items</button>
+  <button class="tab-btn" onclick="switchTab('summary',this)">📊 Summary &amp; Actions</button>
+  <button class="tab-btn" onclick="switchTab('kam',this)">👤 KAM-Liste</button>
+</div>
+
+<!-- ════════════ TAB: TREND ════════════ -->
+<div class="tab-pane active" id="tab-trend">
+  <div class="chart-box">
+    <div class="chart-title">Overdue Trend — Überfällige Beträge je Stichtag</div>
+    <div class="chart-wrap"><canvas id="trendChart"></canvas></div>
+  </div>
+  <div class="chart-box">
+    <div class="chart-title">Overdue nach Altersklasse (aktueller Run)</div>
+    <div class="chart-wrap"><canvas id="bucketChart"></canvas></div>
+  </div>
+</div>
+
+<!-- ════════════ TAB: OPEN ITEMS ════════════ -->
+<div class="tab-pane" id="tab-items">
+  <div class="table-card">
+    <div class="table-toolbar">
+      <input class="filter-input" id="itemFilter" placeholder="🔍 Debitor / Belegnr / KAM …" oninput="filterItems()">
+      <select class="form-select" id="itemBucketFilter" style="width:160px;" onchange="filterItems()">
+        <option value="">Alle Altersklassen</option>
+        <option value="ok">Nicht fällig</option>
+        <option value="d30">&lt; 30 Tage</option>
+        <option value="d60">30–59 Tage</option>
+        <option value="d90">60–89 Tage</option>
+        <option value="d180">90–179 Tage</option>
+        <option value="d180p">≥ 180 Tage</option>
+      </select>
+      <select class="form-select" id="itemKamFilter" style="width:160px;" onchange="filterItems()">
+        <option value="">Alle KAM</option>
+      </select>
+      <span id="itemCount" style="font-size:12px;color:var(--muted);margin-left:auto;"></span>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th onclick="sortItems('bukrs')">BuKr <span class="sort-arrow">↕</span></th>
+            <th onclick="sortItems('kunnr')">Deb.Nr <span class="sort-arrow">↕</span></th>
+            <th onclick="sortItems('customer_name')">Kundenname <span class="sort-arrow">↕</span></th>
+            <th onclick="sortItems('kam')">KAM <span class="sort-arrow">↕</span></th>
+            <th onclick="sortItems('bldat')">Belegdatum <span class="sort-arrow">↕</span></th>
+            <th onclick="sortItems('faedt')">Fällig am <span class="sort-arrow">↕</span></th>
+            <th onclick="sortItems('days')" class="num">Tage üf. <span class="sort-arrow">↕</span></th>
+            <th onclick="sortItems('belnr')">Belegnr <span class="sort-arrow">↕</span></th>
+            <th onclick="sortItems('xblnr')">Rechnungsnr <span class="sort-arrow">↕</span></th>
+            <th onclick="sortItems('rebzg')">DU-Nr <span class="sort-arrow">↕</span></th>
+            <th onclick="sortItems('wrbtr')" class="num">Betrag <span class="sort-arrow">↕</span></th>
+            <th>Cur</th>
+            <th>Status</th>
+            <th style="min-width:160px;">Kommentar</th>
+            <th style="min-width:120px;">Verantwortlicher</th>
+            <th style="min-width:90px;">Deadline</th>
+            <th style="min-width:180px;">Maßnahmen</th>
+          </tr>
+        </thead>
+        <tbody id="itemsBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- ════════════ TAB: SUMMARY ════════════ -->
+<div class="tab-pane" id="tab-summary">
+  <div class="table-card">
+    <div class="table-toolbar">
+      <input class="filter-input" id="sumFilter" placeholder="🔍 Debitor / KAM …" oninput="filterSummary()">
+      <select class="form-select" id="sumKamFilter" style="width:160px;" onchange="filterSummary()">
+        <option value="">Alle KAM</option>
+      </select>
+      <span id="sumCount" style="font-size:12px;color:var(--muted);margin-left:auto;"></span>
+      <button class="btn btn-outline btn-sm" onclick="exportFullExcel()">⬇ Export Excel (3 Tabs)</button>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th onclick="sortSummary('kunnr')">Deb.Nr <span class="sort-arrow">↕</span></th>
+            <th onclick="sortSummary('customer_name')">Kundenname <span class="sort-arrow">↕</span></th>
+            <th onclick="sortSummary('kam')">KAM <span class="sort-arrow">↕</span></th>
+            <th onclick="sortSummary('total')" class="num">Gesamt <span class="sort-arrow">↕</span></th>
+            <th onclick="sortSummary('d30')" class="num">&lt;30 <span class="sort-arrow">↕</span></th>
+            <th onclick="sortSummary('d60')" class="num">30–59 <span class="sort-arrow">↕</span></th>
+            <th onclick="sortSummary('d90')" class="num">60–89 <span class="sort-arrow">↕</span></th>
+            <th onclick="sortSummary('d180')" class="num">90–179 <span class="sort-arrow">↕</span></th>
+            <th onclick="sortSummary('d180p')" class="num">≥180 <span class="sort-arrow">↕</span></th>
+            <th style="min-width:160px;">Kommentar</th>
+            <th style="min-width:120px;">Verantwortlicher</th>
+            <th style="min-width:90px;">Deadline</th>
+            <th style="min-width:180px;">Maßnahmen</th>
+          </tr>
+        </thead>
+        <tbody id="sumBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- ════════════ TAB: KAM ════════════ -->
+<div class="tab-pane" id="tab-kam">
+  <!-- Excel-Import Banner -->
+  <div style="background:rgba(20,184,166,.08);border:1px solid rgba(20,184,166,.3);
+              border-radius:8px;padding:12px 16px;margin-bottom:12px;display:flex;
+              align-items:center;gap:12px;flex-wrap:wrap;">
+    <span style="font-size:13px;font-weight:600;color:var(--rp);">📋 iKAM-Liste aus Excel importieren</span>
+    <span style="font-size:12px;color:var(--muted);flex:1;">
+      Excel mit Sheet "iKAM-List" (Spalten: KUNNR, Name, Land, KAM, Account, Gruppe, Kommentar)
+    </span>
+    <label style="cursor:pointer;">
+      <input type="file" id="kamExcelFile" accept=".xlsx,.xlsm,.xls" style="display:none"
+             onchange="importKamFromExcel(this)">
+      <span class="btn btn-primary btn-sm" onclick="document.getElementById('kamExcelFile').click()">
+        📂 Excel laden &amp; importieren
+      </span>
+    </label>
+    <span id="kamImportStatus" style="font-size:12px;color:var(--ok);display:none;"></span>
+  </div>
+  <div class="table-card">
+    <div class="table-toolbar">
+      <input class="filter-input" id="kamFilter" placeholder="🔍 Kunnr / Name / KAM …" oninput="filterKam()">
+      <button class="btn btn-primary btn-sm" onclick="openKamAdd()">+ KAM hinzufügen</button>
+      <span id="kamCount" style="font-size:12px;color:var(--muted);margin-left:auto;"></span>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Deb.Nr (KUNNR)</th>
+            <th>Kundenname</th>
+            <th>Land</th>
+            <th>KAM</th>
+            <th>Account</th>
+            <th>Gruppe</th>
+            <th>Kommentar</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody id="kamBody"></tbody>
+      </table>
+    </div>
+  </div>
+  <!-- KAM Add/Edit Form -->
+  <div class="kam-panel" id="kamForm" style="display:none;">
+    <div style="font-size:14px;font-weight:700;margin-bottom:14px;color:var(--rp);" id="kamFormTitle">KAM hinzufügen</div>
+    <div class="form-grid" style="grid-template-columns:repeat(3,1fr);gap:14px;">
+      <div class="form-group">
+        <label class="form-label">Kundennr (KUNNR)</label>
+        <input class="form-input" id="kamKunnr" placeholder="z.B. 0000001234">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Kundenname</label>
+        <input class="form-input" id="kamName" placeholder="Firmenname">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Land</label>
+        <input class="form-input" id="kamLand" placeholder="DE" maxlength="3" style="width:80px;">
+      </div>
+      <div class="form-group">
+        <label class="form-label">KAM Name</label>
+        <input class="form-input" id="kamKamName" placeholder="Vorname Nachname">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Account</label>
+        <input class="form-input" id="kamAccount" placeholder="z.B. Catensys DE">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Gruppe</label>
+        <input class="form-input" id="kamGroup" placeholder="z.B. Tier 1">
+      </div>
+      <div class="form-group" style="grid-column:1/-1;">
+        <label class="form-label">Kommentar</label>
+        <input class="form-input" id="kamComment">
+      </div>
+    </div>
+    <div style="margin-top:14px;display:flex;gap:10px;">
+      <button class="btn btn-primary" onclick="saveKam()">💾 Speichern</button>
+      <button class="btn btn-outline" onclick="cancelKam()">Abbrechen</button>
+    </div>
+  </div>
+</div>
+
+</div><!-- /wrap -->
+
+<script>
+const API = 'http://localhost:8000';
+
+// ── State ──────────────────────────────────────────────────────────────────
+let currentItems = [];      // raw open items from current run
+let currentSummary = [];    // per-customer aggregated
+let currentKam = [];        // KAM list
+let trendChart, bucketChart;
+let sortItemsKey = 'days'; let sortItemsAsc = false;
+let sortSumKey = 'd180p';   let sortSumAsc  = false;
+let currentRunId = 0;
+let currentBukrsFilter = ''; // '' = alle Buchungskreise anzeigen
+let icExcluded = false; // IC-Kunden (Catensys-Konzern) ausgeschlossen? Default: aus
+let currentTrendData = []; // zuletzt geladene Trend-Datenpunkte (für Excel-Export)
+
+const BUKRS_MAP = {
+  '0435':'DE', '0334':'FR', '0436':'CN', '0437':'SK',
+  '0438':'KR', '0439':'IN', '0440':'US', '0441':'JP',
+};
+const BUKRS_LIST = Object.keys(BUKRS_MAP);
+
+// ── Init ───────────────────────────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', async () => {
+  // Set default key_date to today
+  document.getElementById('keyDateInput').value = new Date().toISOString().slice(0,10);
+  // Buchungskreis filter chips
+  buildBukrsFilterChips();
+  await Promise.all([loadRuns(), loadKam()]);
+  await loadTrend();
+});
+
+function buildBukrsFilterChips() {
+  const container = document.getElementById('bukrsFilterChips');
+  container.innerHTML = '';
+  const allChip = document.createElement('div');
+  allChip.className = 'bukrs-chip sel-all sel';
+  allChip.dataset.bukrs = '';
+  allChip.textContent = '⊕ Alle';
+  allChip.onclick = () => setBukrsFilter('');
+  container.appendChild(allChip);
+  BUKRS_LIST.forEach(bk => {
+    const c = document.createElement('div');
+    c.className = 'bukrs-chip';
+    c.dataset.bukrs = bk;
+    c.textContent = `${bk} (${BUKRS_MAP[bk]})`;
+    c.onclick = () => setBukrsFilter(bk);
+    container.appendChild(c);
+  });
+}
+
+function setBukrsFilter(bk) {
+  currentBukrsFilter = bk;
+  document.querySelectorAll('#bukrsFilterChips .bukrs-chip').forEach(c => {
+    const cBk = c.dataset.bukrs;
+    if (bk === '') {
+      // "Alle" active
+      const isAll = cBk === '';
+      c.classList.toggle('sel', isAll);
+      c.classList.toggle('sel-all', isAll);
+    } else {
+      c.classList.remove('sel-all');
+      c.classList.toggle('sel', cBk === bk);
+    }
+  });
+  updateKpis();
+  renderItems();
+  renderSummary();
+  buildBucketChart();
+}
+
+// IC-Kunden = Catensys-Konzerngesellschaften (Intercompany-Forderungen).
+// Erkennung bewusst über den Kundennamen (enthält "CATENSYS"), nicht über das
+// SAP-Feld VBUND (Trading Partner) — so ist keine Backend-/BAPI-Änderung nötig.
+function isIcCustomer(name) {
+  return /catensys/i.test(name || '');
+}
+
+// Gemeinsamer Basisfilter (Buchungskreis + optionaler IC-Ausschluss), verwendet von
+// KPIs, allen Tabs und dem Excel-Export, damit überall dieselbe Grundmenge gilt.
+function passesBaseFilter(it) {
+  if (currentBukrsFilter && it.bukrs !== currentBukrsFilter) return false;
+  if (icExcluded && isIcCustomer(it.customer_name)) return false;
+  return true;
+}
+
+function toggleIcExclusion() {
+  icExcluded = document.getElementById('icExcludeToggle').checked;
+  updateKpis();
+  renderItems();
+  renderSummary();
+  buildBucketChart();
+}
+
+function toggleImport() {
+  const body = document.getElementById('importBody');
+  const arrow = document.getElementById('importArrow');
+  const open = body.style.display === 'block';
+  body.style.display = open ? 'none' : 'block';
+  arrow.classList.toggle('open', !open);
+}
+
+// ── Runs ───────────────────────────────────────────────────────────────────
+async function loadRuns() {
+  try {
+    const runs = await fetchJSON(`${API}/ar-overdue/runs`);
+    const sel = document.getElementById('runSelect');
+    sel.innerHTML = '<option value="">— Run wählen —</option>';
+    runs.forEach(r => {
+      const opt = document.createElement('option');
+      opt.value = r.id;
+      opt.textContent = `${r.stichtag_fmt || r.stichtag} · ${r.bukrs_list} · ${r.item_count} Posten`;
+      sel.appendChild(opt);
+    });
+    if (runs.length > 0) {
+      sel.value = runs[0].id;
+      await loadRun(runs[0].id);
+    }
+  } catch(e) { console.error(e); }
+}
+
+async function loadRun(runId) {
+  if (!runId) return;
+  currentRunId = +runId;
+  try {
+    const data = await fetchJSON(`${API}/ar-overdue/runs/${runId}`);
+    currentItems = data.items || [];
+    document.getElementById('hdrStichtag').textContent = `Stichtag: ${data.stichtag_fmt || data.stichtag}`;
+    document.getElementById('importStatus').textContent = `Geladen: Run #${runId}`;
+    // Buchungskreis-Filter anzeigen
+    document.getElementById('bukrsFilterRow').style.display = 'block';
+    // Filter-Chips auf vorhandene Buchungskreise einschränken
+    const availBukrs = new Set(currentItems.map(it => it.bukrs));
+    document.querySelectorAll('#bukrsFilterChips .bukrs-chip').forEach(c => {
+      const cBk = c.dataset.bukrs;
+      c.style.opacity = (!cBk || availBukrs.has(cBk)) ? '1' : '0.35';
+      c.style.pointerEvents = (!cBk || availBukrs.has(cBk)) ? '' : 'none';
+    });
+    updateKpis();
+    renderItems();
+    await loadSummary(runId);
+    await loadTrend();
+    buildBucketChart();
+  } catch(e) { toast('Fehler beim Laden des Runs', 'err'); }
+}
+
+async function deleteRun() {
+  const id = document.getElementById('runSelect').value;
+  if (!id || !confirm(`Run #${id} wirklich löschen?`)) return;
+  await fetchJSON(`${API}/ar-overdue/runs/${id}`, 'DELETE');
+  await loadRuns();
+  toast('Run gelöscht', 'ok');
+}
+
+// ── Import ─────────────────────────────────────────────────────────────────
+async function startImport() {
+  const bukrs   = BUKRS_LIST.join(','); // immer alle Buchungskreise importieren
+  const keyDate = document.getElementById('keyDateInput').value.replace(/-/g,'');
+  const months  = +document.getElementById('monthsBack').value;
+  const btn = document.getElementById('btnImport');
+  const sp  = document.getElementById('importSpinner');
+  const statusEl = document.getElementById('importStatus');
+  btn.disabled = true; sp.style.display = 'inline-block';
+
+  try {
+    // ── Phase 1: SAP Import (BAPI_AR_ACC_GETOPENITEMS) ────────────────────
+    statusEl.textContent = '1/2 · SAP Import läuft…';
+    const result = await fetchJSON(`${API}/ar-overdue/sync`, 'POST', {
+      bukrs, key_date: keyDate, months_back: months,
+      sap_system: 'SEP', created_by: 'cockpit',
+    });
+
+    // ── Phase 2: Fälligkeitsdaten via Z_FI_DUE_DATE ───────────────────────
+    statusEl.textContent =
+      `2/2 · ${result.item_count} Posten importiert · Fälligkeiten werden berechnet…`;
+    const calcResult = await fetchJSON(
+      `${API}/ar-overdue/runs/${result.id}/calc-due`, 'POST', {sap_system: 'SEP'}
+    );
+
+    toast(
+      `Fertig · ${result.item_count} Posten · ${calcResult.updated_count} Fälligkeiten berechnet`,
+      'ok'
+    );
+    statusEl.textContent = '';
+    await loadRuns();
+    document.getElementById('runSelect').value = result.id;
+    await loadRun(result.id);
+  } catch(e) {
+    toast('Import fehlgeschlagen: ' + e.message, 'err');
+    statusEl.textContent = 'Fehlgeschlagen: ' + e.message;
+  } finally {
+    btn.disabled = false; sp.style.display = 'none';
+  }
+}
+
+// ── KPIs ───────────────────────────────────────────────────────────────────
+function updateKpis() {
+  const items = currentItems.filter(passesBaseFilter);
+  let total=0, d30=0, d60=0, d90=0, d180=0, d180p=0;
+  items.forEach(it => {
+    total += it.wrbtr||0;
+    d30   += it.d30||0; d60 += it.d60||0; d90 += it.d90||0;
+    d180  += it.d180||0; d180p += it.d180p||0;
+  });
+  const overdue = d30+d60+d90+d180+d180p;
+  document.getElementById('kpiRow').style.display = 'grid';
+  document.getElementById('kpiTotal').textContent = fmt(total);
+  document.getElementById('kpiCount').textContent = `${items.length} Posten`;
+  document.getElementById('kpiD30').textContent   = fmt(d30);
+  document.getElementById('kpiD60').textContent   = fmt(d60);
+  document.getElementById('kpiD90').textContent   = fmt(d90);
+  document.getElementById('kpiD180').textContent  = fmt(d180);
+  document.getElementById('kpiD180P').textContent = fmt(d180p);
+  const pct = v => overdue > 0 ? `${(v/overdue*100).toFixed(1)} %` : '';
+  document.getElementById('kpiD30p').textContent  = pct(d30);
+  document.getElementById('kpiD60p').textContent  = pct(d60);
+  document.getElementById('kpiD90p').textContent  = pct(d90);
+  document.getElementById('kpiD180p').textContent = pct(d180);
+  document.getElementById('kpiD180Pp').textContent= pct(d180p);
+}
+
+// ── Items Table ────────────────────────────────────────────────────────────
+function renderItems() {
+  const txt = document.getElementById('itemFilter').value.toLowerCase();
+  const bkt = document.getElementById('itemBucketFilter').value;
+  const kam = document.getElementById('itemKamFilter').value;
+
+  let rows = currentItems.filter(it => {
+    if (!passesBaseFilter(it)) return false;
+    const haystack = `${it.kunnr} ${it.customer_name} ${it.belnr} ${it.xblnr} ${it.rebzg} ${it.kam}`.toLowerCase();
+    if (txt && !haystack.includes(txt)) return false;
+    if (kam && it.kam !== kam) return false;
+    if (bkt) {
+      if (bkt === 'ok'    && !(it.d30===0 && it.d60===0 && it.d90===0 && it.d180===0 && it.d180p===0 && it.days<=0)) return false;
+      if (bkt === 'd30'   && !(it.d30   > 0)) return false;
+      if (bkt === 'd60'   && !(it.d60   > 0)) return false;
+      if (bkt === 'd90'   && !(it.d90   > 0)) return false;
+      if (bkt === 'd180'  && !(it.d180  > 0)) return false;
+      if (bkt === 'd180p' && !(it.d180p > 0)) return false;
+    }
+    return true;
+  });
+
+  rows.sort((a,b) => {
+    let va = a[sortItemsKey]??'', vb = b[sortItemsKey]??'';
+    if (typeof va === 'number') return sortItemsAsc ? va-vb : vb-va;
+    return sortItemsAsc ? String(va).localeCompare(String(vb)) : String(vb).localeCompare(String(va));
+  });
+
+  const baseCount = currentItems.filter(passesBaseFilter).length;
+  document.getElementById('itemCount').textContent = `${rows.length} von ${baseCount} Posten`;
+
+  // Update KAM filter
+  const kamFilter = document.getElementById('itemKamFilter');
+  const curKam = kamFilter.value;
+  const kams = [...new Set(currentItems.map(it=>it.kam).filter(Boolean))].sort();
+  kamFilter.innerHTML = '<option value="">Alle KAM</option>' + kams.map(k=>`<option value="${k}">${k}</option>`).join('');
+  kamFilter.value = curKam;
+
+  const tbody = document.getElementById('itemsBody');
+  if (rows.length === 0) { tbody.innerHTML = `<tr><td colspan="17" class="no-data">Keine Daten</td></tr>`; return; }
+  tbody.innerHTML = rows.slice(0, 2000).map(it => {
+    const bucket = ageBucket(it);
+    return `<tr>
+      <td>${it.bukrs}</td>
+      <td class="text-muted">${it.kunnr}</td>
+      <td>${esc(it.customer_name)}</td>
+      <td>${esc(it.kam)}</td>
+      <td>${fmtDate(it.bldat)}</td>
+      <td>${fmtDate(it.faedt)}</td>
+      <td class="num" style="color:${bucket.color}">${it.days > 0 ? it.days : '—'}</td>
+      <td class="text-muted">${it.belnr}/${it.gjahr}</td>
+      <td>${esc(it.xblnr)}</td>
+      <td class="text-muted">${esc(it.rebzg)}</td>
+      <td class="num eur">${fmt(it.wrbtr)}</td>
+      <td class="text-muted">${it.waers}</td>
+      <td><span class="badge badge-${bucket.cls}">${bucket.label}</span></td>
+      <td class="edit-cell"><input type="text" value="${esc2(it.comment)}"
+          onchange="saveItemComment('${it.bukrs}','${it.belnr}','${it.gjahr}','${it.buzei}','comment',this.value)"
+          placeholder="Kommentar…"></td>
+      <td class="edit-cell"><input type="text" value="${esc2(it.responsibility)}"
+          onchange="saveItemComment('${it.bukrs}','${it.belnr}','${it.gjahr}','${it.buzei}','responsibility',this.value)"
+          placeholder="Name…"></td>
+      <td class="edit-cell"><input type="date" value="${it.deadline||''}"
+          onchange="saveItemComment('${it.bukrs}','${it.belnr}','${it.gjahr}','${it.buzei}','deadline',this.value)"></td>
+      <td class="edit-cell"><input type="text" value="${esc2(it.action_items)}"
+          onchange="saveItemComment('${it.bukrs}','${it.belnr}','${it.gjahr}','${it.buzei}','action_items',this.value)"
+          placeholder="Maßnahmen…"></td>
+    </tr>`;
+  }).join('');
+}
+
+function filterItems() { renderItems(); }
+function sortItems(key) {
+  if (sortItemsKey === key) sortItemsAsc = !sortItemsAsc;
+  else { sortItemsKey = key; sortItemsAsc = false; }
+  renderItems();
+}
+
+// ── Summary Table ──────────────────────────────────────────────────────────
+async function loadSummary(runId) {
+  try {
+    const data = await fetchJSON(`${API}/ar-overdue/summary?run_id=${runId}`);
+    currentSummary = data.items || [];
+    renderSummary();
+  } catch(e) { console.error(e); }
+}
+
+function renderSummary() {
+  const txt = document.getElementById('sumFilter').value.toLowerCase();
+  const kam = document.getElementById('sumKamFilter').value;
+
+  let rows = currentSummary.filter(it => {
+    if (!passesBaseFilter(it)) return false;
+    const h = `${it.kunnr} ${it.customer_name} ${it.kam}`.toLowerCase();
+    if (txt && !h.includes(txt)) return false;
+    if (kam && it.kam !== kam) return false;
+    return true;
+  });
+
+  rows.sort((a,b) => {
+    let va = a[sortSumKey]??'', vb = b[sortSumKey]??'';
+    if (typeof va === 'number') return sortSumAsc ? va-vb : vb-va;
+    return sortSumAsc ? String(va).localeCompare(String(vb)) : String(vb).localeCompare(String(va));
+  });
+
+  document.getElementById('sumCount').textContent = `${rows.length} Debitoren`;
+
+  // KAM filter
+  const kamFilter = document.getElementById('sumKamFilter');
+  const curKam = kamFilter.value;
+  const kams = [...new Set(currentSummary.map(it=>it.kam).filter(Boolean))].sort();
+  kamFilter.innerHTML = '<option value="">Alle KAM</option>' + kams.map(k=>`<option value="${k}">${k}</option>`).join('');
+  kamFilter.value = curKam;
+
+  const tbody = document.getElementById('sumBody');
+  if (rows.length === 0) { tbody.innerHTML = `<tr><td colspan="13" class="no-data">Keine Daten</td></tr>`; return; }
+  tbody.innerHTML = rows.map(it => `
+    <tr>
+      <td class="text-muted">${it.kunnr}</td>
+      <td>${esc(it.customer_name)}</td>
+      <td>${esc(it.kam)}</td>
+      <td class="num eur">${fmt(it.total)}</td>
+      <td class="num" style="color:var(--d30)">${it.d30 > 0 ? fmt(it.d30) : '—'}</td>
+      <td class="num" style="color:var(--d60)">${it.d60 > 0 ? fmt(it.d60) : '—'}</td>
+      <td class="num" style="color:var(--d90)">${it.d90 > 0 ? fmt(it.d90) : '—'}</td>
+      <td class="num" style="color:var(--d180)">${it.d180 > 0 ? fmt(it.d180) : '—'}</td>
+      <td class="num" style="color:var(--d180p);font-weight:${it.d180p>0?700:400};">${it.d180p > 0 ? fmt(it.d180p) : '—'}</td>
+      <td class="edit-cell"><input type="text" value="${esc2(it.comment)}"
+          onchange="saveComment('${it.kunnr}','${it.bukrs}','comment',this.value)"
+          placeholder="Kommentar…"></td>
+      <td class="edit-cell"><input type="text" value="${esc2(it.responsibility)}"
+          onchange="saveComment('${it.kunnr}','${it.bukrs}','responsibility',this.value)"
+          placeholder="Name…"></td>
+      <td class="edit-cell"><input type="date" value="${it.deadline||''}"
+          onchange="saveComment('${it.kunnr}','${it.bukrs}','deadline',this.value)"></td>
+      <td class="edit-cell"><input type="text" value="${esc2(it.action_items)}"
+          onchange="saveComment('${it.kunnr}','${it.bukrs}','action_items',this.value)"
+          placeholder="Maßnahmen…"></td>
+    </tr>`).join('');
+}
+
+function filterSummary() { renderSummary(); }
+function sortSummary(key) {
+  if (sortSumKey === key) sortSumAsc = !sortSumAsc;
+  else { sortSumKey = key; sortSumAsc = false; }
+  renderSummary();
+}
+
+// Save single comment field (debounced per-field)
+const _commentDraft = {};
+async function saveComment(kunnr, bukrs, field, value) {
+  const key = `${kunnr}:${bukrs}`;
+  if (!_commentDraft[key]) {
+    // Load existing data for this customer from currentSummary
+    const existing = currentSummary.find(it=>it.kunnr===kunnr)||{};
+    _commentDraft[key] = {
+      kunnr, bukrs,
+      comment:        existing.comment||'',
+      responsibility: existing.responsibility||'',
+      deadline:       existing.deadline||'',
+      action_items:   existing.action_items||'',
+      updated_by:     'cockpit',
+    };
+  }
+  _commentDraft[key][field] = value;
+  // Update in-memory summary too
+  const row = currentSummary.find(it=>it.kunnr===kunnr);
+  if (row) row[field] = value;
+
+  try {
+    await fetchJSON(`${API}/ar-overdue/comments`, 'POST', _commentDraft[key]);
+  } catch(e) { console.error('Comment save error:', e); }
+}
+
+// Save single item-level comment field (debounced per-field, keyed by Buchungskreis +
+// Belegnummer + Geschäftsjahr + Positionsnummer — ein Beleg/Posten, nicht der ganze Kunde).
+const _itemCommentDraft = {};
+async function saveItemComment(bukrs, belnr, gjahr, buzei, field, value) {
+  const key = `${bukrs}:${belnr}:${gjahr}:${buzei}`;
+  if (!_itemCommentDraft[key]) {
+    const existing = currentItems.find(it =>
+      it.bukrs===bukrs && it.belnr===belnr && it.gjahr===gjahr && it.buzei===buzei) || {};
+    _itemCommentDraft[key] = {
+      bukrs, belnr, gjahr, buzei,
+      comment:        existing.comment||'',
+      responsibility: existing.responsibility||'',
+      deadline:       existing.deadline||'',
+      action_items:   existing.action_items||'',
+      updated_by:     'cockpit',
+    };
+  }
+  _itemCommentDraft[key][field] = value;
+  // In-memory aktualisieren
+  const row = currentItems.find(it =>
+    it.bukrs===bukrs && it.belnr===belnr && it.gjahr===gjahr && it.buzei===buzei);
+  if (row) row[field] = value;
+
+  try {
+    await fetchJSON(`${API}/ar-overdue/item-comments`, 'POST', _itemCommentDraft[key]);
+  } catch(e) { console.error('Item comment save error:', e); }
+}
+
+function exportSummaryCSV() {
+  const headers = ['BuKr','Deb.Nr','Kundenname','KAM','Gesamt','<30','30-59','60-89','90-179','>=180','Kommentar','Verantwortlicher','Deadline','Maßnahmen'];
+  const exportData = currentSummary.filter(passesBaseFilter);
+  const rows = exportData.map(it => [
+    it.bukrs, it.kunnr, it.customer_name, it.kam,
+    it.total, it.d30, it.d60, it.d90, it.d180, it.d180p,
+    it.comment, it.responsibility, it.deadline, it.action_items,
+  ]);
+  const csv = [headers, ...rows].map(r => r.map(c => `"${String(c||'').replace(/"/g,'""')}"`).join(';')).join('\n');
+  const blob = new Blob(['﻿'+csv], {type:'text/csv;charset=utf-8;'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href=url; a.download=`customer-overdue-summary.csv`; a.click();
+  URL.revokeObjectURL(url);
+}
+
+// Loads the YCONN logo (small, pre-resized variant already used by lieferanten.html's
+// Excel export) as a base64 data-URL for embedding via ExcelJS's addImage. Returns null
+// on any failure so the export can still proceed without the logo.
+async function loadYconnLogoBase64() {
+  try {
+    const resp = await fetch('yconn-logo-small.png');
+    if (!resp.ok) return null;
+    const blob = await resp.blob();
+    return await new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onloadend = () => resolve(reader.result);
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(blob);
+    });
+  } catch (e) { return null; }
+}
+
+// ── Shared styling helpers for the multi-sheet Excel export ─────────────────
+const STATUS_STYLE = {
+  ok:    { font: 'FF1E7E34', fill: 'FFE6F4EA' },
+  d30:   { font: 'FFB45309', fill: 'FFFEF3C7' },
+  d60:   { font: 'FFC2410C', fill: 'FFFFE4D1' },
+  d90:   { font: 'FFC0392B', fill: 'FFFDECEA' },
+  d180:  { font: 'FF991B1B', fill: 'FFFADBD8' },
+  d180p: { font: 'FF7F1D1D', fill: 'FFF5D0CE' },
+};
+const THIN_GREY = { style: 'thin', color: { argb: 'FFD0D7DE' } };
+
+// Navy title band (rows 1-2) + meta line (row 3) + 6px spacer (row 4), shared by every
+// sheet so the three tabs form one consistent report. logoImgId is a single image added
+// once to the workbook (wb.addImage) and re-anchored into each sheet by id.
+function reportHeader(ws, nCols, logoImgId, title, subtitle, meta) {
+  ws.getRow(1).height = 34;
+  ws.getRow(2).height = 20;
+
+  ws.mergeCells(1, 2, 1, nCols);
+  const titleCell = ws.getCell(1, 2);
+  titleCell.value = title;
+  titleCell.font = { bold: true, size: 16, color: { argb: 'FFFFFFFF' } };
+  titleCell.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+
+  ws.mergeCells(2, 2, 2, nCols);
+  const subCell = ws.getCell(2, 2);
+  subCell.value = subtitle;
+  subCell.font = { italic: true, size: 10, color: { argb: 'FFD7E3EF' } };
+  subCell.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+
+  for (let tr = 1; tr <= 2; tr++) {
+    for (let tc = 1; tc <= nCols; tc++) {
+      ws.getCell(tr, tc).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1B4965' } };
+    }
+  }
+
+  if (logoImgId !== null) {
+    ws.addImage(logoImgId, {
+      tl: { col: 0, row: 0, colOff: 38100, rowOff: 38100 },
+      ext: { width: 46, height: 46 },
+      editAs: 'oneCell',
+    });
+  }
+
+  ws.mergeCells(3, 1, 3, nCols);
+  ws.getCell(3, 1).value = meta;
+  ws.getCell(3, 1).font = { size: 9, color: { argb: 'FF57606A' } };
+  ws.getCell(3, 1).alignment = { indent: 1 };
+  ws.getRow(4).height = 6;
+}
+
+function styleHeaderRow(ws, rowIdx, headers, autoFilterCols) {
+  const headerRow = ws.getRow(rowIdx);
+  headers.forEach((h, i) => { headerRow.getCell(i + 1).value = h; });
+  headerRow.eachCell(cell => {
+    cell.font = { bold: true, color: { argb: 'FFFFFFFF' }, size: 10 };
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF24344D' } };
+    cell.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+    cell.border = { bottom: { style: 'medium', color: { argb: 'FF8B949E' } } };
+  });
+  headerRow.height = 20;
+  if (autoFilterCols) {
+    ws.autoFilter = { from: { row: rowIdx, column: 1 }, to: { row: rowIdx, column: autoFilterCols } };
+  }
+}
+
+function styleZebraRow(row, idx) {
+  const zebra = (idx % 2 === 1);
+  row.eachCell(cell => {
+    cell.border = { top: THIN_GREY, left: THIN_GREY, right: THIN_GREY, bottom: THIN_GREY };
+    if (!cell.font) cell.font = { size: 10 };
+    cell.alignment = Object.assign({ indent: 1 }, cell.alignment || {});
+    if (zebra) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF6F8FA' } };
+  });
+}
+
+// Professional ExcelJS-based export covering all three tabs in one workbook — one sheet
+// each for "Overdue Trend" (trend-over-time + current bucket breakdown), "Customer Open
+// Items" and "Summary & Actions" — in the same navy/YCONN-logo design as the Vendor
+// Payment-Terms-Reconciliation export on lieferanten.html. Every sheet respects the
+// current Buchungskreis filter and the IC-exclusion toggle. Falls back to the plain CSV
+// export of the Summary tab if ExcelJS failed to load or the build fails.
+async function exportFullExcel() {
+  if (!currentItems.length && !currentSummary.length) { toast('Keine Daten zum Export.', 'err'); return; }
+  if (typeof ExcelJS === 'undefined') {
+    exportSummaryCSV();
+    toast('ExcelJS nicht geladen – nur Summary als CSV exportiert.', 'warn');
+    return;
+  }
+
+  try {
+    const logoBase64 = await loadYconnLogoBase64();
+    const wb = new ExcelJS.Workbook();
+    wb.creator = 'YCONN';
+    wb.created = new Date();
+    const logoImgId = logoBase64 ? wb.addImage({ base64: logoBase64, extension: 'png' }) : null;
+
+    const stichtagTxt = (document.getElementById('hdrStichtag').textContent || '').replace('Stichtag: ', '') || '–';
+    const bukrsTxt = currentBukrsFilter ? `${currentBukrsFilter} (${BUKRS_MAP[currentBukrsFilter] || ''})` : 'alle';
+    const icTxt = icExcluded ? 'ausgeschlossen' : 'eingeschlossen';
+    const genTxt = 'Generiert: ' + new Date().toLocaleString('de-DE') +
+      '   ·   Stichtag: ' + stichtagTxt +
+      '   ·   Gesellschaft: ' + bukrsTxt +
+      '   ·   IC-Kunden (Catensys): ' + icTxt;
+
+    // ══ Sheet 1: Overdue Trend ══════════════════════════════════════════════
+    {
+      const nCols = 7;
+      const ws = wb.addWorksheet('Overdue Trend', { views: [{ state: 'frozen', ySplit: 5 }] });
+      ws.columns = [{width:14},{width:13},{width:13},{width:13},{width:13},{width:16},{width:2}];
+      ws.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
+      reportHeader(ws, nCols, logoImgId,
+        'Customer Overdue — Trend',
+        'Überfällige Beträge je Stichtag · letzte Runs',
+        genTxt + '   ·   Runs: ' + currentTrendData.length);
+
+      const trendHeaders = ['Stichtag', '< 30 Tage', '30–59 Tage', '60–89 Tage', '90–179 Tage', '≥ 180 Tage', 'Gesamt überfällig'];
+      styleHeaderRow(ws, 5, trendHeaders, 7);
+      currentTrendData.forEach((d, idx) => {
+        const d30=d.d30||0, d60=d.d60||0, d90=d.d90||0, d180=d.d180||0, d180p=d.d180p||0;
+        const row = ws.addRow([ d.stichtag_fmt || d.stichtag, d30, d60, d90, d180, d180p, d30+d60+d90+d180+d180p ]);
+        styleZebraRow(row, idx);
+        for (let c = 2; c <= 7; c++) {
+          row.getCell(c).numFmt = '#,##0.00';
+          row.getCell(c).alignment = { indent: 1, horizontal: 'right' };
+        }
+        row.getCell(7).font = { size: 10, bold: true };
+      });
+
+      let r = 5 + currentTrendData.length + 2;
+      ws.mergeCells(r, 1, r, 4);
+      ws.getCell(r, 1).value = 'Aktuelle Altersklassen-Verteilung (gefilterter Run)';
+      ws.getCell(r, 1).font = { bold: true, size: 11, color: { argb: 'FF24344D' } };
+      r += 1;
+      const miniHeaderRow = ws.getRow(r);
+      ['Altersklasse', 'Betrag (EUR)', 'Anteil (%)'].forEach((h, i) => { miniHeaderRow.getCell(i + 1).value = h; });
+      miniHeaderRow.eachCell(cell => {
+        cell.font = { bold: true, color: { argb: 'FFFFFFFF' }, size: 10 };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF24344D' } };
+        cell.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+      });
+      r += 1;
+
+      const bucketItems = currentItems.filter(passesBaseFilter);
+      let bd30=0, bd60=0, bd90=0, bd180=0, bd180p=0;
+      bucketItems.forEach(it => { bd30+=it.d30||0; bd60+=it.d60||0; bd90+=it.d90||0; bd180+=it.d180||0; bd180p+=it.d180p||0; });
+      const bucketTotal = bd30+bd60+bd90+bd180+bd180p;
+      const bucketRows = [
+        ['< 30 Tage', bd30, 'd30'], ['30–59 Tage', bd60, 'd60'], ['60–89 Tage', bd90, 'd90'],
+        ['90–179 Tage', bd180, 'd180'], ['≥ 180 Tage', bd180p, 'd180p'],
+      ];
+      bucketRows.forEach(([label, val, key], idx) => {
+        const row = ws.getRow(r + idx);
+        row.getCell(1).value = label;
+        row.getCell(2).value = val;
+        row.getCell(2).numFmt = '#,##0.00';
+        row.getCell(3).value = bucketTotal > 0 ? (val / bucketTotal) : 0;
+        row.getCell(3).numFmt = '0.0%';
+        row.eachCell(cell => {
+          cell.border = { top: THIN_GREY, left: THIN_GREY, right: THIN_GREY, bottom: THIN_GREY };
+          cell.font = { size: 10, color: { argb: STATUS_STYLE[key].font } };
+          cell.alignment = { indent: 1 };
+        });
+      });
+      const totalRow = ws.getRow(r + bucketRows.length);
+      totalRow.getCell(1).value = 'Gesamt überfällig';
+      totalRow.getCell(2).value = bucketTotal;
+      totalRow.getCell(2).numFmt = '#,##0.00';
+      totalRow.getCell(3).value = bucketTotal > 0 ? 1 : 0;
+      totalRow.getCell(3).numFmt = '0.0%';
+      totalRow.eachCell(cell => {
+        cell.border = { top: THIN_GREY, left: THIN_GREY, right: THIN_GREY, bottom: THIN_GREY };
+        cell.font = { size: 10, bold: true };
+        cell.alignment = { indent: 1 };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF6F8FA' } };
+      });
+    }
+
+    // ══ Sheet 2: Customer Open Items ════════════════════════════════════════
+    {
+      const itemCols = [
+        { header: 'BuKr',         width: 10 },
+        { header: 'Deb.Nr',       width: 14 },
+        { header: 'Kundenname',   width: 30 },
+        { header: 'KAM',          width: 16 },
+        { header: 'Belegdatum',   width: 13 },
+        { header: 'Fällig am',    width: 13 },
+        { header: 'Tage üf.',     width: 11 },
+        { header: 'Belegnr',      width: 16 },
+        { header: 'Rechnungsnr',  width: 16 },
+        { header: 'DU-Nr',        width: 14 },
+        { header: 'Betrag',       width: 14 },
+        { header: 'Währung',      width: 9 },
+        { header: 'Status',       width: 16 },
+        { header: 'Kommentar',        width: 28 },
+        { header: 'Verantwortlicher', width: 20 },
+        { header: 'Deadline',         width: 13 },
+        { header: 'Maßnahmen',        width: 28 },
+      ];
+      const nCols = itemCols.length;
+      const ws = wb.addWorksheet('Customer Open Items', { views: [{ state: 'frozen', ySplit: 5 }] });
+      ws.columns = itemCols.map(c => ({ width: c.width }));
+      ws.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
+
+      const itemRows = currentItems.filter(passesBaseFilter).sort((a, b) => {
+        let va = a[sortItemsKey]??'', vb = b[sortItemsKey]??'';
+        if (typeof va === 'number') return sortItemsAsc ? va-vb : vb-va;
+        return sortItemsAsc ? String(va).localeCompare(String(vb)) : String(vb).localeCompare(String(va));
+      });
+
+      reportHeader(ws, nCols, logoImgId,
+        'Customer Overdue — Open Items',
+        'Offene Debitorenposten je Beleg · BAPI_AR_ACC_GETOPENITEMS',
+        genTxt + '   ·   Posten: ' + itemRows.length);
+
+      styleHeaderRow(ws, 5, itemCols.map(c => c.header), nCols);
+
+      itemRows.forEach((it, idx) => {
+        const bucket = ageBucket(it);
+        const row = ws.addRow([
+          it.bukrs, it.kunnr, it.customer_name, it.kam || '–',
+          fmtDate(it.bldat), fmtDate(it.faedt),
+          it.days > 0 ? it.days : 0,
+          `${it.belnr}/${it.gjahr}`, it.xblnr || '', it.rebzg || '',
+          it.wrbtr || 0, it.waers || '', bucket.label,
+          it.comment || '', it.responsibility || '', it.deadline || '', it.action_items || '',
+        ]);
+        styleZebraRow(row, idx);
+        row.getCell(7).numFmt = '0';
+        row.getCell(7).alignment = { indent: 1, horizontal: 'right' };
+        row.getCell(11).numFmt = '#,##0.00';
+        row.getCell(11).alignment = { indent: 1, horizontal: 'right' };
+        const st = STATUS_STYLE[bucket.cls];
+        row.getCell(13).font = { size: 10, bold: true, color: { argb: st.font } };
+        row.getCell(13).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: st.fill } };
+      });
+    }
+
+    // ══ Sheet 3: Summary & Actions ══════════════════════════════════════════
+    {
+      const sumCols = [
+        { header: 'Buchungskreis',    width: 14 },
+        { header: 'Debitor-Nr.',      width: 14 },
+        { header: 'Kundenname',       width: 32 },
+        { header: 'KAM',              width: 18 },
+        { header: 'Gesamt (EUR)',     width: 16 },
+        { header: '< 30 Tage',        width: 13 },
+        { header: '30–59 Tage',       width: 13 },
+        { header: '60–89 Tage',       width: 13 },
+        { header: '90–179 Tage',      width: 13 },
+        { header: '≥ 180 Tage',       width: 13 },
+        { header: 'Kommentar',        width: 28 },
+        { header: 'Verantwortlicher', width: 20 },
+        { header: 'Deadline',         width: 13 },
+        { header: 'Maßnahmen',        width: 28 },
+      ];
+      const nCols = sumCols.length;
+      const ws = wb.addWorksheet('Summary & Actions', { views: [{ state: 'frozen', ySplit: 5 }] });
+      ws.columns = sumCols.map(c => ({ width: c.width }));
+      ws.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
+
+      const rows = currentSummary.filter(passesBaseFilter);
+      reportHeader(ws, nCols, logoImgId,
+        'Customer Overdue — Summary & Actions',
+        'Überfällige Debitorenposten je Kunde · BAPI_AR_ACC_GETOPENITEMS',
+        genTxt + '   ·   Debitoren: ' + rows.length);
+
+      styleHeaderRow(ws, 5, sumCols.map(c => c.header), nCols);
+
+      const bucketColor = { d30: 'FFB45309', d60: 'FFC2410C', d90: 'FFC0392B', d180: 'FF991B1B', d180p: 'FF7F1D1D' };
+      rows.forEach((it, idx) => {
+        const row = ws.addRow([
+          it.bukrs || '–', it.kunnr, it.customer_name, it.kam || '–',
+          it.total || 0, it.d30||0, it.d60||0, it.d90||0, it.d180||0, it.d180p||0,
+          it.comment||'', it.responsibility||'', it.deadline||'', it.action_items||'',
+        ]);
+        styleZebraRow(row, idx);
+        row.getCell(5).numFmt = '#,##0.00';
+        row.getCell(5).font = { size: 10, bold: true };
+        row.getCell(5).alignment = { indent: 1, horizontal: 'right' };
+        [[6,'d30'],[7,'d60'],[8,'d90'],[9,'d180'],[10,'d180p']].forEach(([col, key]) => {
+          const c = row.getCell(col);
+          c.numFmt = '#,##0.00';
+          c.alignment = { indent: 1, horizontal: 'right' };
+          c.font = it[key] > 0
+            ? { size: 10, bold: (key === 'd180' || key === 'd180p'), color: { argb: bucketColor[key] } }
+            : { size: 10, color: { argb: 'FF8B949E' } };
+        });
+      });
+    }
+
+    const buf = await wb.xlsx.writeBuffer();
+    const blob = new Blob([buf], { type: 'application/octet-stream' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `Customer_Overdue_Report_${new Date().toISOString().slice(0,10)}.xlsx`;
+    a.click();
+    URL.revokeObjectURL(url);
+  } catch (e) {
+    console.error('Excel export failed:', e);
+    exportSummaryCSV();
+    toast('Excel-Export fehlgeschlagen – nur Summary als CSV exportiert: ' + e.message, 'err');
+  }
+}
+
+// ── Trend Chart ────────────────────────────────────────────────────────────
+async function loadTrend() {
+  try {
+    const data = await fetchJSON(`${API}/ar-overdue/trend?limit=12`);
+    currentTrendData = data;
+    buildTrendChart(data);
+  } catch(e) { console.error(e); }
+}
+
+function buildTrendChart(data) {
+  const labels = data.map(d => d.stichtag_fmt || d.stichtag);
+  const mk = (key,col) => ({ label:key, data:data.map(d=>d[key]||0), backgroundColor:col, stack:'total' });
+  const datasets = [
+    mk('d30',  'rgba(52,211,153,.8)'),
+    mk('d60',  'rgba(45,212,191,.8)'),
+    mk('d90',  'rgba(56,189,248,.8)'),
+    mk('d180', 'rgba(59,130,246,.8)'),
+    mk('d180p','rgba(30,64,175,.9)'),
+  ];
+  const cfg = {
+    type:'bar',
+    data:{labels, datasets},
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{labels:{color:'#8b949e',font:{size:11}}}, tooltip:{callbacks:{label:ctx=>`${ctx.dataset.label}: ${fmtRaw(ctx.raw)}`}} },
+      scales:{
+        x:{stacked:true, ticks:{color:'#8b949e'}, grid:{color:'rgba(48,54,61,.5)'}},
+        y:{stacked:true, ticks:{color:'#8b949e', callback:v=>fmtRaw(v)}, grid:{color:'rgba(48,54,61,.5)'}},
+      },
+    }
+  };
+  if (trendChart) trendChart.destroy();
+  trendChart = new Chart(document.getElementById('trendChart'), cfg);
+}
+
+function buildBucketChart() {
+  const items = currentItems.filter(passesBaseFilter);
+  let d30=0,d60=0,d90=0,d180=0,d180p=0;
+  items.forEach(it=>{d30+=it.d30||0;d60+=it.d60||0;d90+=it.d90||0;d180+=it.d180||0;d180p+=it.d180p||0;});
+  const cfg = {
+    type:'doughnut',
+    data:{
+      labels:['< 30 Tage','30–59 Tage','60–89 Tage','90–179 Tage','≥ 180 Tage'],
+      datasets:[{
+        data:[d30,d60,d90,d180,d180p],
+        backgroundColor:['rgba(52,211,153,.8)','rgba(45,212,191,.8)','rgba(56,189,248,.8)','rgba(59,130,246,.8)','rgba(30,64,175,.9)'],
+        borderColor:'#161b22', borderWidth:2,
+      }],
+    },
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      plugins:{
+        legend:{position:'right',labels:{color:'#8b949e',font:{size:11}}},
+        tooltip:{callbacks:{label:ctx=>`${ctx.label}: ${fmtRaw(ctx.raw)}`}},
+      },
+    }
+  };
+  if (bucketChart) bucketChart.destroy();
+  bucketChart = new Chart(document.getElementById('bucketChart'), cfg);
+}
+
+// ── KAM Excel Import ───────────────────────────────────────────────────────
+async function importKamFromExcel(input) {
+  const file = input.files[0];
+  if (!file) return;
+  const statusEl = document.getElementById('kamImportStatus');
+  statusEl.style.display = 'inline';
+  statusEl.style.color = 'var(--warn)';
+  statusEl.textContent = '⏳ Lese Excel …';
+  try {
+    const buf = await file.arrayBuffer();
+    const wb  = XLSX.read(buf, {type:'array'});
+    // Sheet "iKAM-List" suchen
+    const sheetName = wb.SheetNames.find(n => /ikam|kam.list/i.test(n)) || wb.SheetNames[0];
+    const ws   = wb.Sheets[sheetName];
+    const rows = XLSX.utils.sheet_to_json(ws, {header:1, defval:''});
+    // Header-Zeile suchen (enthält KUNNR)
+    let hdrIdx = rows.findIndex(r => String(r[0]).toUpperCase().includes('KUNNR') ||
+                                      String(r[0]).toUpperCase().includes('KNMT'));
+    if (hdrIdx < 0) hdrIdx = 0;
+    // Spaltenmapping: KUNNR, Name, Land, KAM, Account, Gruppe, Kommentar
+    const entries = [];
+    for (let i = hdrIdx + 1; i < rows.length; i++) {
+      const r = rows[i];
+      const kunnrRaw = String(r[0] ?? '').trim();
+      if (!kunnrRaw || kunnrRaw === '0') continue;
+      const kunnr = kunnrRaw.replace(/[^0-9]/g,'').padStart(10,'0');
+      if (!kunnr || kunnr === '0000000000') continue;
+      const kamName = String(r[3] ?? '').trim();
+      if (!kamName || kamName === 'n/a' || kamName === '#N/A') continue;
+      entries.push({
+        kunnr,
+        customer_name: String(r[1] ?? '').trim(),
+        land1:         String(r[2] ?? '').trim().slice(0,3),
+        kam_name:      kamName,
+        account:       String(r[4] ?? '').trim(),
+        account_group: String(r[5] ?? '').trim(),
+        comments:      String(r[6] ?? '').trim(),
+      });
+    }
+    if (entries.length === 0) {
+      statusEl.style.color = 'var(--err)';
+      statusEl.textContent = '⚠ Keine gültigen Einträge gefunden';
+      return;
+    }
+    statusEl.textContent = `⏳ ${entries.length} Einträge werden importiert …`;
+    const resp = await fetch(`${API}/ar-overdue/kam/bulk`, {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({entries, overwrite: true}),
+    });
+    const result = await resp.json();
+    if (!resp.ok) throw new Error(result.detail || 'Fehler');
+    statusEl.style.color = 'var(--ok)';
+    statusEl.textContent = `✓ ${result.total} KAMs importiert (${result.inserted} neu, ${result.updated} aktualisiert)`;
+    await loadKam();
+    // Reset file input
+    input.value = '';
+  } catch(err) {
+    statusEl.style.color = 'var(--err)';
+    statusEl.textContent = `✗ Fehler: ${err.message}`;
+  }
+}
+
+// ── KAM Table ──────────────────────────────────────────────────────────────
+async function loadKam() {
+  try {
+    currentKam = await fetchJSON(`${API}/ar-overdue/kam`);
+    renderKam();
+  } catch(e) { console.error(e); }
+}
+
+function renderKam() {
+  const txt = document.getElementById('kamFilter').value.toLowerCase();
+  const rows = currentKam.filter(k => {
+    return !txt || `${k.kunnr} ${k.customer_name} ${k.kam_name}`.toLowerCase().includes(txt);
+  });
+  document.getElementById('kamCount').textContent = `${rows.length} Einträge`;
+  const tbody = document.getElementById('kamBody');
+  if (rows.length === 0) { tbody.innerHTML = `<tr><td colspan="8" class="no-data">Keine KAM-Einträge</td></tr>`; return; }
+  tbody.innerHTML = rows.map(k => `
+    <tr>
+      <td>${k.kunnr}</td>
+      <td>${esc(k.customer_name)}</td>
+      <td>${esc(k.land1)}</td>
+      <td style="font-weight:600;">${esc(k.kam_name)}</td>
+      <td>${esc(k.account)}</td>
+      <td>${esc(k.account_group)}</td>
+      <td>${esc(k.comments)}</td>
+      <td>
+        <button class="btn btn-outline btn-sm" onclick="editKam(${k.id})">✏️</button>
+        <button class="btn btn-danger btn-sm" onclick="deleteKam(${k.id})">🗑</button>
+      </td>
+    </tr>`).join('');
+}
+function filterKam() { renderKam(); }
+
+let _kamEditId = null;
+function openKamAdd() {
+  _kamEditId = null;
+  document.getElementById('kamFormTitle').textContent = 'KAM hinzufügen';
+  ['kamKunnr','kamName','kamLand','kamKamName','kamAccount','kamGroup','kamComment'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('kamForm').style.display = 'block';
+}
+function editKam(id) {
+  _kamEditId = id;
+  const k = currentKam.find(x=>x.id===id);
+  if (!k) return;
+  document.getElementById('kamFormTitle').textContent = 'KAM bearbeiten';
+  document.getElementById('kamKunnr').value    = k.kunnr;
+  document.getElementById('kamName').value     = k.customer_name;
+  document.getElementById('kamLand').value     = k.land1;
+  document.getElementById('kamKamName').value  = k.kam_name;
+  document.getElementById('kamAccount').value  = k.account;
+  document.getElementById('kamGroup').value    = k.account_group;
+  document.getElementById('kamComment').value  = k.comments;
+  document.getElementById('kamForm').style.display = 'block';
+}
+async function saveKam() {
+  const body = {
+    kunnr:         document.getElementById('kamKunnr').value.trim(),
+    customer_name: document.getElementById('kamName').value.trim(),
+    land1:         document.getElementById('kamLand').value.trim(),
+    kam_name:      document.getElementById('kamKamName').value.trim(),
+    account:       document.getElementById('kamAccount').value.trim(),
+    account_group: document.getElementById('kamGroup').value.trim(),
+    comments:      document.getElementById('kamComment').value.trim(),
+  };
+  if (!body.kunnr) { toast('KUNNR ist Pflichtfeld', 'err'); return; }
+  await fetchJSON(`${API}/ar-overdue/kam`, 'POST', body);
+  await loadKam();
+  document.getElementById('kamForm').style.display = 'none';
+  toast('KAM gespeichert', 'ok');
+}
+async function deleteKam(id) {
+  if (!confirm('KAM-Eintrag löschen?')) return;
+  await fetchJSON(`${API}/ar-overdue/kam/${id}`, 'DELETE');
+  await loadKam();
+  toast('KAM gelöscht', 'ok');
+}
+function cancelKam() { document.getElementById('kamForm').style.display = 'none'; }
+
+// ── Tabs ───────────────────────────────────────────────────────────────────
+function switchTab(name, btn) {
+  document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('tab-'+name).classList.add('active');
+  btn.classList.add('active');
+}
+
+// ── Helpers ────────────────────────────────────────────────────────────────
+function ageBucket(it) {
+  if (it.d180p > 0) return {cls:'d180p', label:'≥180 Tage', color:'var(--d180p)'};
+  if (it.d180  > 0) return {cls:'d180',  label:'90–179 Tage', color:'var(--d180)'};
+  if (it.d90   > 0) return {cls:'d90',   label:'60–89 Tage', color:'var(--d90)'};
+  if (it.d60   > 0) return {cls:'d60',   label:'30–59 Tage', color:'var(--d60)'};
+  if (it.d30   > 0) return {cls:'d30',   label:'<30 Tage', color:'var(--d30)'};
+  return {cls:'ok', label:'Nicht fällig', color:'var(--ok)'};
+}
+
+function fmt(v) {
+  if (v===undefined||v===null||v==='') return '—';
+  return new Intl.NumberFormat('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2}).format(v);
+}
+function fmtRaw(v) {
+  if (!v) return '0';
+  if (Math.abs(v) >= 1000000) return `${(v/1000000).toFixed(1)} Mio`;
+  if (Math.abs(v) >= 1000)    return `${(v/1000).toFixed(0)} T`;
+  return new Intl.NumberFormat('de-DE',{maximumFractionDigits:0}).format(v);
+}
+function fmtDate(s) {
+  if (!s || s==='00000000') return '—';
+  if (s.length===8) return `${s.slice(6)}.${s.slice(4,6)}.${s.slice(0,4)}`;
+  return s;
+}
+function esc(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function esc2(s){ return String(s||'').replace(/"/g,'&quot;'); }
+
+async function fetchJSON(url, method='GET', body) {
+  const opts = {method, headers:{'Content-Type':'application/json'}};
+  if (body) opts.body = JSON.stringify(body);
+  const r = await fetch(url, opts);
+  if (!r.ok) {
+    const err = await r.json().catch(()=>({}));
+    throw new Error(err.detail || err.message || r.statusText);
+  }
+  return r.json();
+}
+
+function toast(msg, type='ok') {
+  const el = document.createElement('div');
+  el.className = `toast toast-${type}`; el.textContent = msg;
+  document.body.appendChild(el);
+  setTimeout(()=>el.remove(), 3500);
+}
+</script>
+</body>
+</html>

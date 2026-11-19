@@ -33,6 +33,20 @@
   var user = getUser();
   if (!user || !user.id) { location.replace(LOGIN); }
 
+  /* Bridge-Key-Cookie: App-weites Shared Secret (kein Nutzer-Geheimnis),
+   * das die Bridge (Port 8765) vor blindem/externem Abfragen aus dem
+   * LAN schuetzt - siehe worker/bridge.py @app.before_request.
+   * Wird bei jedem Laden einer geschuetzten Seite (neu) gesetzt, solange
+   * eine gueltige Session vorliegt. Cookies sind NICHT Port-gebunden,
+   * daher wird er automatisch auch bei direkten Browser->Bridge-Fetches
+   * (gleicher Host, Port 8765) mitgeschickt. */
+  var BRIDGE_KEY = 'gVLZh5MmXy6EllflKPSzQuEMZeobU3wQ5R7m5nWjoLo';
+  if (user && user.id && BRIDGE_KEY) {
+    try {
+      document.cookie = 'bridge_key=' + BRIDGE_KEY + '; path=/; SameSite=Lax';
+    } catch (e) {}
+  }
+
   /* GUI-Scripting: Hintergrund / Vordergrund */
   function getGuiBg() {
     var v = localStorage.getItem(GUI_BG_KEY);
@@ -74,9 +88,7 @@
     var initials = (user.display_name || '?')
       .split(' ').map(function(w){ return w[0]; }).join('').slice(0, 2).toUpperCase();
 
-    var roleColor = user.role === 'Admin'
-      ? '#f59e0b' : user.role === 'Approver' ? '#fb7185'
-      : user.role === 'Readonly' ? '#8b949e' : '#10b981';
+    var roleColor = user.role === 'System' ? '#ef4444' : user.role === 'Admin' ? '#f59e0b' : '#10b981';
 
     var sys      = (user.sap_system || 'SEP').toUpperCase();
     var isSeq    = sys === 'SEQ';
@@ -112,7 +124,7 @@
                       'justify-content:center;font-size:12px;font-weight:700;color:#fff;">' +
             initials + '</div>' +
           '<span style="color:#e6edf3;font-weight:600;">' + esc(user.display_name) + '</span>' +
-          '<span style="color:' + roleColor + ';font-size:10px;">' + esc(user.role) + '</span>' +
+          '<span style="color:' + roleColor + ';font-size:10px;">' + (user.role === 'System' ? 'System-User' : user.role === 'Admin' ? 'Admin-User' : 'Standard-User') + '</span>' +
           '<span style="background:' + sysBg + ';color:' + sysColor + ';border-radius:4px;' +
                        'padding:1px 6px;font-size:10px;font-weight:700;letter-spacing:.5px;">' +
             sys + '</span>' +
@@ -152,9 +164,21 @@
                           .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
   }
 
+  /* Sicherer Benutzer-Zugriff: wie AUTH.user, aber OHNE Passwort-Feld.
+   * Fuer alles, was nur Anzeige/Protokollierung braucht (z.B. "angelegt von"),
+   * NIE AUTH.user direkt fuer sowas verwenden - das enthaelt .passwd im Klartext
+   * (wird fuer die lokale SAP-GUI/RFC-Bridge benoetigt). */
+  function getSafeUser() {
+    if (!user) return null;
+    var safe = {};
+    for (var k in user) { if (Object.prototype.hasOwnProperty.call(user, k) && k !== 'passwd') safe[k] = user[k]; }
+    return safe;
+  }
+
   /* Exports */
   window.AUTH = {
     user: user,
+    getUser: getSafeUser,
     logout: logout,
     renderHeader: renderHeader,
     requireRole: requireRole,

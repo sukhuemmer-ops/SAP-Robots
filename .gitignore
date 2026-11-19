@@ -56,3 +56,22 @@ update_invoice_319.bat
 
 # Verschlüsselungsschlüssel – NIEMALS committen!
 secret.key
+
+# Bridge-Auth-Key + TLS-Zertifikat (lokal generiert, NIEMALS committen!)
+bridge.key
+cert.pem
+key.pem
+
+# G-202 (2026-11-19, Repo-Bereinigung nach fehlgeschlagenem GitHub-Push wegen
+# >10 GB Grossdateien in der lokalen, nie gepushten Historie): Datenbanken,
+# DB-Backups, Vollsicherungs-ZIPs und grosse Planungs-Arbeitsdateien gehoeren
+# nicht ins Git. Bleiben lokal auf der Festplatte erhalten, werden aber ab
+# sofort nicht mehr versioniert.
+*.db
+*.db-shm
+*.db-wal
+*.db.bak*
+*.sqlite3
+backups/*.zip
+data/Budget/
+data/Sales-Planning/

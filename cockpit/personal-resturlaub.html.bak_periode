@@ -1,0 +1,949 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<script>
+if(location.protocol==='file:'){
+  var _fn=(location.pathname.split('/').pop()||location.pathname.split('\\').pop());
+  location.replace('http://localhost:8000/cockpit/'+_fn+location.search+location.hash);
+}
+</script>
+<title>YCONN | Resturlaub</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="sv-faktor.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--navy:#17365D;--blue:#2F75B5;--bg:#F4F7FB;--white:#fff;--line:#D9E2F0;--muted:#6B7A99;--ok:#1E7E34;--warn:#856404;--err:#C0392B;}
+html,body{height:100%;font-family:"Segoe UI",Arial,sans-serif;font-size:14px;background:var(--bg);}
+.sidebar{width:250px;background:linear-gradient(180deg,#17365D 0%,#204C78 100%);color:white;padding:22px 16px;position:fixed;inset:0 auto 0 0;overflow-y:auto;z-index:100;}
+.brand{font-weight:800;font-size:27px;letter-spacing:1px;padding:4px 10px 22px;border-bottom:1px solid rgba(255,255,255,.16);color:#fff;}
+.brand span{color:#7FD7D7;}
+.nav{margin-top:22px;}
+.nav a{display:flex;align-items:center;gap:11px;padding:12px 13px;margin:5px 0;color:#E8F0F8;text-decoration:none;border-radius:9px;font-size:14px;font-weight:500;transition:background .15s,color .15s;}
+.nav a:hover:not(.active){background:rgba(255,255,255,.10);color:#fff;}
+.nav a.active{background:#FFFFFF;color:#17365D;font-weight:700;}
+.nav-grp{display:block;font-size:10px;text-transform:uppercase;color:rgba(255,255,255,.45);padding:10px 13px 3px;letter-spacing:.5px;}
+/* ── Sidebar Periode ── */
+.sidebar-period{margin-top:14px;border-top:1px solid rgba(255,255,255,.15);padding-top:10px;}
+.sp-row{display:flex;gap:4px;padding:4px 10px 2px;}
+.sp-row select,.sp-row input[type=number]{background:rgba(255,255,255,.1);color:#fff;border:1px solid rgba(255,255,255,.2);border-radius:6px;padding:5px 4px;font-size:12px;flex:1;min-width:0;font-family:inherit;}
+.sp-row select option{color:#17365D;background:#fff;}
+.sp-btn{width:calc(100% - 20px);margin:4px 10px 0;background:rgba(255,255,255,.15);color:#fff;border:1px solid rgba(255,255,255,.3);border-radius:6px;padding:5px;font-size:11px;font-weight:600;cursor:pointer;display:block;}
+.sp-btn:hover{background:rgba(255,255,255,.28);}
+.sp-lbl{font-size:10px;color:rgba(255,255,255,.45);text-align:center;padding:3px 0 0;display:block;}
+.content{margin-left:250px;padding:24px 28px;min-height:100vh;}
+.page-header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:16px;}
+.page-header h1{font-size:22px;color:var(--navy);font-weight:800;}
+.page-header p{color:var(--muted);font-size:13px;margin-top:3px;}
+.panel{background:var(--white);border:1px solid var(--line);border-radius:12px;}
+.panel-head{display:flex;align-items:center;justify-content:space-between;padding:13px 18px;border-bottom:1px solid var(--line);gap:10px;flex-wrap:wrap;}
+.panel-head h2{font-size:14px;color:var(--navy);font-weight:700;}
+.badge{display:inline-flex;align-items:center;padding:3px 10px;border-radius:20px;font-size:11px;font-weight:700;}
+.badge.ok{background:#E6F4EA;color:var(--ok);}
+.badge.warn{background:#FFF3CD;color:var(--warn);}
+.badge.info{background:#E8F0FE;color:#1A56DB;}
+.btn{padding:7px 16px;border-radius:7px;border:1px solid var(--line);font-size:13px;font-weight:600;cursor:pointer;font-family:inherit;transition:background .15s;display:inline-flex;align-items:center;gap:5px;}
+.btn.primary{background:var(--blue);color:#fff;border-color:var(--blue);}
+.btn.primary:hover{background:#1A5FA8;}
+.btn.secondary{background:#fff;color:var(--navy);}
+.btn.secondary:hover{background:#F0F5FA;}
+.btn.danger{background:#FFF0F0;color:var(--err);border-color:#F5C6C6;}
+.btn.danger:hover{background:#FDDCDC;}
+.btn.sm{padding:4px 10px;font-size:12px;}
+#search-input{padding:7px 12px;border:1px solid var(--line);border-radius:7px;font-size:13px;width:220px;font-family:inherit;}
+#search-input:focus{outline:none;border-color:var(--blue);}
+#status-bar{padding:9px 16px;border-radius:8px;font-size:13px;margin-bottom:14px;display:none;font-weight:500;}
+#status-bar.success{background:#E6F4EA;color:var(--ok);}
+#status-bar.error{background:#FDECEA;color:var(--err);}
+.tbl-wrap{overflow-x:auto;max-height:calc(100vh - 270px);overflow-y:auto;}
+table{width:100%;border-collapse:collapse;font-size:12px;}
+th{background:#F0F5FA;color:var(--navy);font-weight:700;padding:8px 10px;border-bottom:2px solid var(--line);white-space:nowrap;position:sticky;top:0;z-index:2;cursor:pointer;user-select:none;}
+th:hover{background:#E4EDF8;}
+th.no-sort{cursor:default;}
+th.no-sort:hover{background:#F0F5FA;}
+td{padding:7px 10px;border-bottom:1px solid var(--line);color:#2C3E50;white-space:nowrap;}
+tr:last-child td{border-bottom:none;}
+tr:hover td{background:#F8FAFD;}
+td.num{text-align:right;font-variant-numeric:tabular-nums;}
+td.actions{text-align:center;}
+.chip{display:inline-block;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:700;}
+.chip.ok{background:#E6F4EA;color:var(--ok);}
+.chip.warn{background:#FFF3CD;color:var(--warn);}
+/* Modal */
+.modal-bg{display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:500;align-items:center;justify-content:center;}
+.modal-bg.open{display:flex;}
+.modal{background:#fff;border-radius:14px;width:560px;max-width:95vw;max-height:90vh;overflow-y:auto;box-shadow:0 20px 60px rgba(0,0,0,.25);}
+.modal-header{padding:16px 20px 12px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;background:#fff;z-index:1;}
+.modal-header h3{font-size:15px;color:var(--navy);font-weight:700;}
+.modal-close{background:none;border:none;font-size:20px;cursor:pointer;color:var(--muted);padding:4px 8px;border-radius:6px;}
+.modal-close:hover{background:#F0F5FA;}
+.modal-body{padding:20px;}
+.modal-footer{padding:12px 20px;border-top:1px solid var(--line);display:flex;justify-content:flex-end;gap:10px;position:sticky;bottom:0;background:#fff;}
+.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:13px 18px;}
+.form-group{display:flex;flex-direction:column;gap:4px;}
+.form-group label{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;}
+.form-group input,.form-group select{padding:7px 10px;border:1px solid var(--line);border-radius:7px;font-size:13px;font-family:inherit;}
+.form-group input:focus{outline:none;border-color:var(--blue);}
+.form-group input[readonly]{background:#F4F7FB;color:var(--muted);}
+.calc-hint{font-size:11px;color:var(--muted);margin-top:3px;}
+
+/* ─── TABS ─── */
+.tab-bar{display:flex;gap:2px;border-bottom:2px solid var(--line);margin-bottom:16px;}
+.tab-btn{padding:10px 22px;border:none;background:transparent;font-family:inherit;font-size:13px;font-weight:600;color:var(--muted);cursor:pointer;border-bottom:3px solid transparent;margin-bottom:-2px;border-radius:6px 6px 0 0;transition:color .15s,border-color .15s,background .15s;}
+.tab-btn:hover{background:#EEF4FB;color:var(--navy);}
+.tab-btn.active{color:var(--blue);border-bottom-color:var(--blue);background:#EEF4FB;}
+.tab-panel{display:none;}
+.tab-panel.active{display:block;}
+
+/* ─── Kalkulation table ─── */
+.kalk-tbl-wrap{overflow-x:auto;max-height:calc(100vh - 280px);overflow-y:auto;}
+.kalk-tbl{width:100%;border-collapse:collapse;font-size:11.5px;}
+.kalk-tbl th{background:#F0F5FA;color:var(--navy);font-weight:700;padding:7px 9px;border-bottom:2px solid var(--line);white-space:nowrap;position:sticky;top:0;z-index:2;text-align:right;}
+.kalk-tbl th:first-child,.kalk-tbl th:nth-child(2),.kalk-tbl th:nth-child(3),.kalk-tbl th:nth-child(4){text-align:left;}
+.kalk-tbl td{padding:6px 9px;border-bottom:1px solid var(--line);white-space:nowrap;text-align:right;}
+.kalk-tbl td:first-child,.kalk-tbl td:nth-child(2),.kalk-tbl td:nth-child(3),.kalk-tbl td:nth-child(4){text-align:left;}
+.kalk-tbl tr.kst-group td{background:#EBF3FF;color:var(--navy);font-weight:800;font-size:12px;border-top:2px solid var(--blue);}
+.kalk-tbl tr.kst-total td{background:#D9E8F8;font-weight:700;border-top:1px solid #B0C8E8;border-bottom:2px solid var(--blue);}
+.kalk-tbl tr.grand-total td{background:#17365D;color:#fff;font-weight:800;font-size:12px;}
+.kalk-tbl tr:hover:not(.kst-group):not(.kst-total):not(.grand-total) td{background:#F8FAFD;}
+.kalk-tbl .warn-cell{color:var(--warn);font-weight:700;}
+.kalk-tbl .no-data{color:var(--muted);font-style:italic;}
+.info-box{background:#EBF3FF;border:1px solid #B0C8E8;border-radius:8px;padding:10px 16px;font-size:12px;color:var(--navy);margin-bottom:12px;}
+.info-box b{color:var(--blue);}
+</style>
+</head>
+<body>
+<aside class="sidebar">
+  <div class="brand">Y<span>CONN</span></div>
+  <div class="nav">
+    <a href="startseite.html">▦ Dashboard</a>
+    <a href="personal-stammdaten.html">◫ Stammdaten</a>
+    <a href="personal-kalkulation.html#import">📁 Dateien &amp; Import</a>
+
+    <a class="active" href="personal-resturlaub.html">🏖 Resturlaub</a>
+    <a href="personal-ueberstunden.html">⏱ Überstunden</a>
+    <a href="personal-kalkulation.html">👥 Personal-Rückstellungen</a>
+    <a href="output-buchungsliste.html">📊 Buchungsliste</a>
+    <a href="#">▤ Controlling</a>
+    <a href="#">⇄ SAP Buchungen</a>
+    <a href="#">✓ Freigaben</a>
+    <a href="einstellungen.html">⚙ Einstellungen</a>
+  </div>
+  <!-- ── Globale Periode ── -->
+  <div class="sidebar-period">
+    <span class="nav-grp">🗓 Periode</span>
+    <div class="sp-row">
+      <select id="sidebar-period-mm" onchange="applySidebarPeriod()">
+        <option value="1">Jan</option><option value="2">Feb</option>
+        <option value="3">Mär</option><option value="4">Apr</option>
+        <option value="5">Mai</option><option value="6">Jun</option>
+        <option value="7">Jul</option><option value="8">Aug</option>
+        <option value="9">Sep</option><option value="10">Okt</option>
+        <option value="11">Nov</option><option value="12">Dez</option>
+      </select>
+      <input type="number" id="sidebar-period-yy" min="2020" max="2035" value="2026" onchange="applySidebarPeriod()">
+    </div>
+    <button class="sp-btn" onclick="applySidebarPeriod()">✓ Anwenden</button>
+    <span id="sidebar-period-lbl" class="sp-lbl"></span>
+  </div>
+</aside>
+<div class="content">
+  <div class="page-header">
+    <div>
+      <h1>Resturlaub</h1>
+      <p>BuKrs 0435 · Resturlaub-Daten pflegen</p>
+    </div>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <input type="text" id="search-input" placeholder="🔍  Suchen (Name, Pers Nr)…" oninput="filterTable(this.value)">
+      <label style="font-size:12px;font-weight:700;color:var(--navy);display:flex;align-items:center;gap:6px">
+        📅 Periode:
+        <select id="ru-monat-select" onchange="onRuMonatChange()"
+          style="padding:6px 12px;border:1px solid var(--line);border-radius:7px;font-size:13px;font-weight:700;background:#EEF4FB;color:var(--blue);min-width:130px">
+          <option value="manual">Manuell (Stichtagsdaten)</option>
+        </select>
+      </label>
+      <span class="badge ok" id="count-badge">Lade…</span>
+      <button class="btn secondary" onclick="location.href='personal-kalkulation.html#import'">← Import</button>
+      <button class="btn primary" onclick="openModal(-1)">＋ Neuer Eintrag</button>
+    </div>
+  </div>
+
+  <!-- TABS -->
+  <div class="tab-bar">
+    <button class="tab-btn active" onclick="switchTab('daten',this)">📋 Daten</button>
+    <button class="tab-btn" onclick="switchTab('kalk',this)">🧮 Kalkulation</button>
+    <button class="tab-btn" onclick="switchTab('kst',this)">📊 KST-Übersicht</button>
+    <button class="tab-btn" onclick="switchTab('detail',this)">🔍 Detailansicht</button>
+  </div>
+
+  <div id="status-bar"></div>
+
+  <!-- ── TAB: DATEN ── -->
+  <div id="tab-daten" class="tab-panel active">
+    <div class="panel">
+      <div class="panel-head">
+        <h2>🏖 Resturlaub (Buchungskreis 0435)</h2>
+        <span class="badge info" id="ma-badge">—</span>
+      </div>
+      <div class="tbl-wrap">
+        <table id="rst-table">
+          <thead>
+            <tr>
+              <th onclick="sortBy(0)">Personalnummer</th>
+              <th onclick="sortBy(1)" class="num" title="ETR: 2,5 Tage × Monate bis Bewertungsmonat">Anspruch bis Monat</th>
+              <th onclick="sortBy(2)" class="num" title="ETR: Urlaubstage Jahr (Stammdaten) − ETR-Wert des Monats">Urlaub genommen</th>
+              <th onclick="sortBy(3)" class="num">Resturlaub</th>
+              <th onclick="sortBy(4)">Abrechnung bis</th>
+              <th onclick="sortBy(5)" class="num">Übertrag Vorjahr</th>
+              <th>Prüfung</th>
+              <th>Aktionen</th>
+            </tr>
+          </thead>
+          <tbody id="rst-tbody">
+            <tr><td colspan="8" style="text-align:center;color:var(--muted);padding:36px">Lade Daten…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── TAB: KALKULATION ── -->
+  <div id="tab-kalk" class="tab-panel">
+    <div class="panel">
+      <div class="panel-head">
+        <h2>🧮 Urlaubsrückstellung — Kalkulation je Mitarbeiter</h2>
+        <div style="display:flex;gap:8px;align-items:center">
+          <span class="badge info" id="kalk-badge">—</span>
+          <button class="btn sm secondary" onclick="renderKalk()">↺ Aktualisieren</button>
+        </div>
+      </div>
+      <div style="padding:12px 18px 0">
+        <div class="info-box">
+          Formel: <b>Tagessatz</b> = Stundensatz × Wochenstunden / 5 &nbsp;|&nbsp;
+          <b>LG</b> = Tagessatz × Resturlaub-Tage &nbsp;|&nbsp;
+          <b>SV</b> = LG × (Zusatz-SV − 1) &nbsp;|&nbsp;
+          <b>Gesamt</b> = LG + SV &nbsp;·&nbsp; Fehlende Stammdaten → orangefarbene Zelle → in Stammdaten pflegen
+        </div>
+      </div>
+      <div class="kalk-tbl-wrap" style="padding:0 0 16px">
+        <table class="kalk-tbl">
+          <thead>
+            <tr>
+              <th style="text-align:left">Pers-Nr.</th>
+              <th style="text-align:left">KST</th>
+              <th class="num">RU-Tage</th>
+              <th class="num">Std-Satz</th>
+              <th class="num">Wo-Std.</th>
+              <th class="num">Zusatz-SV</th>
+              <th class="num">Tagessatz</th>
+              <th class="num">LG RST (€)</th>
+              <th class="num">SV RST (€)</th>
+              <th class="num">Gesamt (€)</th>
+            </tr>
+          </thead>
+          <tbody id="kalk-tbody">
+            <tr><td colspan="10" style="text-align:center;color:var(--muted);padding:36px">Lade…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── TAB: KST-ÜBERSICHT ── -->
+  <div id="tab-kst" class="tab-panel">
+    <div class="panel">
+      <div class="panel-head">
+        <h2>📊 KST-Übersicht — Urlaubsrückstellung je Kostenstelle</h2>
+        <div style="display:flex;gap:8px;align-items:center">
+          <span class="badge info" id="kst-badge">—</span>
+          <button class="btn sm secondary" onclick="renderKst()">↺ Aktualisieren</button>
+        </div>
+      </div>
+      <div class="kalk-tbl-wrap" style="padding:16px">
+        <table class="kalk-tbl" id="kst-tbl">
+          <thead>
+            <tr>
+              <th style="text-align:left">KST</th>
+              <th class="num">Mitarbeiter</th>
+              <th class="num">RU-Tage (∑)</th>
+              <th class="num">LG RST (€)</th>
+              <th class="num">SV RST (€)</th>
+              <th class="num">Gesamt (€)</th>
+              <th class="num">Ø RU-Tage</th>
+              <th class="num">Fehlende Stamm</th>
+            </tr>
+          </thead>
+          <tbody id="kst-tbody">
+            <tr><td colspan="8" style="text-align:center;color:var(--muted);padding:36px">Lade…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── TAB: DETAILANSICHT ── -->
+  <div id="tab-detail" class="tab-panel">
+    <div class="panel">
+      <div class="panel-head">
+        <h2>🔍 Urlaub-Detailansicht je Person</h2>
+        <div style="display:flex;gap:8px;align-items:center">
+          <input type="text" id="detail-search" placeholder="Name oder Pers-Nr. suchen…" oninput="renderDetail()"
+            style="padding:5px 10px;border:1px solid var(--line);border-radius:7px;font-size:12px;width:220px">
+        </div>
+      </div>
+      <div id="detail-wrap" style="padding:16px"></div>
+    </div>
+  </div>
+
+</div><!-- /.content -->
+
+<!-- MODAL -->
+<div class="modal-bg" id="modal-bg" onclick="if(event.target===this)closeModal()">
+  <div class="modal">
+    <div class="modal-header">
+      <h3 id="modal-title">Eintrag bearbeiten</h3>
+      <button class="modal-close" onclick="closeModal()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-grid">
+        <div class="form-group">
+          <label>Personalnummer *</label>
+          <input type="text" id="f-pers_nr" placeholder="z.B. 998980">
+        </div>
+        <div class="form-group">
+          <label>Personal Name *</label>
+          <input type="text" id="f-name" placeholder="Nachname Vorname">
+        </div>
+        <div class="form-group">
+          <label>Urlaubsanspruch (Tage)</label>
+          <input type="number" id="f-anspruch" placeholder="30" step="0.5" min="0" oninput="calcRest()">
+        </div>
+        <div class="form-group">
+          <label>Urlaub genommen (Tage)</label>
+          <input type="number" id="f-genommen" placeholder="0" step="0.5" min="0" oninput="calcRest()">
+        </div>
+        <div class="form-group">
+          <label>Resturlaub (auto)</label>
+          <input type="number" id="f-rest" readonly>
+          <span class="calc-hint">= Anspruch − Genommen</span>
+        </div>
+        <div class="form-group">
+          <label>Übertrag Vorjahr (Tage)</label>
+          <input type="number" id="f-vorjahr" placeholder="0" step="0.5" min="0">
+        </div>
+        <div class="form-group" style="grid-column:1/-1">
+          <label>Abrechnung bis</label>
+          <input type="date" id="f-bis">
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn secondary" onclick="closeModal()">Abbrechen</button>
+      <button class="btn danger sm" id="btn-delete" style="display:none" onclick="deleteRow()">🗑 Löschen</button>
+      <button class="btn primary" onclick="saveRow()">💾 Speichern</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const DB_NAME='YCONN_PersonalRST_0435', DB_VERSION=2;
+let _db=null;
+function openDB(){
+  return new Promise((res,rej)=>{
+    const req=indexedDB.open(DB_NAME,DB_VERSION);
+    req.onupgradeneeded=e=>{const d=e.target.result;['stammdaten','ueberstunden_raw','resturlaub','vormonat','calculations','bestandsdaten','bewegungsdaten'].forEach(s=>{if(!d.objectStoreNames.contains(s))d.createObjectStore(s);});};
+    req.onsuccess=e=>{_db=e.target.result;_db.onversionchange=()=>{_db.close();_db=null;};res(_db);};
+    req.onerror=e=>rej(e.target.error);
+    req.onblocked=()=>rej(new Error('DB blockiert – bitte alle App-Tabs schließen und Seite neu laden.'));
+  });
+}
+function dbGet(store,key){return new Promise((res,rej)=>{const tx=_db.transaction(store,'readonly');const r=tx.objectStore(store).get(key);r.onsuccess=e=>res(e.target.result??null);r.onerror=e=>rej(e.target.error);});}
+function dbSave(store,key,val){return new Promise((res,rej)=>{const tx=_db.transaction(store,'readwrite');const r=tx.objectStore(store).put(val,key);r.onsuccess=()=>res();r.onerror=e=>rej(e.target.error);});}
+function showStatus(msg,type){const el=document.getElementById('status-bar');el.textContent=msg;el.className=type;el.style.display='block';setTimeout(()=>{el.style.display='none';},4000);}
+
+let ROWS=[], FILTER='';
+let STAMM_MAP={};  // pers_nr -> stammdaten row
+
+// Personalnummer normalisieren: führende Nullen entfernen (analog zu personal-kalkulation.html),
+// damit z.B. "00382938" (ETR-Datei, textformatiert) und "382938" (Stammdaten, als Zahl eingelesen)
+// auf denselben Schlüssel abgebildet werden und der ETR-Abgleich nicht still fehlschlägt.
+function normPn(v){
+  const s = String(v==null?'':v).trim();
+  return s.replace(/^0+(?=\d)/, '');
+}
+
+// ─── Tab-Switching ───────────────────────────────────────────────────────────
+function switchTab(id, btn){
+  document.querySelectorAll('.tab-panel').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+  document.getElementById('tab-'+id).classList.add('active');
+  btn.classList.add('active');
+  // Lazy-render on first open
+  if(id==='kalk')   renderKalk();
+  if(id==='kst')    renderKst();
+  if(id==='detail') renderDetail();
+}
+
+// ─── Helpers ────────────────────────────────────────────────────────────────
+function toIso(v){
+  if(!v) return '';
+  try{ const d=new Date(v); return isNaN(d)?'':d.toISOString().slice(0,10); }catch{return '';}
+}
+function fmtDate(v){
+  if(!v) return '—';
+  try{ const d=new Date(v); return isNaN(d)?String(v):d.toLocaleDateString('de-DE'); }catch{return String(v);}
+}
+function fmtNum(v,dec=1){
+  if(v==null||v===''||v===0)return'—';
+  const n=parseFloat(v);
+  return isNaN(n)?String(v):n.toLocaleString('de-DE',{minimumFractionDigits:dec,maximumFractionDigits:dec});
+}
+function fmtEur(v){
+  if(v==null||isNaN(v))return'—';
+  return parseFloat(v).toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2});
+}
+
+// ─── Stammdaten-Map aufbauen ─────────────────────────────────────────────────
+async function loadStamm(){
+  try{
+    // Stammdaten werden unter Key 'data' gespeichert (personal-stammdaten.html)
+    const rec=await dbGet('stammdaten','data');
+    if(rec && rec.rows && rec.rows.length){
+      STAMM_MAP={};
+      rec.rows.forEach(s=>{
+        const key=normPn(s.pers_nr||s.persNr);
+        if(key) STAMM_MAP[key]=s;
+      });
+      console.log('Stammdaten geladen:', Object.keys(STAMM_MAP).length, 'Einträge');
+    } else {
+      console.warn('Stammdaten leer oder nicht vorhanden (Key: data)');
+    }
+  }catch(ex){console.warn('Stammdaten nicht geladen:',ex);}
+}
+
+// ─── Laden & Rendern (Daten-Tab) ─────────────────────────────────────────────
+async function loadAndRender(){
+  try{
+    await openDB();
+    await loadStamm();
+    const dataRec=await dbGet('resturlaub','data');
+    if(dataRec && dataRec.manualEdits){
+      ROWS=dataRec.rows;
+      // Immer neu berechnen: rest = vorjahr + anspruch - genommen
+      ROWS.forEach(r=>{ r.rest=(parseFloat(r.vorjahr)||0)+(parseFloat(r.anspruch)||0)-(parseFloat(r.genommen)||0); });
+      renderTable(); updateBadge();
+      showStatus('Resturlaub geladen: '+ROWS.length+' Einträge (manuell gepflegt).','success');
+      return;
+    }
+    const rec=await dbGet('resturlaub','file');
+    if(!rec){
+      document.getElementById('count-badge').textContent='Keine Daten';
+      document.getElementById('count-badge').className='badge warn';
+      document.getElementById('rst-tbody').innerHTML='<tr><td colspan="9" style="text-align:center;color:var(--muted);padding:36px">Noch kein Resturlaub importiert.<br><br><a href="personal-kalkulation.html#import" style="color:var(--blue);font-weight:600">→ Jetzt importieren</a></td></tr>';
+      return;
+    }
+    const wb=XLSX.read(new Uint8Array(rec.buffer),{type:'array',cellDates:true});
+    const ws=wb.Sheets[wb.SheetNames[0]];
+    const raw=XLSX.utils.sheet_to_json(ws,{header:1,defval:null,raw:true});
+    let hdrIdx=0;
+    for(let i=0;i<Math.min(10,raw.length);i++){
+      if(raw[i]&&raw[i].some(c=>c&&String(c).toLowerCase().includes('personal'))){hdrIdx=i;break;}
+    }
+    const cName=0,cPers=1,cGenommen=2,cAnspruch=3,cRest=4,cBis=5,cVorjahr=6;
+    ROWS=raw.slice(hdrIdx+1)
+      .filter(r=>r&&r[cPers]!=null&&String(r[cPers]).trim()!=='')
+      .map(r=>{
+        const anspruch=parseFloat(r[cAnspruch])||0;
+        const genommen=parseFloat(r[cGenommen])||0;
+        const vorjahr=parseFloat(r[cVorjahr])||0;
+        const rest=vorjahr+anspruch-genommen;  // Vorjahresbestand + Anspruch - genommen
+        return{name:String(r[cName]||'—'),pers_nr:String(r[cPers]||'—').trim(),genommen,anspruch,rest,
+               bis:r[cBis]?new Date(r[cBis]).toISOString().slice(0,10):'',
+               vorjahr,ok:rest>=0&&anspruch>0};
+      });
+    // Sicherheitshalber rest immer neu berechnen
+    ROWS.forEach(r=>{ r.rest=(parseFloat(r.vorjahr)||0)+(parseFloat(r.anspruch)||0)-(parseFloat(r.genommen)||0); });
+    renderTable(); updateBadge();
+    showStatus('Resturlaub geladen: '+ROWS.length+' Einträge.','success');
+  }catch(ex){showStatus('Fehler: '+ex.message,'error');console.error(ex);}
+}
+
+let sortCol=-1, sortAsc=true;
+function sortBy(col){
+  const keys=['pers_nr','anspruch','genommen','rest','bis','vorjahr'];
+  const key=keys[col];
+  if(sortCol===col)sortAsc=!sortAsc;else{sortCol=col;sortAsc=true;}
+  ROWS.sort((a,b)=>{const av=a[key]??'',bv=b[key]??'';const cmp=typeof av==='number'?av-bv:String(av).localeCompare(String(bv),'de');return sortAsc?cmp:-cmp;});
+  renderTable();
+}
+function filterTable(val){FILTER=val.trim();renderTable();}
+
+function renderTable(){
+  const tbody=document.getElementById('rst-tbody');
+  const filtered=ROWS.map((r,i)=>({r,i})).filter(({r})=>{
+    if(!FILTER)return true;
+    const q=FILTER.toLowerCase();
+    return r.name.toLowerCase().includes(q)||r.pers_nr.toLowerCase().includes(q);
+  });
+  if(!filtered.length){
+    tbody.innerHTML='<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:28px">'+(ROWS.length?'Keine Treffer für "'+FILTER+'"':'Keine Daten')+'</td></tr>';
+    return;
+  }
+  tbody.innerHTML=filtered.map(({r,i})=>`<tr>
+    <td>${r.pers_nr}</td>
+    <td class="num">${fmtNum(r.anspruch)}</td>
+    <td class="num">${fmtNum(r.genommen)}</td>
+    <td class="num" style="font-weight:700;color:${r.rest>0?'#1E7E34':r.rest<0?'#C0392B':'inherit'}">${fmtNum(r.rest)}${r._etr?' ⚡':''}</td>
+    <td>${fmtDate(r.bis)}</td>
+    <td class="num">${r.vorjahr?fmtNum(r.vorjahr):'—'}</td>
+    <td><span class="chip ${r.ok?'ok':'warn'}">${r.ok?'OK':'Prüfen'}</span></td>
+    <td class="actions"><button class="btn sm secondary" onclick="openModal(${i})" title="Bearbeiten">✏️</button></td>
+  </tr>`).join('');
+}
+
+function updateBadge(){
+  document.getElementById('count-badge').textContent=ROWS.length+' Einträge';
+  document.getElementById('count-badge').className='badge ok';
+  document.getElementById('ma-badge').textContent=ROWS.length+' Einträge';
+  document.getElementById('ma-badge').className='badge ok';
+}
+
+// ─── KALKULATION-TAB ─────────────────────────────────────────────────────────
+function svRate(faktor){
+  const f=parseFloat(faktor)||1.0;
+  return Math.max(0, f-1.0);   // Faktor kommt aus sv-faktor.js (YSV.svFaktorMA)
+}
+
+function renderKalk(){
+  const tbody=document.getElementById('kalk-tbody');
+  if(!ROWS.length){
+    tbody.innerHTML='<tr><td colspan="11" style="text-align:center;color:var(--muted);padding:36px">Keine Resturlaub-Daten vorhanden.</td></tr>';
+    return;
+  }
+
+  // Mitarbeiter mit KST aus Stammdaten anreichern, dann nach KST sortieren
+  const enriched=ROWS.map(r=>{
+    const s=STAMM_MAP[r.pers_nr]||{};
+    const stdsatz=parseFloat(s.stundensatz||s.stdsatz||s.std_satz||0)||null;
+    const wostd=parseFloat(s.wochenstunden||s.wostd||s.wo_std||0)||null;
+    const zusatz=YSV.svFaktorMA(s);   // zentraler AG-SV-Faktor (Grenzbetrachtung, live aus Bruttogehalt)
+    const kst=s.kst||s.kostenstelle||null;
+    const ru=(r.rest===null||r.rest===undefined||r.rest==='')?null:parseFloat(r.rest);
+    let tages=null,lg=null,sv=null,total=null;
+    if(stdsatz&&wostd) tages=stdsatz*wostd/5;
+    if(tages!=null&&ru!=null) lg=tages*ru;
+    if(lg!=null&&zusatz!=null) sv=lg*svRate(zusatz);
+    if(lg!=null) total=(lg||0)+(sv||0);
+    return{...r,kst,stdsatz,wostd,zusatz,ru,tages,lg,sv,total,hasStamm:!!(stdsatz&&wostd&&zusatz!=null)};
+  });
+  enriched.sort((a,b)=>{
+    const ka=a.kst||'ZZZ',kb=b.kst||'ZZZ';
+    if(ka!==kb) return ka.localeCompare(kb,'de');
+    return (a.name||'').localeCompare(b.name||'','de');
+  });
+
+  // Gruppiert nach KST
+  let html='';
+  let grandLg=0,grandSv=0,grandTotal=0,grandRu=0,grandN=0;
+  let curKst=null,kstLg=0,kstSv=0,kstTotal=0,kstRu=0,kstN=0,kstRows=[];
+
+  function flushKst(){
+    if(!curKst) return;
+    html+=`<tr class="kst-group"><td colspan="2"><b>KST ${curKst}</b></td><td class="num">${fmtNum(kstRu,1)}</td><td colspan="3"></td><td></td><td class="num"><b>${fmtEur(kstLg)}</b></td><td class="num"><b>${fmtEur(kstSv)}</b></td><td class="num"><b>${fmtEur(kstTotal)}</b></td></tr>`;
+    kstRows.forEach(row=>{ html+=row; });
+    html+=`<tr class="kst-total"><td colspan="6" style="text-align:right;padding-right:12px">Summe ${curKst}:</td><td class="num"></td><td class="num">${fmtEur(kstLg)}</td><td class="num">${fmtEur(kstSv)}</td><td class="num">${fmtEur(kstTotal)}</td></tr>`;
+    grandLg+=kstLg; grandSv+=kstSv; grandTotal+=kstTotal; grandRu+=kstRu; grandN+=kstN;
+  }
+
+  enriched.forEach(e=>{
+    const kst=e.kst||'— unbekannt';
+    if(kst!==curKst){
+      flushKst();
+      curKst=kst; kstLg=0; kstSv=0; kstTotal=0; kstRu=0; kstN=0; kstRows=[];
+    }
+    kstN++;
+    const miss=!e.hasStamm;
+    const ruCell=e.ru!=null?`<td class="num">${fmtNum(e.ru,1)}</td>`:`<td class="num warn-cell">⚠ fehlt</td>`;
+    const stdCell=e.stdsatz!=null?`<td class="num">${fmtNum(e.stdsatz,4)}</td>`:`<td class="num no-data warn-cell" title="In Stammdaten pflegen">—</td>`;
+    const woCell=e.wostd!=null?`<td class="num">${e.wostd}</td>`:`<td class="num no-data warn-cell">—</td>`;
+    const svCell=e.zusatz!=null?`<td class="num">${e.zusatz.toLocaleString('de-DE',{minimumFractionDigits:2})}</td>`:`<td class="num no-data warn-cell">—</td>`;
+    const tCell=e.tages!=null?`<td class="num">${fmtEur(e.tages)}</td>`:`<td class="num no-data">—</td>`;
+    const lgCell=e.lg!=null?`<td class="num"><b>${fmtEur(e.lg)}</b></td>`:`<td class="num no-data">—</td>`;
+    const svRCell=e.sv!=null?`<td class="num">${fmtEur(e.sv)}</td>`:`<td class="num no-data">—</td>`;
+    const totCell=e.total!=null?`<td class="num" style="font-weight:700">${fmtEur(e.total)}</td>`:`<td class="num no-data">—</td>`;
+    if(e.lg!=null){kstLg+=e.lg;kstSv+=(e.sv||0);kstTotal+=(e.total||0);}
+    if(e.ru!=null) kstRu+=e.ru;
+    kstRows.push(`<tr><td>${e.pers_nr}</td><td style="font-size:11px;color:var(--muted)">${kst}</td>${ruCell}${stdCell}${woCell}${svCell}${tCell}${lgCell}${svRCell}${totCell}</tr>`);
+  });
+  flushKst();
+
+  // Gesamt
+  html+=`<tr class="grand-total"><td colspan="2">GESAMT ALLE KST</td><td class="num">${fmtNum(grandRu,1)}</td><td colspan="3"></td><td></td><td class="num">${fmtEur(grandLg)}</td><td class="num">${fmtEur(grandSv)}</td><td class="num">${fmtEur(grandTotal)}</td></tr>`;
+  tbody.innerHTML=html;
+
+  const complete=enriched.filter(e=>e.hasStamm&&e.ru!=null).length;
+  document.getElementById('kalk-badge').textContent=complete+'/'+enriched.length+' vollständig';
+  document.getElementById('kalk-badge').className='badge '+(complete===enriched.length?'ok':'warn');
+}
+
+// ─── KST-ÜBERSICHT-TAB ───────────────────────────────────────────────────────
+function renderKst(){
+  const tbody=document.getElementById('kst-tbody');
+  if(!ROWS.length){
+    tbody.innerHTML='<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:36px">Keine Daten.</td></tr>';
+    return;
+  }
+
+  const byKst={};
+  ROWS.forEach(r=>{
+    const s=STAMM_MAP[r.pers_nr]||{};
+    const stdsatz=parseFloat(s.stundensatz||s.stdsatz||s.std_satz||0)||null;
+    const wostd=parseFloat(s.wochenstunden||s.wostd||s.wo_std||0)||null;
+    const zusatz=YSV.svFaktorMA(s);   // zentraler AG-SV-Faktor (Grenzbetrachtung, live aus Bruttogehalt)
+    const kst=s.kst||s.kostenstelle||'— unbekannt';
+    const ru=(r.rest===null||r.rest===undefined||r.rest==='')?null:parseFloat(r.rest);
+    let lg=null,sv=null,total=null;
+    if(stdsatz&&wostd&&ru!=null){
+      const tages=stdsatz*wostd/5;
+      lg=tages*ru; sv=lg*svRate(zusatz); total=lg+sv;
+    }
+    if(!byKst[kst]) byKst[kst]={kst,n:0,ruSum:0,lg:0,sv:0,total:0,missing:0};
+    const g=byKst[kst];
+    g.n++;
+    if(ru!=null) g.ruSum+=ru;
+    if(lg!=null){g.lg+=lg;g.sv+=sv;g.total+=total;}else g.missing++;
+  });
+
+  const sorted=Object.values(byKst).sort((a,b)=>a.kst.localeCompare(b.kst,'de'));
+  let grandLg=0,grandSv=0,grandTotal=0,grandN=0,grandRu=0;
+  let html=sorted.map(g=>{
+    grandLg+=g.lg; grandSv+=g.sv; grandTotal+=g.total; grandN+=g.n; grandRu+=g.ruSum;
+    const avgRu=g.n?g.ruSum/g.n:0;
+    const missCell=g.missing?`<td class="num warn-cell">${g.missing} ⚠</td>`:`<td class="num" style="color:var(--ok)">—</td>`;
+    return`<tr>
+      <td style="font-weight:700;color:var(--navy)">${g.kst}</td>
+      <td class="num">${g.n}</td>
+      <td class="num">${fmtNum(g.ruSum,1)}</td>
+      <td class="num">${fmtEur(g.lg)}</td>
+      <td class="num">${fmtEur(g.sv)}</td>
+      <td class="num" style="font-weight:700">${fmtEur(g.total)}</td>
+      <td class="num">${fmtNum(avgRu,1)}</td>
+      ${missCell}
+    </tr>`;
+  }).join('');
+
+  html+=`<tr class="grand-total">
+    <td>GESAMT</td>
+    <td class="num">${grandN}</td>
+    <td class="num">${fmtNum(grandRu,1)}</td>
+    <td class="num">${fmtEur(grandLg)}</td>
+    <td class="num">${fmtEur(grandSv)}</td>
+    <td class="num">${fmtEur(grandTotal)}</td>
+    <td class="num">${fmtNum(grandN?grandRu/grandN:0,1)}</td>
+    <td></td>
+  </tr>`;
+  tbody.innerHTML=html;
+
+  document.getElementById('kst-badge').textContent=sorted.length+' Kostenstellen';
+  document.getElementById('kst-badge').className='badge info';
+}
+
+// ─── CRUD ───────────────────────────────────────────────────────────────────
+async function saveToDb(){
+  await dbSave('resturlaub','data',{rows:ROWS,manualEdits:true,ts:Date.now()});
+}
+
+let EDIT_IDX=null;
+function openModal(idx){
+  EDIT_IDX=idx;
+  const isNew=idx===-1;
+  document.getElementById('modal-title').textContent=isNew?'Neuer Eintrag':'Eintrag bearbeiten';
+  document.getElementById('btn-delete').style.display=isNew?'none':'inline-flex';
+  const r=isNew?{}:ROWS[idx];
+  document.getElementById('f-pers_nr').value=r.pers_nr||'';
+  document.getElementById('f-pers_nr').readOnly=!isNew;
+  document.getElementById('f-pers_nr').style.background=isNew?'':'#F8FAFD';
+  document.getElementById('f-name').value=r.name||'';
+  document.getElementById('f-anspruch').value=r.anspruch||'';
+  document.getElementById('f-genommen').value=r.genommen||'';
+  document.getElementById('f-rest').value=r.rest!=null?r.rest:'';
+  document.getElementById('f-vorjahr').value=r.vorjahr||'';
+  document.getElementById('f-bis').value=r.bis?toIso(r.bis):'';
+  document.getElementById('modal-bg').classList.add('open');
+  setTimeout(()=>document.getElementById(isNew?'f-pers_nr':'f-name').focus(),80);
+}
+function closeModal(){document.getElementById('modal-bg').classList.remove('open');EDIT_IDX=null;}
+
+// ─── DETAILANSICHT ────────────────────────────────────────────────────────────
+function renderDetail(){
+  const wrap=document.getElementById('detail-wrap');
+  if(!ROWS.length){
+    wrap.innerHTML='<p style="color:var(--muted);text-align:center;padding:30px">Keine Resturlaub-Daten vorhanden.</p>';
+    return;
+  }
+  const q=(document.getElementById('detail-search').value||'').trim().toLowerCase();
+  const filtered=q?ROWS.filter(r=>String(r.pers_nr).toLowerCase().includes(q)||String(r.name||'').toLowerCase().includes(q)):ROWS;
+  if(!filtered.length){
+    wrap.innerHTML='<p style="color:var(--muted);text-align:center;padding:30px">Keine Treffer für "'+q+'".</p>';
+    return;
+  }
+  // Sort by KST then pers_nr; enrich with Stammdaten for financial calc
+  const enriched=filtered.map(r=>{
+    const s=STAMM_MAP[r.pers_nr]||{};
+    const stdsatz=parseFloat(s.stundensatz||s.stdsatz||s.std_satz||0)||null;
+    const wostd=parseFloat(s.wochenstunden||s.wostd||s.wo_std||0)||null;
+    const zusatz=YSV.svFaktorMA(s);   // zentraler AG-SV-Faktor (Grenzbetrachtung, live aus Bruttogehalt)
+    const ru=r.rest!=null?parseFloat(r.rest):(parseFloat(r.vorjahr||0)+parseFloat(r.anspruch||0)-parseFloat(r.genommen||0));
+    let tages=null,lgRst=null,svAg=null,gesamt=null;
+    if(stdsatz&&wostd) tages=stdsatz*wostd/5;
+    if(tages!=null) lgRst=tages*ru;
+    if(lgRst!=null&&zusatz!=null) svAg=lgRst*svRate(zusatz);
+    if(lgRst!=null) gesamt=(lgRst||0)+(svAg||0);
+    return{...r,kst:s.kst||r.kst||'—',art:s.art||r.art||'—',stdsatz,wostd,zusatz,tages,lgRst,svAg,gesamt};
+  });
+  enriched.sort((a,b)=>(a.kst||'').localeCompare(b.kst||'','de')||(a.pers_nr||'').localeCompare(b.pers_nr||'','de'));
+
+  const yr=new Date().getFullYear();
+  const thSt='padding:9px 12px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);background:#F7F8FA;border-bottom:2px solid var(--line);white-space:nowrap;text-align:right;';
+  const thStL='padding:9px 12px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);background:#F7F8FA;border-bottom:2px solid var(--line);white-space:nowrap;text-align:left;';
+  const tdN=(v,dec=1)=>`<td style="text-align:right;padding:7px 12px;font-size:13px;font-weight:600;color:var(--navy)">${fmtNum(v,dec)}</td>`;
+  const tdNeg=(v,dec=1)=>`<td style="text-align:right;padding:7px 12px;font-size:13px;font-weight:600;color:#C0392B">- ${fmtNum(v,dec)}</td>`;
+  const tdPlus=(v,dec=1)=>`<td style="text-align:right;padding:7px 12px;font-size:13px;font-weight:600;color:#1A6E37">+ ${fmtNum(v,dec)}</td>`;
+  const tdRest=(v)=>{const c=v>0?'#1E7E34':v<0?'#C0392B':'var(--navy)';return`<td style="text-align:right;padding:7px 12px;font-size:14px;font-weight:900;color:${c}">${fmtNum(v,1)}</td>`;};
+
+  let html=`<div style="overflow-x:auto">
+  <table style="width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden">
+    <thead><tr>
+      <th style="${thStL}">Pers-Nr.</th>
+      <th style="${thStL}">KST</th>
+      <th style="${thStL}">Art</th>
+      <th style="${thSt}">Bestand 31.12.${yr-1}</th>
+      <th style="${thSt}">+ Anspruch ${yr}</th>
+      <th style="${thSt}">= Gesamt</th>
+      <th style="${thSt}">./. Genommen</th>
+      <th style="padding:9px 12px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;background:#EAF6EE;border-bottom:2px solid #27AE60;white-space:nowrap;text-align:right;">= Resturlaub</th>
+      <th style="${thSt}">Tagessatz</th>
+      <th style="${thSt}">RST-Betrag</th>
+      <th style="${thSt}">SV-AG-Anteil</th>
+      <th style="padding:9px 12px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;background:#DBEAFE;border-bottom:2px solid #2563EB;white-space:nowrap;text-align:right;">Gesamt Betrag</th>
+      <th style="${thSt}">Verfall</th>
+      <th style="${thSt}">Status</th>
+    </tr></thead>
+    <tbody>`;
+
+  let curKst=null;
+  enriched.forEach((r,i)=>{
+    const vorjahr=parseFloat(r.vorjahr)||0;
+    const anspruch=parseFloat(r.anspruch)||0;
+    const genommen=parseFloat(r.genommen)||0;
+    const total=vorjahr+anspruch;
+    const rest=r.rest!=null?parseFloat(r.rest):(vorjahr+anspruch-genommen);
+    const odd=i%2===0?'background:#FAFBFC':'background:#fff';
+    const tdEur=(v)=>v!=null?`<td style="text-align:right;padding:7px 12px;font-size:13px;font-weight:600;color:var(--navy)">${fmtEur(v)}</td>`:`<td style="text-align:right;padding:7px 12px;font-size:12px;color:var(--muted)">—</td>`;
+    const tdEurBlue=(v)=>v!=null?`<td style="text-align:right;padding:7px 12px;font-size:13px;font-weight:800;color:#1D4ED8;background:#EFF6FF">${fmtEur(v)}</td>`:`<td style="text-align:right;padding:7px 12px;font-size:12px;color:var(--muted);background:#EFF6FF">—</td>`;
+    if(r.kst!==curKst){
+      curKst=r.kst;
+      html+=`<tr><td colspan="14" style="padding:6px 12px 3px;font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;background:#F0F2F5;border-top:1px solid var(--line)">KST ${curKst}</td></tr>`;
+    }
+    html+=`<tr style="${odd}">
+      <td style="padding:7px 12px;font-size:13px;font-weight:800;color:var(--navy)">${r.pers_nr}</td>
+      <td style="padding:7px 12px;font-size:11px;color:var(--muted)">${r.kst}</td>
+      <td style="padding:7px 12px;font-size:11px;font-weight:700;color:${r.art&&r.art.toUpperCase().startsWith('AT')?'#856404':'#267A4D'}">${r.art||'AN'}</td>
+      ${tdN(vorjahr)}
+      ${tdPlus(anspruch)}
+      ${tdN(total)}
+      ${tdNeg(genommen)}
+      ${tdRest(rest)}
+      ${tdEur(r.tages)}
+      ${tdEur(r.lgRst)}
+      ${tdEur(r.svAg)}
+      ${tdEurBlue(r.gesamt)}
+      <td style="padding:7px 12px;font-size:11px;color:var(--muted);white-space:nowrap">${r.bis||'—'}</td>
+      <td style="padding:7px 12px"><span class="badge ${rest>=0?'ok':'warn'}" style="font-size:10px">${rest>=0?'✓ ok':'⚠ Minus'}</span></td>
+    </tr>`;
+  });
+
+  // Summenzeile
+  const sumVj=enriched.reduce((s,r)=>s+(parseFloat(r.vorjahr)||0),0);
+  const sumAn=enriched.reduce((s,r)=>s+(parseFloat(r.anspruch)||0),0);
+  const sumGe=enriched.reduce((s,r)=>s+(parseFloat(r.genommen)||0),0);
+  const sumRe=enriched.reduce((s,r)=>s+(parseFloat(r.vorjahr)||0)+(parseFloat(r.anspruch)||0)-(parseFloat(r.genommen)||0),0);
+  const sumLg=enriched.reduce((s,r)=>s+(r.lgRst||0),0);
+  const sumSv=enriched.reduce((s,r)=>s+(r.svAg||0),0);
+  const sumGesamt=enriched.reduce((s,r)=>s+(r.gesamt||0),0);
+  html+=`<tr style="background:#EAF6EE;border-top:2px solid #27AE60">
+    <td colspan="3" style="padding:8px 12px;font-size:12px;font-weight:700;color:var(--navy)">GESAMT (${enriched.length} Personen)</td>
+    ${tdN(sumVj)}
+    <td style="text-align:right;padding:8px 12px;font-size:13px;font-weight:700;color:#1A6E37">+ ${fmtNum(sumAn,1)}</td>
+    ${tdN(sumVj+sumAn)}
+    <td style="text-align:right;padding:8px 12px;font-size:13px;font-weight:700;color:#C0392B">- ${fmtNum(sumGe,1)}</td>
+    <td style="text-align:right;padding:8px 12px;font-size:14px;font-weight:900;color:#1E7E34">${fmtNum(sumRe,1)}</td>
+    <td></td>
+    <td style="text-align:right;padding:8px 12px;font-size:13px;font-weight:700;color:var(--navy)">${fmtEur(sumLg)}</td>
+    <td style="text-align:right;padding:8px 12px;font-size:13px;font-weight:700;color:var(--navy)">${fmtEur(sumSv)}</td>
+    <td style="text-align:right;padding:8px 12px;font-size:14px;font-weight:900;color:#1D4ED8;background:#DBEAFE">${fmtEur(sumGesamt)}</td>
+    <td colspan="2"></td>
+  </tr>`;
+
+  html+=`</tbody></table></div>`;
+  wrap.innerHTML=html;
+}
+function calcRest(){
+  const v=parseFloat(document.getElementById('f-vorjahr').value)||0;
+  const a=parseFloat(document.getElementById('f-anspruch').value)||0;
+  const g=parseFloat(document.getElementById('f-genommen').value)||0;
+  document.getElementById('f-rest').value=(v+a-g).toFixed(1);
+}
+async function saveRow(){
+  const pers_nr=document.getElementById('f-pers_nr').value.trim();
+  const name=document.getElementById('f-name').value.trim();
+  if(!pers_nr||!name){showStatus('❌ Personalnummer und Name sind Pflichtfelder.','error');return;}
+  const anspruch=parseFloat(document.getElementById('f-anspruch').value)||0;
+  const genommen=parseFloat(document.getElementById('f-genommen').value)||0;
+  const vorjahr=parseFloat(document.getElementById('f-vorjahr').value)||0;
+  const rest=vorjahr+anspruch-genommen;  // Vorjahr + Anspruch - genommen
+  const bis=document.getElementById('f-bis').value;
+  const row={name,pers_nr,anspruch,genommen,rest,bis,vorjahr,ok:rest>=0&&anspruch>0};
+  if(EDIT_IDX===-1){
+    if(ROWS.some(r=>r.pers_nr===pers_nr)){showStatus('❌ Personalnummer bereits vorhanden.','error');return;}
+    ROWS.push(row);
+  } else {
+    ROWS[EDIT_IDX]=row;
+  }
+  await saveToDb();
+  renderTable(); updateBadge();
+  closeModal();
+  showStatus('✅ Gespeichert.','success');
+}
+async function deleteRow(){
+  if(!confirm('Eintrag "'+ROWS[EDIT_IDX].name+'" wirklich löschen?'))return;
+  ROWS.splice(EDIT_IDX,1);
+  await saveToDb();
+  renderTable(); updateBadge();
+  closeModal();
+  showStatus('🗑 Eintrag gelöscht.','success');
+}
+
+// ─── Monatsauswahl (ETR JahrSaldo) ──────────────────────────────────────────
+// Ergaenzt die bisherige, rein manuell gepflegte Stichtagsansicht (loadAndRender/ROWS aus
+// 'resturlaub'/'data') um die Moeglichkeit, einen der per Schritt 2 (Dateien & Import)
+// importierten ETR-JahrSaldo-Monate (z.B. 08/2026) direkt auszuwaehlen und anzuzeigen.
+const MONTH_NAMES_RU=['Jan','Feb','Mär','Apr','Mai','Jun','Jul','Aug','Sep','Okt','Nov','Dez'];
+let RU_ETR_MONTHLY=null; // { rows:[{pers_nr,months:[..12]}], monthInfo:{month,year,idx,label} }
+
+async function loadEtrResturlaub(){
+  try{ RU_ETR_MONTHLY = await dbGet('resturlaub','data_etr'); }
+  catch(ex){ RU_ETR_MONTHLY=null; console.warn('ETR Resturlaub nicht verfügbar:',ex); }
+}
+function etrCoveredMonthIdxs(){
+  const covered=new Set();
+  ((RU_ETR_MONTHLY&&RU_ETR_MONTHLY.rows)||[]).forEach(r=>{
+    (r.months||[]).forEach((v,i)=>{ if(v!==null&&v!==undefined) covered.add(i); });
+  });
+  return [...covered].sort((a,b)=>a-b);
+}
+function monthEndIso(year, idx){
+  // lokal formatieren (toISOString verschiebt in MEZ/MESZ auf den Vortag, z.B. 30.08. statt 31.08.)
+  const d=new Date(year, idx+1, 0);
+  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+}
+function populateMonatSelect(){
+  const sel=document.getElementById('ru-monat-select');
+  if(!sel) return;
+  const idxs=etrCoveredMonthIdxs();
+  const year=(RU_ETR_MONTHLY&&RU_ETR_MONTHLY.monthInfo&&RU_ETR_MONTHLY.monthInfo.year)||new Date().getFullYear();
+  let opts='<option value="manual">Manuell (Stichtagsdaten)</option>';
+  idxs.forEach(i=>{
+    opts+=`<option value="${i}">${String(i+1).padStart(2,'0')} ${MONTH_NAMES_RU[i]} ${year} ⚡</option>`;
+  });
+  sel.innerHTML=opts;
+  // Default: neuester importierter ETR-Monat, falls vorhanden, sonst Manuell (Stichtagsdaten)
+  sel.value = idxs.length ? String(idxs[idxs.length-1]) : 'manual';
+}
+// ─── Resturlaub-Formel (Fachvorgabe 10/2026, identisch in personal-kalkulation.html) ───
+// ETR-Wert je Monat = verbleibender JAHRES-Anspruch (Jahresanspruch − bisher genommen).
+//   genommen      = Urlaubsanspruch Jahr (Stammdaten Urlaubstage) − ETR-Wert Monat
+//   Anspruch bis  = 2,5 Tage × Anzahl Monate (Jan … Bewertungsmonat)
+//   Resturlaub    = Anspruch bis Monat − genommen   (kann negativ sein)
+// Beispiel 382938, 08/2026: genommen = 30 − 8 = 22 · Anspruch = 2,5 × 8 = 20 · Resturlaub = 20 − 22 = −2
+const URL_ANSPRUCH_PRO_MONAT = 2.5;
+function calcResturlaubEtr(etrWert, urlaubstageJahr, monthIdx){
+  if(etrWert===null||etrWert===undefined||etrWert==='') return null;
+  const jahr=parseFloat(urlaubstageJahr)||30;
+  const genommen=jahr-(parseFloat(etrWert)||0);
+  const anspruchBis=URL_ANSPRUCH_PRO_MONAT*(monthIdx+1);
+  return {jahr, genommen, anspruchBis, rest:anspruchBis-genommen};
+}
+function buildRowsFromEtr(monthIdx){
+  const year=(RU_ETR_MONTHLY&&RU_ETR_MONTHLY.monthInfo&&RU_ETR_MONTHLY.monthInfo.year)||new Date().getFullYear();
+  const bisIso=monthEndIso(year, monthIdx);
+  ROWS=((RU_ETR_MONTHLY&&RU_ETR_MONTHLY.rows)||[]).map(r=>{
+    const pn=normPn(r.pers_nr);
+    const s=STAMM_MAP[pn]||{};
+    const name=((s.name||'')+(s.vorname?' '+s.vorname:'')).trim();
+    const c=calcResturlaubEtr(r.months?r.months[monthIdx]:null, s.urlaubstage, monthIdx);
+    if(!c) return null;
+    return{
+      name, pers_nr:pn,
+      anspruch:c.anspruchBis, genommen:c.genommen, vorjahr:0, anspruchJahr:c.jahr,
+      rest:c.rest, bis:bisIso,
+      ok: c.rest>=0,
+      _etr:true
+    };
+  }).filter(r=>r); // nur Mitarbeiter mit ETR-Wert im gewählten Monat
+  ROWS.sort((a,b)=>a.pers_nr.localeCompare(b.pers_nr,'de'));
+}
+async function onRuMonatChange(){
+  const sel=document.getElementById('ru-monat-select');
+  const val=sel?sel.value:'manual';
+  if(val==='manual'){
+    await loadAndRender();
+    return;
+  }
+  const idx=parseInt(val);
+  buildRowsFromEtr(idx);
+  renderTable(); updateBadge();
+  if(document.getElementById('tab-kalk').classList.contains('active'))   renderKalk();
+  if(document.getElementById('tab-kst').classList.contains('active'))    renderKst();
+  if(document.getElementById('tab-detail').classList.contains('active')) renderDetail();
+  const mLabel=String(idx+1).padStart(2,'0')+'/'+MONTH_NAMES_RU[idx];
+  showStatus(`⚡ ETR JahrSaldo: ${ROWS.length} Mitarbeiter · Stand ${mLabel}`, 'success');
+}
+
+// ─── Globale Perioden-Steuerung ───────────────────────────────────────────────
+const _GP_KEY='yconn_global_period';
+function gLoadPeriod(){try{const s=localStorage.getItem(_GP_KEY);if(s){const p=JSON.parse(s);if(p&&p.monat&&p.jahr)return p;}}catch(_){}const d=new Date();d.setMonth(d.getMonth()-1);return{monat:d.getMonth()+1,jahr:d.getFullYear()};}
+function gSavePeriod(m,y){localStorage.setItem(_GP_KEY,JSON.stringify({monat:parseInt(m),jahr:parseInt(y)}));}
+function initSidebarPeriod(){const p=gLoadPeriod();const mm=document.getElementById('sidebar-period-mm');const yy=document.getElementById('sidebar-period-yy');if(mm)mm.value=String(p.monat);if(yy)yy.value=String(p.jahr);_updateSidebarLabel(p.monat,p.jahr);}
+function _updateSidebarLabel(m,y){const lbl=document.getElementById('sidebar-period-lbl');if(!lbl)return;const MN=['Jan','Feb','Mär','Apr','Mai','Jun','Jul','Aug','Sep','Okt','Nov','Dez'];lbl.textContent=(MN[m-1]||'')+' '+y+' aktiv';}
+function applySidebarPeriod(){const m=parseInt(document.getElementById('sidebar-period-mm')?.value)||8;const y=parseInt(document.getElementById('sidebar-period-yy')?.value)||2026;gSavePeriod(m,y);_updateSidebarLabel(m,y);applyPeriodToPage(m,y);}
+// Page-spezifisch: Resturlaub
+function applyPeriodToPage(monat,jahr){
+  const sel=document.getElementById('ru-monat-select');
+  if(!sel)return;
+  const MN=['Jan','Feb','Mär','Apr','Mai','Jun','Jul','Aug','Sep','Okt','Nov','Dez'];
+  const target=MN[monat-1].toUpperCase();
+  for(const opt of sel.options){
+    if(opt.value==='manual')continue;
+    const txt=String(opt.text||'').toUpperCase();
+    if(txt.startsWith(target)&&txt.includes(String(jahr))){
+      sel.value=opt.value;
+      if(typeof onRuMonatChange==='function')onRuMonatChange();
+      return;
+    }
+  }
+}
+
+(async function initPage(){
+  await openDB();
+  await loadStamm();
+  await loadEtrResturlaub();
+  populateMonatSelect();
+  await onRuMonatChange();
+  initSidebarPeriod();
+  applyPeriodToPage(gLoadPeriod().monat, gLoadPeriod().jahr);
+})();
+</script>
+</body>
+</html>

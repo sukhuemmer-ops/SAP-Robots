@@ -23,7 +23,13 @@ from typing import Any
 
 log = logging.getLogger("voice_bot")
 
-ORCHESTRATOR_URL = os.getenv("ORCHESTRATOR_URL", "http://localhost:8000")
+ORCHESTRATOR_URL = os.getenv("ORCHESTRATOR_URL", "https://localhost:8000")
+
+# Self-signiertes Orchestrator-Zertifikat (gen_cert.py, Projektstamm) fuer die
+# urllib-SSL-Pruefung in _fetch_url(). Fehlt es (noch kein TLS aktiv), wird
+# kein SSLContext uebergeben - urllib verhaelt sich dann wie bisher.
+from pathlib import Path as _Path
+_ORC_CERT_PATH = _Path(__file__).resolve().parent.parent / "cert.pem"
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -32,9 +38,12 @@ ORCHESTRATOR_URL = os.getenv("ORCHESTRATOR_URL", "http://localhost:8000")
 
 def _fetch_url(url: str, timeout: int = 5) -> Any:
     """Kleiner HTTP-GET Helper ohne requests-Abhängigkeit."""
-    import urllib.request
+    import urllib.request, ssl as _ssl_mod
     try:
-        with urllib.request.urlopen(url, timeout=timeout) as r:
+        ctx = None
+        if url.startswith("https://") and _ORC_CERT_PATH.exists():
+            ctx = _ssl_mod.create_default_context(cafile=str(_ORC_CERT_PATH))
+        with urllib.request.urlopen(url, timeout=timeout, context=ctx) as r:
             return json.loads(r.read().decode())
     except Exception as e:
         log.warning("_fetch_url %s: %s", url, e)

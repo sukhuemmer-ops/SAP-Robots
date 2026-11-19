@@ -1,0 +1,880 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>YCONN — SFTP-Sync</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script>
+if (location.protocol === 'file:') {
+  var _fn = (location.pathname.split('/').pop() || location.pathname.split('\\').pop());
+  location.replace('http://localhost:8000/cockpit/' + _fn + location.search + location.hash);
+}
+</script>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg:      #0d1117;
+  --bg2:     #161b22;
+  --bg3:     #21262d;
+  --border:  #30363d;
+  --text:    #e6edf3;
+  --muted:   #8b949e;
+  --accent:  #1f6feb;
+  --ok:      #10b981;
+  --warn:    #f59e0b;
+  --err:     #ef4444;
+  --sftp:    #22d3ee;
+}
+html, body { background: var(--bg); color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-size: 14px; line-height: 1.5; min-height: 100vh; }
+a { color: var(--accent); }
+
+/* ── Header ── */
+.page-header {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 16px; flex-wrap: wrap;
+  padding: 18px 28px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg2);
+}
+.page-header .brand { display: flex; align-items: center; gap: 14px; }
+.page-header .title { font-size: 18px; font-weight: 700; color: var(--sftp); }
+.page-header .sub   { font-size: 12px; color: var(--muted); }
+.nav-links { display: flex; gap: 8px; flex-wrap: wrap; }
+.btn-nav {
+  padding: 6px 14px; border-radius: 8px; border: 1px solid var(--border);
+  background: var(--bg3); color: var(--text); font-size: 13px;
+  cursor: pointer; text-decoration: none; transition: background .15s;
+}
+.btn-nav:hover { background: #2d333b; }
+
+/* ── Layout ── */
+.layout { display: grid; grid-template-columns: 280px 1fr; gap: 20px;
+  max-width: 1300px; margin: 0 auto; padding: 24px 28px; }
+@media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+
+/* ── Cards ── */
+.card {
+  background: var(--bg2); border: 1px solid var(--border);
+  border-radius: 12px; padding: 20px 24px;
+}
+.card + .card { margin-top: 16px; }
+.card-title {
+  font-size: 12px; font-weight: 700; color: var(--muted);
+  text-transform: uppercase; letter-spacing: .07em;
+  margin-bottom: 14px; display: flex; align-items: center; gap: 8px;
+}
+.card-title .dot {
+  display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+  background: var(--sftp);
+}
+
+/* ── Connection list ── */
+.conn-list { display: flex; flex-direction: column; gap: 8px; }
+.conn-item {
+  padding: 12px 14px; border-radius: 10px;
+  border: 1px solid var(--border); background: var(--bg3);
+  cursor: pointer; transition: all .15s; display: flex; gap: 10px; align-items: center;
+}
+.conn-item:hover { border-color: var(--sftp); background: rgba(34,211,238,.05); }
+.conn-item.active { border-color: var(--sftp); background: rgba(34,211,238,.1); }
+.conn-item .ci-icon { font-size: 20px; flex-shrink: 0; }
+.conn-item .ci-body { flex: 1; min-width: 0; }
+.conn-item .ci-name { font-size: 13px; font-weight: 700; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; }
+.conn-item .ci-host { font-size: 11px; color: var(--muted); white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; }
+.conn-item .ci-badge { flex-shrink: 0; }
+.status-dot {
+  display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+  background: var(--muted);
+}
+.status-dot.ok  { background: var(--ok);  box-shadow: 0 0 6px var(--ok); }
+.status-dot.off { background: var(--muted); }
+
+.btn-new {
+  width: 100%; margin-top: 10px; padding: 10px;
+  border-radius: 10px; border: 1px dashed var(--border);
+  background: transparent; color: var(--muted); font-size: 13px;
+  cursor: pointer; transition: all .15s; text-align: center;
+}
+.btn-new:hover { border-color: var(--sftp); color: var(--sftp); }
+
+/* ── Form grid ── */
+.form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px 20px;
+}
+@media (max-width: 700px) { .form-grid { grid-template-columns: 1fr; } }
+.form-grid .full { grid-column: 1 / -1; }
+
+.field label {
+  display: block; font-size: 11px; font-weight: 600;
+  color: var(--muted); text-transform: uppercase; letter-spacing: .05em;
+  margin-bottom: 5px;
+}
+.field input, .field select {
+  width: 100%; padding: 8px 12px;
+  background: var(--bg3); border: 1px solid var(--border);
+  border-radius: 8px; color: var(--text); font-size: 13px;
+  outline: none; transition: border-color .15s;
+}
+.field input:focus { border-color: var(--sftp); box-shadow: 0 0 0 3px rgba(34,211,238,.12); }
+.field input[type=password] { letter-spacing: .1em; }
+
+/* ── Filter chips ── */
+.filter-row { display: flex; gap: 6px; flex-wrap: wrap; }
+.filter-chip {
+  padding: 5px 14px; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--bg3);
+  color: var(--muted); font-size: 12px; font-weight: 600;
+  cursor: pointer; transition: all .15s;
+}
+.filter-chip:hover { border-color: var(--sftp); color: var(--text); }
+.filter-chip.active { border-color: var(--sftp); background: rgba(34,211,238,.12); color: var(--sftp); }
+
+/* ── Toggle switch ── */
+.toggle-row { display: flex; align-items: center; gap: 10px; }
+.toggle-label { font-size: 13px; color: var(--text); cursor: pointer; user-select: none; }
+.toggle-switch { position: relative; width: 36px; height: 20px; cursor: pointer; flex-shrink: 0; }
+.toggle-switch input { opacity: 0; width: 0; height: 0; }
+.toggle-track {
+  position: absolute; inset: 0; background: var(--bg3);
+  border: 1px solid var(--border); border-radius: 999px;
+  transition: background .2s, border-color .2s;
+}
+.toggle-switch input:checked ~ .toggle-track { background: rgba(34,211,238,.25); border-color: var(--sftp); }
+.toggle-thumb {
+  position: absolute; top: 3px; left: 3px;
+  width: 12px; height: 12px; border-radius: 50%;
+  background: var(--muted); transition: transform .2s, background .2s;
+}
+.toggle-switch input:checked ~ .toggle-track .toggle-thumb { transform: translateX(16px); background: var(--sftp); }
+
+/* ── Action buttons ── */
+.action-row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
+.btn {
+  padding: 9px 20px; border-radius: 8px; border: none;
+  font-size: 13px; font-weight: 600; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 7px;
+  transition: opacity .15s, transform .1s;
+}
+.btn:active { transform: scale(.97); }
+.btn:disabled { opacity: .45; cursor: default; }
+.btn-primary   { background: var(--sftp);   color: #0a1628; }
+.btn-secondary { background: var(--accent); color: #fff; }
+.btn-danger    { background: var(--err);    color: #fff; }
+.btn-ghost { background: transparent; color: var(--text); border: 1px solid var(--border); }
+.btn-ghost:hover { background: var(--bg3); }
+.spinner {
+  display: none; width: 14px; height: 14px;
+  border: 2px solid rgba(255,255,255,.3); border-top-color: #fff;
+  border-radius: 50%; animation: spin .7s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ── Status bar ── */
+.status-bar {
+  padding: 10px 16px; border-radius: 8px; font-size: 13px;
+  display: none; margin-top: 12px;
+}
+.status-bar.ok   { background: rgba(16,185,129,.1);  border: 1px solid rgba(16,185,129,.3);  color: var(--ok); }
+.status-bar.err  { background: rgba(239,68,68,.1);   border: 1px solid rgba(239,68,68,.3);   color: var(--err); }
+.status-bar.info { background: rgba(34,211,238,.07); border: 1px solid rgba(34,211,238,.25); color: var(--sftp); }
+
+/* ── Schedule chips ── */
+.schedule-row { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 16px; }
+.sched-chip {
+  display: flex; align-items: center; gap: 8px; padding: 8px 16px; border-radius: 8px;
+  background: rgba(34,211,238,.07); border: 1px solid rgba(34,211,238,.25); font-size: 13px;
+}
+.sched-chip .time  { font-weight: 700; color: var(--sftp); font-size: 15px; }
+.sched-chip .label { color: var(--muted); font-size: 11px; }
+
+/* ── Runs table ── */
+.tbl-wrap { overflow-x: auto; border-radius: 8px; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+thead th {
+  padding: 10px 14px; text-align: left;
+  background: var(--bg3); color: var(--muted);
+  font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em;
+  border-bottom: 1px solid var(--border);
+}
+tbody tr { border-bottom: 1px solid rgba(48,54,61,.5); }
+tbody tr:hover { background: rgba(255,255,255,.02); }
+tbody td { padding: 10px 14px; vertical-align: middle; }
+.badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+.badge-ok  { background: rgba(16,185,129,.15); color: var(--ok); }
+.badge-err { background: rgba(239,68,68,.15);  color: var(--err); }
+.badge-run { background: rgba(245,158,11,.15); color: var(--warn); }
+.empty-msg { text-align: center; padding: 40px; color: var(--muted); font-size: 13px; }
+
+/* ── Empty state ── */
+.empty-conn { text-align: center; padding: 60px 24px; color: var(--muted); }
+.empty-conn .big { font-size: 40px; margin-bottom: 12px; }
+.empty-conn p { font-size: 13px; }
+
+/* ── Delete confirm ── */
+.del-confirm {
+  display: none; margin-top: 16px; padding: 14px 18px;
+  background: rgba(239,68,68,.08); border: 1px solid rgba(239,68,68,.3);
+  border-radius: 10px; font-size: 13px;
+}
+.del-confirm .del-btns { display: flex; gap: 10px; margin-top: 10px; }
+
+/* ── Toast ── */
+#toast {
+  position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+  padding: 10px 20px; border-radius: 10px; font-size: 13px; font-weight: 600;
+  z-index: 9999; opacity: 0; transition: opacity .25s;
+  pointer-events: none; white-space: nowrap;
+}
+#toast.ok  { background: var(--ok);  color: #fff; }
+#toast.err { background: var(--err); color: #fff; }
+#toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+
+<header class="page-header">
+  <div class="brand">
+    <span style="font-size:28px;">🔄</span>
+    <div>
+      <div class="title">SFTP-Sync</div>
+      <div class="sub">Externe Daten synchronisieren · SFTP → Lokales Verzeichnis</div>
+    </div>
+  </div>
+  <div class="nav-links">
+    <a class="btn-nav" href="startseite.html">← Startseite</a>
+    <a class="btn-nav" href="verbindungen.html">Verbindungen</a>
+  </div>
+</header>
+
+<div class="layout">
+
+  <!-- ── Linke Spalte: Verbindungsliste ── -->
+  <div>
+    <div class="card">
+      <div class="card-title"><span class="dot"></span>Verbindungen</div>
+      <div class="conn-list" id="connList">
+        <div class="empty-msg" style="padding:20px;">Laden…</div>
+      </div>
+      <button class="btn-new" onclick="newConn()">＋ Neue Verbindung</button>
+    </div>
+
+    <!-- Zeitplan (G-184, 2026-11-16, Nutzer-Wunsch: "Synchronisation
+         Zeitplan neue zu erstellen und veraendern/löschen") - vorher waren
+         12:00/14:00 fest im HTML eingetragen; jetzt ueber /sftp/schedule
+         dynamisch verwaltbar (erstellen, Uhrzeit/Bezeichnung/aktiv aendern,
+         löschen). -->
+    <div class="card" style="margin-top:16px;">
+      <div class="card-title"><span class="dot"></span>Zeitplan</div>
+      <p style="font-size:12px;color:var(--muted);margin-bottom:10px;">
+        Jede aktive Verbindung synchronisiert<br>
+        <strong style="color:var(--text)">Mo – Fr</strong> automatisch zu jeder aktiven Uhrzeit:
+      </p>
+      <div id="scheduleRows" style="display:flex;flex-direction:column;gap:8px;">
+        <div class="empty-msg" style="padding:12px;">Laden…</div>
+      </div>
+      <button class="btn-new" onclick="addScheduleTime()">＋ Neue Zeit</button>
+    </div>
+  </div>
+
+  <!-- ── Rechte Spalte: Formular + Protokoll ── -->
+  <div id="rightPanel">
+    <div class="card">
+      <div class="empty-conn">
+        <div class="big">🔄</div>
+        <p>Verbindung aus der Liste auswählen<br>oder eine neue anlegen.</p>
+      </div>
+    </div>
+  </div>
+
+</div><!-- /layout -->
+
+<div id="toast"></div>
+
+<script src="auth.js" defer></script>
+<script>
+const API = 'http://localhost:8000';
+let _configs  = [];
+let _activeId = null;  // null = neue Verbindung
+let _pollErrors = 0;
+let _pollTimer  = null;
+// G-184: Zeitplan-Eintraege (Synchronisations-Uhrzeiten) + ein optionaler,
+// noch nicht gespeicherter Entwurf (nur einer gleichzeitig).
+let _schedules     = [];
+let _draftSchedule = null;
+let _schedDeleteArmed = null;
+
+// ── Fetch helper ──────────────────────────────────────────────────────────────
+async function fetchJSON(url, method = 'GET', body = null) {
+  const opts = { method, headers: { 'Content-Type': 'application/json' } };
+  if (body !== null) opts.body = JSON.stringify(body);
+  const r = await fetch(url, opts);
+  if (!r.ok) {
+    const txt = await r.text();
+    let msg = txt;
+    try { msg = JSON.parse(txt).detail || txt; } catch(_) {}
+    throw new Error(msg);
+  }
+  return r.json();
+}
+
+// ── Toast ─────────────────────────────────────────────────────────────────────
+function toast(msg, type = 'ok') {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.className = type + ' show';
+  setTimeout(() => t.classList.remove('show'), 3500);
+}
+
+// ── Filter chips ──────────────────────────────────────────────────────────────
+function setFilter(f) {
+  document.getElementById('dateFilter').value = f;
+  document.querySelectorAll('.filter-chip').forEach(c =>
+    c.classList.toggle('active', c.dataset.filter === f)
+  );
+}
+
+// ── Load connection list ──────────────────────────────────────────────────────
+async function loadConfigs() {
+  try {
+    _configs = await fetchJSON(`${API}/sftp/configs`);
+    renderConnList();
+  } catch(e) {
+    console.warn('Configs laden:', e.message);
+  }
+}
+
+function renderConnList() {
+  const el = document.getElementById('connList');
+  if (!_configs.length) {
+    el.innerHTML = '<div style="text-align:center;padding:20px;color:var(--muted);font-size:13px;">Noch keine Verbindungen</div>';
+    return;
+  }
+  el.innerHTML = _configs.map(c => {
+    const active = c.id === _activeId ? ' active' : '';
+    const dot    = c.active && c.host ? 'ok' : 'off';
+    const name   = c.name || c.host || `Verbindung #${c.id}`;
+    return `<div class="conn-item${active}" onclick="selectConn(${c.id})">
+      <div class="ci-icon">🔒</div>
+      <div class="ci-body">
+        <div class="ci-name">${escHtml(name)}</div>
+        <div class="ci-host">${escHtml(c.host || '–')}</div>
+      </div>
+      <span class="status-dot ${dot} ci-badge"></span>
+    </div>`;
+  }).join('');
+}
+
+function escHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// G-184: Zeitplan (Synchronisations-Uhrzeiten) – erstellen/ändern/löschen
+// ─────────────────────────────────────────────────────────────────────────────
+async function loadSchedule() {
+  try {
+    _schedules = await fetchJSON(`${API}/sftp/schedule`);
+    renderSchedule();
+  } catch(e) {
+    console.warn('Zeitplan laden:', e.message);
+  }
+}
+
+function scheduleTimesText() {
+  const active = _schedules.filter(s => s.active);
+  if (!active.length) return 'Zeitplan ist leer – automatische Synchronisation findet nicht statt';
+  const times = active.map(s => s.time).slice().sort().join(' und ');
+  return `Mo – Fr, ${times} Uhr`;
+}
+
+function updateScheduleTimesLabel() {
+  const el = document.getElementById('schedTimesLabel');
+  if (el) el.textContent = scheduleTimesText();
+}
+
+function scheduleRowHtml(key, time, label, active, isDraft) {
+  return `<div class="sched-row" data-id="${key}" style="display:flex;align-items:center;gap:8px;background:rgba(34,211,238,.07);border:1px solid rgba(34,211,238,.25);border-radius:8px;padding:8px 10px;">
+    <input type="time" id="schedTime_${key}" value="${escHtml(time||'')}"
+           style="background:var(--bg3);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:13px;padding:4px 6px;width:100px;">
+    <input type="text" id="schedLabel_${key}" value="${escHtml(label||'')}" placeholder="Bezeichnung"
+           style="flex:1;min-width:0;background:var(--bg3);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:12px;padding:4px 8px;">
+    <label class="toggle-switch" style="transform:scale(.8);" title="Aktiv">
+      <input type="checkbox" id="schedActive_${key}"${active?' checked':''}>
+      <div class="toggle-track"><div class="toggle-thumb"></div></div>
+    </label>
+    <button class="btn btn-ghost" style="padding:5px 9px;font-size:12px;" onclick="saveScheduleTime('${key}')" title="Speichern">💾</button>
+    <button class="btn btn-ghost btn-del" style="padding:5px 9px;font-size:12px;color:var(--err);" onclick="deleteScheduleTime('${key}')" title="${isDraft?'Verwerfen':'Löschen (2x klicken zum Bestätigen)'}">${isDraft?'✕':'🗑'}</button>
+  </div>`;
+}
+
+function renderSchedule() {
+  const el = document.getElementById('scheduleRows');
+  if (!el) return;
+  if (!_schedules.length && !_draftSchedule) {
+    el.innerHTML = '<div style="font-size:12px;color:var(--warn);padding:6px 2px;">⚠ Keine Zeiten eingerichtet – automatische Synchronisation findet nicht statt.</div>';
+  } else {
+    let html = _schedules.map(s => scheduleRowHtml(s.id, s.time, s.label, s.active, false)).join('');
+    if (_draftSchedule) html += scheduleRowHtml('new', _draftSchedule.time, _draftSchedule.label, _draftSchedule.active, true);
+    el.innerHTML = html;
+  }
+  updateScheduleTimesLabel();
+}
+
+function addScheduleTime() {
+  if (_draftSchedule) {
+    // Schon ein Entwurf offen - nur hinscrollen/fokussieren statt zweiten anzulegen.
+    const t = document.getElementById('schedTime_new');
+    if (t) t.focus();
+    return;
+  }
+  _draftSchedule = { time: '09:00', label: '', active: 1 };
+  renderSchedule();
+  const t = document.getElementById('schedTime_new');
+  if (t) t.focus();
+}
+
+async function saveScheduleTime(key) {
+  const timeEl   = document.getElementById(`schedTime_${key}`);
+  const labelEl  = document.getElementById(`schedLabel_${key}`);
+  const activeEl = document.getElementById(`schedActive_${key}`);
+  if (!timeEl) return;
+  const body = {
+    time:   timeEl.value || '00:00',
+    label:  labelEl ? labelEl.value.trim() : '',
+    active: activeEl && activeEl.checked ? 1 : 0,
+  };
+  try {
+    if (key === 'new') {
+      await fetchJSON(`${API}/sftp/schedule`, 'POST', body);
+      _draftSchedule = null;
+      toast('Zeit hinzugefügt', 'ok');
+    } else {
+      await fetchJSON(`${API}/sftp/schedule/${key}`, 'PUT', body);
+      toast('Zeitplan gespeichert', 'ok');
+    }
+    await loadSchedule();
+  } catch(e) {
+    toast('Fehler: ' + e.message, 'err');
+  }
+}
+
+// Löschen braucht eine Bestätigung, aber bewusst ohne natives confirm()
+// (Stilbruch zum Rest der Seite) - erster Klick "bewaffnet" den Button für
+// 3 Sekunden, erst der zweite Klick löscht tatsächlich.
+function deleteScheduleTime(key) {
+  if (key === 'new') { _draftSchedule = null; renderSchedule(); return; }
+  if (_schedDeleteArmed !== key) {
+    _schedDeleteArmed = key;
+    const btn = document.querySelector(`.sched-row[data-id="${key}"] .btn-del`);
+    if (btn) { btn.textContent = '✓'; btn.style.color = 'var(--err)'; btn.title = 'Wirklich löschen? Nochmal klicken.'; }
+    setTimeout(() => {
+      if (_schedDeleteArmed === key) { _schedDeleteArmed = null; renderSchedule(); }
+    }, 3000);
+    return;
+  }
+  _schedDeleteArmed = null;
+  confirmedDeleteScheduleTime(key);
+}
+
+async function confirmedDeleteScheduleTime(id) {
+  try {
+    await fetchJSON(`${API}/sftp/schedule/${id}`, 'DELETE');
+    toast('Zeit gelöscht', 'ok');
+    await loadSchedule();
+  } catch(e) {
+    toast('Fehler beim Löschen: ' + e.message, 'err');
+  }
+}
+
+// ── Select connection ─────────────────────────────────────────────────────────
+function selectConn(id) {
+  _activeId = id;
+  renderConnList();
+  const cfg = _configs.find(c => c.id === id);
+  if (cfg) renderForm(cfg);
+}
+
+// ── New connection ────────────────────────────────────────────────────────────
+function newConn() {
+  _activeId = null;
+  renderConnList();
+  renderForm(null);
+}
+
+// ── Render form ───────────────────────────────────────────────────────────────
+function renderForm(cfg) {
+  const isNew = !cfg;
+  const title = isNew ? 'Neue Verbindung' : (cfg.name || cfg.host || `Verbindung #${cfg.id}`);
+  const dateFilter   = cfg?.date_filter    || 'week';
+  const onlyWorkdays = cfg?.only_workdays !== 0;
+  const activeCheck  = cfg ? !!cfg.active : true;
+
+  const filterOpts = ['day','week','month','year','all'];
+  const filterLabels = {day:'Tag',week:'Woche',month:'Monat',year:'Jahr',all:'Alle'};
+  const chips = filterOpts.map(f =>
+    `<div class="filter-chip${f===dateFilter?' active':''}" data-filter="${f}" onclick="setFilter('${f}')">${filterLabels[f]}${f==='week'?' <span style="font-size:10px;opacity:.6;">(Standard)</span>':''}</div>`
+  ).join('');
+
+  document.getElementById('rightPanel').innerHTML = `
+    <!-- Konfiguration -->
+    <div class="card">
+      <div class="card-title" style="justify-content:space-between;">
+        <div style="display:flex;align-items:center;gap:8px;">
+          <span class="dot"></span>${escHtml(title)}
+        </div>
+        ${!isNew ? `<button class="btn btn-ghost" style="padding:5px 12px;font-size:12px;color:var(--muted);" onclick="showDelete(${cfg.id})">🗑 Löschen</button>` : ''}
+      </div>
+
+      <div class="form-grid">
+        <!-- Name -->
+        <div class="field full">
+          <label>Anzeigename</label>
+          <input type="text" id="fName" placeholder="z.B. Coface SFTP" value="${escHtml(cfg?.name||'')}">
+        </div>
+
+        <!-- Host -->
+        <div class="field">
+          <label>Host / IP-Adresse</label>
+          <input type="text" id="fHost" placeholder="sftp.example.com" value="${escHtml(cfg?.host||'')}">
+        </div>
+
+        <!-- Port -->
+        <div class="field">
+          <label>Port</label>
+          <input type="number" id="fPort" value="${cfg?.port||22}" min="1" max="65535">
+        </div>
+
+        <!-- Username -->
+        <div class="field">
+          <label>Benutzername</label>
+          <input type="text" id="fUser" placeholder="ftpuser" autocomplete="username" value="${escHtml(cfg?.username||'')}">
+        </div>
+
+        <!-- Password -->
+        <div class="field">
+          <label>Passwort</label>
+          <input type="password" id="fPass" placeholder="••••••••" autocomplete="current-password" value="${escHtml(cfg?.password||'')}">
+        </div>
+
+        <!-- Remote Path -->
+        <div class="field">
+          <label>Remote-Verzeichnis (Server)</label>
+          <input type="text" id="fRemote" placeholder="/data/export" value="${escHtml(cfg?.remote_path||'/')}">
+        </div>
+
+        <!-- Local Path -->
+        <div class="field">
+          <label>Lokales Zielverzeichnis</label>
+          <input type="text" id="fLocal" placeholder="C:\\Daten\\SFTP-Import"
+                 oninput="validateLocalPath(this)" value="${escHtml(cfg?.local_path||'')}">
+          <div id="localPathHint" style="margin-top:5px;font-size:11px;color:var(--muted);display:none;"></div>
+        </div>
+
+        <!-- Date filter -->
+        <div class="field full">
+          <label>Altersfilter · Nur Dateien jünger als …</label>
+          <div class="filter-row">${chips}</div>
+          <input type="hidden" id="dateFilter" value="${dateFilter}">
+        </div>
+
+        <!-- Workdays toggle -->
+        <div class="field full">
+          <div class="toggle-row">
+            <label class="toggle-switch" for="fWorkdays">
+              <input type="checkbox" id="fWorkdays"${onlyWorkdays?' checked':''}>
+              <div class="toggle-track"><div class="toggle-thumb"></div></div>
+            </label>
+            <span class="toggle-label" onclick="document.getElementById('fWorkdays').click()">
+              Nur Werktage (Mo – Fr) · Wochenende wird übersprungen
+            </span>
+          </div>
+        </div>
+
+        <!-- Active -->
+        <div class="field full" style="display:flex;align-items:center;gap:10px;">
+          <input type="checkbox" id="fActive" style="width:16px;height:16px;cursor:pointer;"${activeCheck?' checked':''}>
+          <label for="fActive" style="text-transform:none;font-size:13px;color:var(--text);cursor:pointer;">
+            Automatische Synchronisation aktiv (<span id="schedTimesLabel">${scheduleTimesText()}</span>)
+          </label>
+        </div>
+      </div>
+
+      <div class="action-row">
+        <button class="btn btn-primary" id="btnSave" onclick="saveConn(${isNew?'null':cfg.id})">
+          <span class="spinner" id="spSave"></span>💾 Speichern
+        </button>
+        ${!isNew ? `
+        <button class="btn btn-ghost" id="btnTest" onclick="testConn(${cfg.id})">
+          <span class="spinner" id="spTest"></span>🔍 Verbindung testen
+        </button>` : ''}
+      </div>
+      <div class="status-bar" id="cfgStatus"></div>
+
+      ${!isNew ? `
+      <div class="del-confirm" id="delConfirm">
+        <strong style="color:var(--err);">⚠ Verbindung wirklich löschen?</strong><br>
+        Alle zugehörigen Sync-Protokolle bleiben erhalten.
+        <div class="del-btns">
+          <button class="btn btn-danger" onclick="deleteConn(${cfg.id})">Ja, löschen</button>
+          <button class="btn btn-ghost"  onclick="hideDelete()">Abbrechen</button>
+        </div>
+      </div>` : ''}
+    </div>
+
+    ${!isNew ? `
+    <!-- Manueller Sync -->
+    <div class="card" style="margin-top:16px;">
+      <div class="card-title"><span class="dot"></span>Manuelle Synchronisation</div>
+      <button class="btn btn-secondary" id="btnSync" onclick="runSync(${cfg.id})">
+        <span class="spinner" id="spSync"></span>▶ Jetzt synchronisieren
+      </button>
+      <div id="syncStatus" style="margin-top:10px;font-size:13px;color:var(--muted);"></div>
+    </div>
+
+    <!-- Sync-Protokoll -->
+    <div class="card" style="margin-top:16px;">
+      <div class="card-title" style="justify-content:space-between;">
+        <div style="display:flex;align-items:center;gap:8px;"><span class="dot"></span>Sync-Protokoll</div>
+        <button class="btn btn-ghost" style="padding:4px 12px;font-size:12px;" onclick="loadRuns(${cfg.id})">↻</button>
+      </div>
+      <div class="tbl-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th><th>Gestartet</th><th>Beendet</th>
+              <th>Auslöser</th><th>Status</th><th>Kopiert</th><th>Übersprungen</th><th>Meldung</th>
+            </tr>
+          </thead>
+          <tbody id="runsBody"><tr><td colspan="8" class="empty-msg">Laden…</td></tr></tbody>
+        </table>
+      </div>
+    </div>` : ''}
+  `;
+
+  if (!isNew) loadRuns(cfg.id);
+}
+
+// ── Local path validation ─────────────────────────────────────────────────────
+function validateLocalPath(input) {
+  const val  = input.value.trim();
+  const hint = document.getElementById('localPathHint');
+  if (!hint) return;
+  if (val.startsWith('http://') || val.startsWith('https://')) {
+    hint.style.display = 'block'; hint.style.color = 'var(--err)';
+    hint.innerHTML = '⚠ SharePoint-URLs werden nicht unterstützt. Lokalen OneDrive-Sync-Pfad verwenden,<br>'
+      + 'z.B. <code style="font-size:11px;color:var(--sftp)">C:\\Users\\huemmkma\\Catensys Germany GmbH\\TD-C-Finance</code>';
+    input.style.borderColor = 'var(--err)';
+  } else if (val && !val.match(/^[A-Za-z]:\\/)) {
+    hint.style.display = 'block'; hint.style.color = 'var(--warn)';
+    hint.textContent   = '⚠ Erwartet wird ein Windows-Pfad, z.B. C:\\Daten\\SFTP-Import';
+    input.style.borderColor = 'var(--warn)';
+  } else {
+    hint.style.display = 'none'; input.style.borderColor = '';
+  }
+}
+
+function isLocalPathValid() {
+  const el = document.getElementById('fLocal');
+  if (!el) return true;
+  const val = el.value.trim();
+  if (val.startsWith('http://') || val.startsWith('https://')) {
+    showCfgStatus('✗ Lokales Zielverzeichnis darf keine URL sein.', 'err');
+    return false;
+  }
+  return true;
+}
+
+// ── Status bar ────────────────────────────────────────────────────────────────
+function showCfgStatus(msg, type = 'info') {
+  const b = document.getElementById('cfgStatus');
+  if (!b) return;
+  b.textContent = msg; b.className = 'status-bar ' + type; b.style.display = 'block';
+}
+
+// ── Save connection ───────────────────────────────────────────────────────────
+async function saveConn(id) {
+  if (!isLocalPathValid()) return;
+  const btn = document.getElementById('btnSave');
+  const sp  = document.getElementById('spSave');
+  btn.disabled = true; sp.style.display = 'inline-block';
+
+  const body = {
+    name:          document.getElementById('fName')?.value?.trim() || '',
+    protocol:      'sftp',
+    host:          document.getElementById('fHost')?.value?.trim() || '',
+    port:          +(document.getElementById('fPort')?.value || 22),
+    username:      document.getElementById('fUser')?.value || '',
+    password:      document.getElementById('fPass')?.value || '',
+    remote_path:   document.getElementById('fRemote')?.value?.trim() || '/',
+    local_path:    document.getElementById('fLocal')?.value?.trim() || '',
+    date_filter:   document.getElementById('dateFilter')?.value || 'week',
+    only_workdays: document.getElementById('fWorkdays')?.checked ? 1 : 0,
+    active:        document.getElementById('fActive')?.checked   ? 1 : 0,
+  };
+
+  try {
+    let result;
+    if (id === null) {
+      result = await fetchJSON(`${API}/sftp/configs`, 'POST', body);
+      _activeId = result.id;
+    } else {
+      result = await fetchJSON(`${API}/sftp/configs/${id}`, 'PUT', body);
+    }
+    toast('Gespeichert', 'ok');
+    showCfgStatus('✓ Gespeichert – Zeitplan wurde neu geladen.', 'ok');
+    await loadConfigs();
+    // Formular neu rendern mit gespeicherten Daten
+    const cfg = _configs.find(c => c.id === _activeId);
+    if (cfg) renderForm(cfg);
+  } catch(e) {
+    toast('Fehler: ' + e.message, 'err');
+    showCfgStatus('✗ ' + e.message, 'err');
+  } finally {
+    const b2 = document.getElementById('btnSave');
+    const s2 = document.getElementById('spSave');
+    if (b2) b2.disabled = false;
+    if (s2) s2.style.display = 'none';
+  }
+}
+
+// ── Test connection ───────────────────────────────────────────────────────────
+async function testConn(id) {
+  const btn = document.getElementById('btnTest');
+  const sp  = document.getElementById('spTest');
+  if (btn) btn.disabled = true;
+  if (sp)  sp.style.display = 'inline-block';
+  showCfgStatus('🔍 Verbindung wird getestet…', 'info');
+  try {
+    const r = await fetchJSON(`${API}/sftp/test/${id}`, 'POST');
+    toast(r.message || 'Verbindung OK', 'ok');
+    showCfgStatus('✓ ' + (r.message || 'Verbindung erfolgreich'), 'ok');
+  } catch(e) {
+    toast('Verbindung fehlgeschlagen', 'err');
+    showCfgStatus('✗ ' + e.message, 'err');
+  } finally {
+    const b2 = document.getElementById('btnTest');
+    const s2 = document.getElementById('spTest');
+    if (b2) b2.disabled = false;
+    if (s2) s2.style.display = 'none';
+  }
+}
+
+// ── Manual sync ───────────────────────────────────────────────────────────────
+async function runSync(id) {
+  const btn = document.getElementById('btnSync');
+  const sp  = document.getElementById('spSync');
+  const st  = document.getElementById('syncStatus');
+  if (btn) btn.disabled = true;
+  if (sp)  sp.style.display = 'inline-block';
+  if (st)  { st.textContent = 'Sync läuft…'; st.style.color = 'var(--sftp)'; }
+  try {
+    const r = await fetchJSON(`${API}/sftp/sync/${id}`, 'POST');
+    const msg = r.status === 'ok'
+      ? `✓ ${r.files_synced} Dateien kopiert · ${r.files_skipped} übersprungen`
+      : `✗ Fehler: ${r.error_msg || 'Unbekannt'}`;
+    if (st) { st.textContent = msg; st.style.color = r.status === 'ok' ? 'var(--ok)' : 'var(--err)'; }
+    toast(msg, r.status === 'ok' ? 'ok' : 'err');
+    await loadRuns(id);
+  } catch(e) {
+    if (st) { st.textContent = '✗ ' + e.message; st.style.color = 'var(--err)'; }
+    toast('Sync fehlgeschlagen: ' + e.message, 'err');
+  } finally {
+    const b2 = document.getElementById('btnSync');
+    const s2 = document.getElementById('spSync');
+    if (b2) b2.disabled = false;
+    if (s2) s2.style.display = 'none';
+  }
+}
+
+// ── Delete ────────────────────────────────────────────────────────────────────
+function showDelete(id)  { const el = document.getElementById('delConfirm'); if (el) el.style.display = 'block'; }
+function hideDelete()    { const el = document.getElementById('delConfirm'); if (el) el.style.display = 'none';  }
+
+async function deleteConn(id) {
+  try {
+    await fetchJSON(`${API}/sftp/configs/${id}`, 'DELETE');
+    toast('Verbindung gelöscht', 'ok');
+    _activeId = null;
+    await loadConfigs();
+    document.getElementById('rightPanel').innerHTML = `
+      <div class="card">
+        <div class="empty-conn">
+          <div class="big">🔄</div>
+          <p>Verbindung wurde gelöscht.<br>Neue anlegen oder bestehende auswählen.</p>
+        </div>
+      </div>`;
+  } catch(e) {
+    toast('Fehler beim Löschen: ' + e.message, 'err');
+  }
+}
+
+// ── Load runs ─────────────────────────────────────────────────────────────────
+function fmtDt(s) {
+  if (!s) return '–';
+  try { return new Date(s + 'Z').toLocaleString('de-DE', {timeZone:'Europe/Berlin'}); } catch(_) { return s; }
+}
+function triggerLabel(t) {
+  if (t === 'scheduler') return '⏰ Zeitplan';
+  if (t === 'manual')    return '👤 Manuell';
+  return t || '–';
+}
+
+async function loadRuns(configId) {
+  const tbody = document.getElementById('runsBody');
+  if (!tbody) return;
+  try {
+    const runs = await fetchJSON(`${API}/sftp/runs?config_id=${configId}&limit=30`);
+    if (!runs.length) {
+      tbody.innerHTML = '<tr><td colspan="8" class="empty-msg">Noch keine Synchronisationsläufe</td></tr>';
+      return;
+    }
+    tbody.innerHTML = runs.map(r => {
+      const badge = r.status === 'ok'
+        ? '<span class="badge badge-ok">✓ OK</span>'
+        : r.status === 'running'
+          ? '<span class="badge badge-run">⏳ Läuft</span>'
+          : '<span class="badge badge-err">✗ Fehler</span>';
+      const errCell = r.error_msg
+        ? `<td title="${escHtml(r.error_msg)}" style="color:var(--err);max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(r.error_msg)}</td>`
+        : '<td style="color:var(--muted)">–</td>';
+      return `<tr>
+        <td style="color:var(--muted)">#${r.id}</td>
+        <td>${fmtDt(r.started_at)}</td>
+        <td>${fmtDt(r.finished_at)}</td>
+        <td>${triggerLabel(r.triggered_by)}</td>
+        <td>${badge}</td>
+        <td style="color:var(--ok);font-weight:700;">${r.files_synced}</td>
+        <td style="color:var(--muted)">${r.files_skipped}</td>
+        ${errCell}
+      </tr>`;
+    }).join('');
+  } catch(e) {
+    console.warn('Runs laden:', e.message);
+  }
+}
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+async function loadRunsPolled() {
+  if (_activeId === null) return;
+  try { await loadRuns(_activeId); _pollErrors = 0; }
+  catch(_) {
+    if (++_pollErrors >= 3 && _pollTimer) { clearInterval(_pollTimer); _pollTimer = null; }
+  }
+}
+
+document.addEventListener('DOMContentLoaded', async () => {
+  // G-184: Zeitplan parallel zu den Verbindungen laden, da renderForm() den
+  // Zeitplan-Text referenziert (scheduleTimesText()).
+  await Promise.all([loadConfigs(), loadSchedule()]);
+  // Erste Verbindung automatisch auswählen falls vorhanden
+  if (_configs.length) selectConn(_configs[0].id);
+  _pollTimer = setInterval(loadRunsPolled, 60000);
+});
+</script>
+</body>
+</html>

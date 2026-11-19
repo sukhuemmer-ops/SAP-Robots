@@ -28,19 +28,19 @@ echo  Erstelle Eingangsregeln...
 netsh advfirewall firewall add rule ^
   name="YCONN Orchestrator Port 8000" ^
   dir=in protocol=TCP localport=8000 action=allow ^
-  profile=domain,private description="YCONN SAP Finance Robots - Orchestrator API"
+  profile=domain,private,public description="YCONN SAP Finance Robots - Orchestrator API"
 if errorlevel 1 goto :FEHLER
 
 netsh advfirewall firewall add rule ^
   name="YCONN Bridge Port 8765" ^
   dir=in protocol=TCP localport=8765 action=allow ^
-  profile=domain,private description="YCONN SAP Finance Robots - SAP Bridge"
+  profile=domain,private,public description="YCONN SAP Finance Robots - SAP Bridge"
 if errorlevel 1 goto :FEHLER
 
 netsh advfirewall firewall add rule ^
   name="YCONN Voice Port 8766" ^
   dir=in protocol=TCP localport=8766 action=allow ^
-  profile=domain,private description="YCONN SAP Finance Robots - Voice Server"
+  profile=domain,private,public description="YCONN SAP Finance Robots - Voice Server"
 if errorlevel 1 goto :FEHLER
 
 echo.
@@ -52,7 +52,7 @@ echo   Port 8765  SAP Bridge (Buchungsverbindung)
 echo   Port 8766  Voice-Server (Esra Sprachassistentin)
 echo.
 echo   Netzwerk-Benutzer koennen das Cockpit jetzt ueber
-echo   http://<SERVER-IP>:8000/cockpit/startseite.html
+echo   https://<SERVER-IP>:8000/cockpit/startseite.html
 echo   im Browser oeffnen.
 echo  ============================================================
 echo.

@@ -1,0 +1,616 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<script>
+if(location.protocol==='file:'){
+  var _fn=(location.pathname.split('/').pop()||location.pathname.split('\\').pop());
+  location.replace('http://localhost:8000/cockpit/'+_fn+location.search+location.hash);
+}
+</script>
+<title>YCONN | U.S. Tariff – Details-Zusammenfassung</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--navy:#17365D;--blue:#2F75B5;--teal:#b45309;--teal-l:#f59e0b;
+      --bg:#F4F7FB;--white:#fff;--line:#D9E2F0;--muted:#6B7A99;
+      --ok:#1E7E34;--err:#C0392B;--warn:#856404;}
+html,body{height:100%;font-family:"Segoe UI",Arial,sans-serif;font-size:14px;background:var(--bg);}
+.sidebar{width:250px;background:linear-gradient(180deg,#17365D 0%,#204C78 100%);color:white;
+  padding:22px 16px;position:fixed;inset:0 auto 0 0;overflow-y:auto;z-index:100;}
+.brand{font-weight:800;font-size:27px;letter-spacing:1px;padding:4px 10px 22px;
+  border-bottom:1px solid rgba(255,255,255,.16);color:#fff;}
+.brand span{color:#7FD7D7;}
+.nav{margin-top:22px;}
+.nav a{display:flex;align-items:center;gap:11px;padding:12px 13px;margin:5px 0;
+  color:#E8F0F8;text-decoration:none;border-radius:9px;font-size:14px;font-weight:500;transition:.15s;}
+.nav a:hover:not(.active){background:rgba(255,255,255,.10);color:#fff;}
+.nav a.active{background:#fff;color:var(--navy);font-weight:700;}
+.nav-grp{display:block;font-size:10px;text-transform:uppercase;color:rgba(255,255,255,.45);
+  padding:10px 13px 3px;letter-spacing:.5px;}
+.content{margin-left:250px;padding:24px 28px;min-height:100vh;}
+.page-header{margin-bottom:20px;}
+.page-header h1{font-size:22px;color:var(--navy);font-weight:800;}
+.page-header p{color:var(--muted);font-size:13px;margin-top:3px;}
+#status-bar{padding:10px 16px;border-radius:8px;font-size:13px;margin-bottom:18px;
+  display:none;font-weight:500;}
+#status-bar.success{background:#E6F4EA;color:var(--ok);}
+#status-bar.error{background:#FDECEA;color:var(--err);}
+#status-bar.info{background:#EAF3FF;color:var(--teal);}
+.tab-bar{display:flex;gap:4px;margin-bottom:20px;border-bottom:2px solid var(--line);padding-bottom:0;}
+.tab-btn{padding:9px 20px;border:none;background:none;font-size:13px;font-weight:600;
+  color:var(--muted);cursor:pointer;border-bottom:3px solid transparent;margin-bottom:-2px;transition:.15s;}
+.tab-btn.active{color:var(--teal);border-bottom-color:var(--teal-l);}
+.tab-pane{display:none;}
+.tab-pane.active{display:block;}
+.panel{background:var(--white);border:1px solid var(--line);border-radius:12px;margin-bottom:20px;}
+.panel-head{padding:14px 20px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;}
+.panel-head h2{font-size:14px;color:var(--navy);font-weight:700;}
+.panel-body{padding:20px;}
+.drop-zone{border:2px dashed var(--line);border-radius:10px;padding:36px;text-align:center;
+  cursor:pointer;transition:.2s;background:#FFFBF2;}
+.drop-zone:hover,.drop-zone.drag{border-color:var(--teal-l);background:#FFF4DE;}
+.drop-zone .dz-icon{font-size:36px;margin-bottom:8px;}
+.drop-zone .dz-text{font-size:13px;color:var(--muted);}
+.drop-zone input{display:none;}
+.btn{padding:8px 18px;border-radius:7px;border:1px solid var(--line);font-size:13px;
+  font-weight:600;cursor:pointer;font-family:inherit;transition:.15s;}
+.btn.primary{background:var(--teal);color:#fff;border-color:var(--teal);}
+.btn.primary:hover{background:var(--teal-l);}
+.btn.secondary{background:#fff;color:var(--navy);}
+.btn.secondary:hover{background:#F0F5FA;}
+.btn.xs{padding:4px 10px;font-size:12px;}
+.btn:disabled{opacity:.55;cursor:not-allowed;}
+.stdaten-sub-btn.active{background:var(--teal);color:#fff;border-color:var(--teal);}
+.tbl-wrap{overflow-x:auto;}
+table{width:100%;border-collapse:collapse;font-size:12px;}
+th{padding:8px 10px;text-align:left;background:#FFF7EA;color:var(--navy);font-size:11px;
+  font-weight:700;text-transform:uppercase;letter-spacing:.04em;border-bottom:2px solid var(--line);
+  white-space:nowrap;}
+.th-sum{display:block;font-size:11px;font-weight:700;text-transform:none;letter-spacing:0;
+  color:var(--teal);margin-top:3px;}
+td{padding:7px 10px;border-bottom:1px solid #F0F4F8;color:#333;vertical-align:middle;}
+tr:hover td{background:#FFFBF2;}
+tr.clickable{cursor:pointer;}
+.badge{display:inline-block;padding:2px 9px;border-radius:99px;font-size:11px;font-weight:600;white-space:nowrap;}
+.badge.ok{background:#E6F4EA;color:var(--ok);}
+.badge.warn{background:#FFF3CD;color:var(--warn);}
+.badge.err{background:#FDECEA;color:var(--err);}
+.badge.muted{background:#EEF1F6;color:var(--muted);}
+.kpi-row{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:20px;}
+.kpi{background:var(--white);border:1px solid var(--line);border-radius:10px;padding:14px 20px;flex:1;min-width:140px;}
+.kpi-label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin-bottom:4px;}
+.kpi-value{font-size:22px;font-weight:800;color:var(--navy);}
+.kpi-sub{font-size:11px;color:var(--muted);margin-top:2px;}
+.spin{display:inline-block;width:16px;height:16px;border:2px solid rgba(180,83,9,.2);
+  border-top-color:var(--teal);border-radius:50%;animation:spin .7s linear infinite;vertical-align:middle;}
+@keyframes spin{to{transform:rotate(360deg)}}
+.field-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px 24px;}
+.field{font-size:12px;}
+.field label{display:block;font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;margin-bottom:2px;}
+.field .val{color:#222;font-weight:600;word-break:break-word;}
+.modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:500;
+  align-items:flex-start;justify-content:center;overflow-y:auto;padding:40px 20px;}
+.modal-overlay.open{display:flex;}
+.modal-box{background:#fff;border-radius:12px;max-width:980px;width:100%;max-height:92vh;overflow-y:auto;}
+.modal-head{padding:16px 22px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;background:#fff;border-radius:12px 12px 0 0;}
+.modal-head h3{font-size:15px;color:var(--navy);}
+.modal-body{padding:20px 22px;}
+select, input[type=text], input[type=password]{padding:7px 10px;border:1px solid var(--line);border-radius:7px;font-size:12px;font-family:inherit;}
+.conn-pill{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:99px;font-size:12px;font-weight:700;}
+.conn-pill.unknown{background:#EEF1F6;color:var(--muted);}
+.conn-pill.ok{background:#E6F4EA;color:var(--ok);}
+.conn-pill.err{background:#FDECEA;color:var(--err);}
+.pz-filter-row th{background:#fff;padding:4px 8px;border-bottom:2px solid var(--line);
+  text-transform:none;font-weight:400;}
+.pz-filter-row input{width:100%;min-width:72px;font-size:11px;padding:4px 6px;
+  border:1px solid var(--line);border-radius:5px;font-family:inherit;color:#333;}
+.pz-filter-row input:focus{outline:none;border-color:var(--teal-l);}
+</style>
+</head>
+<body>
+
+<aside class="sidebar">
+  <div class="brand">Y<span>CONN</span></div>
+  <div class="nav">
+    <a href="startseite.html">← Startseite</a>
+    <div class="nav-grp">U.S. Tariff</div>
+    <a id="navlink-import" href="us-tariff.html">🛃 Übersicht</a>
+    <a id="navlink-detailscbp" href="us-tariff-details-cbp.html">📄 Details-CBP</a>
+    <a id="navlink-detailskunde" href="us-tariff-details-kunde.html">🏢 Details-Kunde</a>
+    <a id="navlink-detailszusammenfassung" href="us-tariff-details-zusammenfassung.html" class="active">📈 Details-Zusammenfassung</a>
+  </div>
+</aside>
+
+<div class="content">
+  <div class="page-header">
+    <h1>📈 Details-Zusammenfassung</h1>
+    <p>Gesamt-Kennzahlen über alle Quellen · U.S. Tariff</p>
+  </div>
+
+  <div id="status-bar"></div>
+
+      <p style="font-size:12px;color:var(--muted);margin-bottom:16px;max-width:900px">
+      Kompletter Prozess je Material: <b>Lieferanten → Einkauf-Material → Goods-in-Transit (ca. 4 Wochen) →
+      US-Verzollung → Wareneingang-Warehouse → Verkauf an Kunde</b>. Jede Zeile entspricht einer
+      <b>Lieferanten-Rechnung</b> zu einem Material. Einkauf und Verkauf werden über die Materialnummer
+      verknüpft – eine echte 1:1-Zuordnung zwischen einer einzelnen Einkaufs- und Verkaufsrechnung ist nicht
+      möglich, daher erscheinen Verkauf-Menge/-Wert/-Kunden sowie die Mengen-Differenz je Material identisch
+      auf jeder Zeile, die zu diesem Material gehört. Die Verzollung (CBP-Report) kann <b>nicht</b> pro Material
+      zugeordnet werden – der Zoll-Report enthält keine SAP-Materialnummer, nur HTS-Nummer/Hersteller – und wird
+      deshalb als separate Gesamt-Kennzahl für denselben Zeitraum daneben ausgewiesen.
+    </p>
+
+    <div class="panel">
+      <div class="panel-head"><h2>🔍 Filter</h2></div>
+      <div class="panel-body">
+        <div class="field-grid" style="max-width:700px;margin-bottom:14px">
+          <div class="field">
+            <label>Buchungskreis</label>
+            <input type="text" id="pz-bukrs" style="width:100%" value="0440" placeholder="leer = alle">
+          </div>
+          <div class="field">
+            <label>Datum von</label>
+            <input type="date" id="pz-date-from" style="width:100%">
+          </div>
+          <div class="field">
+            <label>Datum bis</label>
+            <input type="date" id="pz-date-to" style="width:100%">
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
+          <button class="btn primary" onclick="loadProcessOverview()">↺ Aktualisieren</button>
+          <button class="btn secondary" onclick="exportProcessExcel()">⬇ Excel-Export</button>
+          <span id="pz-status" style="font-size:12px;color:var(--muted)"></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head"><h2>🚢 Verzollung (CBP) – Gesamt für den Zeitraum, nicht pro Material zuordenbar</h2></div>
+      <div class="panel-body kpi-row">
+        <div class="kpi"><div class="kpi-label">Zoll-Entries</div><div class="kpi-value" id="pz-zoll-entries">—</div></div>
+        <div class="kpi"><div class="kpi-label">Warenwert (CBP)</div><div class="kpi-value" id="pz-zoll-goodsvalue" style="font-size:16px">—</div></div>
+        <div class="kpi"><div class="kpi-label">Zoll/Duty bezahlt</div><div class="kpi-value" id="pz-zoll-duty" style="font-size:16px">—</div></div>
+        <div class="kpi"><div class="kpi-label">HMF + MPF</div><div class="kpi-value" id="pz-zoll-fees" style="font-size:16px">—</div></div>
+      </div>
+      <div class="panel-body" style="padding-top:0">
+        <p style="font-size:11px;color:var(--muted)">
+          Quelle: offizieller CBP-Report (Excel-Import über „Details-CBP“). Noch nichts für diesen Zeitraum/BUKRS importiert? Die eigenen PDF-Entry-Summaries (Spalten „CBP Entry-Nr./-Datum/Importer-Nr.“) stehen – soweit über die Verkaufsrechnung verknüpfbar – direkt in der Tabelle unten.
+        </p>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <h2>📦 Prozess je Material &amp; Lieferanten-Rechnung – Einkauf ↔ Verkauf</h2>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+          <span id="pz-filtered-count" style="font-size:11px;color:var(--muted)"></span>
+          <button class="btn secondary xs" onclick="pzResetFilters()">✕ Filter zurücksetzen</button>
+          <input type="text" id="pz-search" placeholder="🔍 Material, Lieferant, Kunde…" style="width:260px" oninput="renderProcessTable()">
+        </div>
+      </div>
+      <div class="panel-body" style="padding:0;overflow-x:auto">
+        <table>
+          <thead>
+          <tr>
+            <th>Material</th><th>Bezeichnung</th>
+            <th>Lieferant(en)</th><th>Einkauf-Menge</th><th>Einkauf-Wert</th><th>Whg</th><th>Einkauf-Zeitraum</th>
+            <th>Wareneingang / Einkaufs-Rechnung(en)<span class="th-sum">näherungsweise = Rechnungsdatum</span></th>
+            <th>Kunde(n)</th><th>Verkauf-Menge</th><th>Verkauf-Wert</th><th>Whg</th><th>Verkauf-Zeitraum</th>
+            <th>Kunden-Rechnung(en)<span class="th-sum">Nr. (Datum): Betrag</span></th>
+            <th>CBP Entry-Nr.<span class="th-sum">eigene PDF-Entry-Summary, über Verkaufsrechnung verknüpft</span></th>
+            <th>CBP Entry-Datum</th>
+            <th>CBP Importer-Nr.</th>
+            <th>Tariff-DB Vendor<span class="th-sum">aus DB_Tariff.xlsx, über MatNo.Sap verknüpft</span></th>
+            <th>Tariff-DB PO/OrderNo</th>
+            <th>Tariff-DB Entry-Nr.</th>
+            <th>Tariff-DB Dachser Duty Doc-Nr.</th>
+            <th>Differenz Menge</th>
+          </tr>
+          <tr class="pz-filter-row" id="pz-filter-row"></tr>
+          </thead>
+          <tbody id="pz-table-body"><tr><td colspan="22" style="text-align:center;color:var(--muted)">Noch keine Daten geladen.</td></tr></tbody>
+        </table>
+      </div>
+      <div class="panel-body" style="padding-top:0">
+        <p style="font-size:11px;color:var(--muted)" id="pz-ohne-material"></p>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head"><h2>📋 Tariff-Datenbank (DB_Tariff.xlsx – einmaliger Import)</h2></div>
+      <div class="panel-body kpi-row">
+        <div class="kpi"><div class="kpi-label">Zeilen</div><div class="kpi-value" id="tdb-rows">—</div></div>
+        <div class="kpi"><div class="kpi-label">Entries</div><div class="kpi-value" id="tdb-entries">—</div></div>
+        <div class="kpi"><div class="kpi-label">Materialien (MatNo.Sap)</div><div class="kpi-value" id="tdb-materials">—</div></div>
+        <div class="kpi"><div class="kpi-label">Summe TAX</div><div class="kpi-value" id="tdb-sumtax" style="font-size:16px">—</div></div>
+        <div class="kpi"><div class="kpi-label">Zeitraum (Jahr/Monat)</div><div class="kpi-value" id="tdb-zeitraum" style="font-size:16px">—</div></div>
+      </div>
+      <div class="panel-body" style="padding-top:0">
+        <p style="font-size:11px;color:var(--muted);max-width:900px;margin-bottom:12px">
+          Einmaliger Import der vom Nutzer bereitgestellten Excel-Datei <b>DB_Tariff.xlsx</b> (2026-10-29), 1:1 mit
+          sämtlichen 78 Originalfeldern, je <b>Entry-Nr. + Line Item</b> (Line Item 0 = Entry-Summe, 1+ = einzelne
+          Zoll-Positionen). Enthält die direkte Verknüpfung CBP-Entry ↔ SAP-Material (<b>MatNo.Sap</b>) sowie manuell
+          gepflegte Claim-/Payment-Felder, die in keiner anderen YCONN-Quelle vorhanden sind. Kein automatischer
+          Re-Import vorgesehen – diese Tabelle ergänzt die Prozess-Tabelle oben zusätzlich, ersetzt sie nicht.
+        </p>
+        <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
+          <input type="text" id="tdb-search" placeholder="🔍 Entry-Nr., Vendor, MatNo.Sap, Kunde, PO…" style="width:280px" oninput="renderTariffDbTable()">
+          <label style="font-size:11px;color:var(--muted);display:flex;align-items:center;gap:4px">Jahr/Monat von <input type="date" id="tdb-date-from"></label>
+          <label style="font-size:11px;color:var(--muted);display:flex;align-items:center;gap:4px">bis <input type="date" id="tdb-date-to"></label>
+          <button class="btn primary xs" onclick="loadTariffDb()">↺ Aktualisieren</button>
+          <button class="btn secondary xs" onclick="exportTariffDbExcel()">⬇ Excel-Export</button>
+          <span id="tdb-status" style="font-size:12px;color:var(--muted)"></span>
+        </div>
+      </div>
+      <div class="panel-body" style="padding:0;overflow-x:auto">
+        <table>
+          <thead><tr id="tdb-thead-row"></tr></thead>
+          <tbody id="tdb-table-body"><tr><td style="text-align:center;color:var(--muted)">Noch keine Daten geladen.</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+</div>
+
+<script>
+var _ORCH = window.location.origin.replace(':8765',':8000');
+var AUTH = window.AUTH || {};
+
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function(c) {
+    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+  });
+}
+function fmtDate(iso) {
+  if (!iso) return '–';
+  var m = String(iso).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? (m[3] + '.' + m[2] + '.' + m[1]) : iso;
+}
+function fmtAmount(n) {
+  return n.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function fmtSapDate(s) {
+  s = String(s || '').trim();
+  var m = s.match(/^(\d{4})(\d{2})(\d{2})$/);
+  return m ? (m[3] + '.' + m[2] + '.' + m[1]) : (s || '–');
+}
+function toSapDate(s) { return s ? s.replace(/-/g, '') : ''; }
+function fmtMoney(n) {
+  return (n == null ? 0 : Number(n)).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+function sapDateRange(von, bis) {
+  if (!von && !bis) return '–';
+  if (von === bis) return fmtSapDate(von);
+  return fmtSapDate(von) + ' – ' + fmtSapDate(bis);
+}
+
+var _pzData = null;
+
+// Spalten der "Prozess je Material"-Tabelle in Kopf-Reihenfolge: [key, Wertfunktion].
+// Wird sowohl fuer die Kopf-Spalten-Filter als auch (implizit, per gleicher Logik)
+// fuer die Anzeige verwendet, damit Filter exakt auf den sichtbaren Text wirkt.
+var PZ_COLUMNS = [
+  ['matnr', function(it) { return it.matnr || ''; }],
+  ['material_text', function(it) { return it.material_text || ''; }],
+  ['lieferanten', function(it) { return it.lieferanten || ''; }],
+  ['einkauf_menge', function(it) { return fmtMoney(it.einkauf_menge); }],
+  ['einkauf_betrag', function(it) { return fmtMoney(it.einkauf_betrag); }],
+  ['einkauf_waehrung', function(it) { return it.einkauf_waehrung || ''; }],
+  ['einkauf_zeitraum', function(it) { return sapDateRange(it.einkauf_von, it.einkauf_bis); }],
+  ['wareneingang', function(it) { return it.wareneingang_einkaufsrechnungen || ''; }],
+  ['kunden', function(it) { return it.kunden || ''; }],
+  ['verkauf_menge', function(it) { return fmtMoney(it.verkauf_menge); }],
+  ['verkauf_betrag', function(it) { return fmtMoney(it.verkauf_betrag); }],
+  ['verkauf_waehrung', function(it) { return it.verkauf_waehrung || ''; }],
+  ['verkauf_zeitraum', function(it) { return sapDateRange(it.verkauf_von, it.verkauf_bis); }],
+  ['kunden_rechnungen', function(it) { return it.kunden_rechnungen || ''; }],
+  ['cbp_entry_no', function(it) { return it.cbp_entry_no || ''; }],
+  ['cbp_entry_date', function(it) { return it.cbp_entry_date || ''; }],
+  ['cbp_importer_no', function(it) { return it.cbp_importer_no || ''; }],
+  ['tdb_vendor', function(it) { return it.tdb_vendor || ''; }],
+  ['tdb_po_orderno', function(it) { return it.tdb_po_orderno || ''; }],
+  ['tdb_entry_no', function(it) { return it.tdb_entry_no || ''; }],
+  ['tdb_dachser_doc_no', function(it) { return it.tdb_dachser_doc_no || ''; }],
+  ['menge_differenz', function(it) { return fmtMoney(it.menge_differenz); }],
+];
+var pzColFilters = {};
+
+function renderPzFilterRow() {
+  var tr = document.getElementById('pz-filter-row');
+  if (!tr || tr.childElementCount) return; // nur einmal aufbauen
+  tr.innerHTML = PZ_COLUMNS.map(function(c) {
+    return '<th><input type="text" placeholder="Filter…" oninput="pzColFilterInput(this,\'' + c[0] + '\')"></th>';
+  }).join('');
+}
+
+function pzColFilterInput(el, key) {
+  pzColFilters[key] = el.value.trim().toLowerCase();
+  renderProcessTable();
+}
+
+function pzResetFilters() {
+  pzColFilters = {};
+  document.getElementById('pz-search').value = '';
+  var tr = document.getElementById('pz-filter-row');
+  if (tr) tr.querySelectorAll('input').forEach(function(inp) { inp.value = ''; });
+  renderProcessTable();
+}
+
+async function loadProcessOverview() {
+  var status = document.getElementById('pz-status');
+  status.style.color = 'var(--muted)';
+  status.textContent = '⏳ Lädt…';
+  try {
+    var bukrs = document.getElementById('pz-bukrs').value.trim();
+    var dateFrom = toSapDate(document.getElementById('pz-date-from').value);
+    var dateTo = toSapDate(document.getElementById('pz-date-to').value);
+    var url = _ORCH + '/us-tariff/process-overview?bukrs=' + encodeURIComponent(bukrs);
+    if (dateFrom) url += '&date_from=' + dateFrom;
+    if (dateTo) url += '&date_to=' + dateTo;
+    var r = await fetch(url);
+    var d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.detail || d.message || ('HTTP ' + r.status));
+    _pzData = d;
+
+    document.getElementById('pz-zoll-entries').textContent = d.zoll_summary.entries_count || 0;
+    document.getElementById('pz-zoll-goodsvalue').textContent = fmtMoney(d.zoll_summary.goods_value_total);
+    document.getElementById('pz-zoll-duty').textContent = fmtMoney(d.zoll_summary.duty_total);
+    document.getElementById('pz-zoll-fees').textContent = fmtMoney((d.zoll_summary.hmf_total || 0) + (d.zoll_summary.mpf_total || 0));
+
+    var om = d.pd_ohne_material || { count: 0, betrag: 0 };
+    document.getElementById('pz-ohne-material').textContent = om.count
+      ? ('ℹ ' + om.count + ' Einkaufsposition(en) ohne Materialnummer (z. B. Fracht/Dienstleistungen), Gesamtwert ' + fmtMoney(om.betrag) + ' – nicht in der Tabelle oben enthalten.')
+      : '';
+
+    renderPzFilterRow();
+    renderProcessTable();
+    status.style.color = 'var(--ok)';
+    status.textContent = '✓ ' + d.materials.length + ' Material(ien) geladen.';
+  } catch (e) {
+    status.style.color = 'var(--err)';
+    status.textContent = '✗ Fehler: ' + e.message;
+    var sb = document.getElementById('status-bar');
+    sb.textContent = '⚠ Prozess-Übersicht konnte nicht geladen werden: ' + e.message;
+    sb.className = 'error';
+    sb.style.display = 'block';
+  }
+}
+
+function renderProcessTable() {
+  var body = document.getElementById('pz-table-body');
+  if (!_pzData) return;
+  var search = document.getElementById('pz-search').value.trim().toLowerCase();
+  var items = _pzData.materials || [];
+  var total = items.length;
+  if (search) {
+    items = items.filter(function(it) {
+      return (it.matnr || '').toLowerCase().indexOf(search) >= 0 ||
+             (it.material_text || '').toLowerCase().indexOf(search) >= 0 ||
+             (it.lieferanten || '').toLowerCase().indexOf(search) >= 0 ||
+             (it.kunden || '').toLowerCase().indexOf(search) >= 0;
+    });
+  }
+  PZ_COLUMNS.forEach(function(c) {
+    var val = pzColFilters[c[0]];
+    if (!val) return;
+    items = items.filter(function(it) {
+      return c[1](it).toLowerCase().indexOf(val) >= 0;
+    });
+  });
+  var countEl = document.getElementById('pz-filtered-count');
+  if (countEl) countEl.textContent = items.length + ' von ' + total + ' Material(ien)';
+  if (!items.length) {
+    body.innerHTML = '<tr><td colspan="22" style="text-align:center;color:var(--muted)">Keine Daten für diesen Zeitraum/Filter.</td></tr>';
+    return;
+  }
+  body.innerHTML = items.map(function(it) {
+    return '<tr>' +
+      '<td>' + esc(it.matnr) + '</td>' +
+      '<td class="wrap">' + esc(it.material_text) + '</td>' +
+      '<td class="wrap">' + esc(it.lieferanten) + (it.lieferanten_count > 1 ? ' <span class="badge muted">' + it.lieferanten_count + '</span>' : '') + '</td>' +
+      '<td style="text-align:right">' + fmtMoney(it.einkauf_menge) + '</td>' +
+      '<td style="text-align:right">' + fmtMoney(it.einkauf_betrag) + '</td>' +
+      '<td>' + esc(it.einkauf_waehrung) + '</td>' +
+      '<td>' + sapDateRange(it.einkauf_von, it.einkauf_bis) + '</td>' +
+      '<td class="wrap">' + esc(it.wareneingang_einkaufsrechnungen) + (it.einkauf_rechnungen_count > 1 ? ' <span class="badge muted">' + it.einkauf_rechnungen_count + '</span>' : '') + '</td>' +
+      '<td class="wrap">' + esc(it.kunden) + (it.kunden_count > 1 ? ' <span class="badge muted">' + it.kunden_count + '</span>' : '') + '</td>' +
+      '<td style="text-align:right">' + fmtMoney(it.verkauf_menge) + '</td>' +
+      '<td style="text-align:right">' + fmtMoney(it.verkauf_betrag) + '</td>' +
+      '<td>' + esc(it.verkauf_waehrung) + '</td>' +
+      '<td>' + sapDateRange(it.verkauf_von, it.verkauf_bis) + '</td>' +
+      '<td class="wrap">' + esc(it.kunden_rechnungen) + (it.verkauf_rechnungen_count > 1 ? ' <span class="badge muted">' + it.verkauf_rechnungen_count + '</span>' : '') + '</td>' +
+      '<td class="wrap">' + esc(it.cbp_entry_no) + (it.cbp_entries_count > 1 ? ' <span class="badge muted">' + it.cbp_entries_count + '</span>' : '') + '</td>' +
+      '<td class="wrap">' + esc(it.cbp_entry_date) + '</td>' +
+      '<td class="wrap">' + esc(it.cbp_importer_no) + '</td>' +
+      '<td class="wrap">' + esc(it.tdb_vendor) + '</td>' +
+      '<td class="wrap">' + esc(it.tdb_po_orderno) + '</td>' +
+      '<td class="wrap">' + esc(it.tdb_entry_no) + (it.tdb_entries_count > 1 ? ' <span class="badge muted">' + it.tdb_entries_count + '</span>' : '') + '</td>' +
+      '<td class="wrap">' + esc(it.tdb_dachser_doc_no) + '</td>' +
+      '<td style="text-align:right' + (it.menge_differenz !== 0 ? ';font-weight:700' : '') + '">' + fmtMoney(it.menge_differenz) + '</td>' +
+      '</tr>';
+  }).join('');
+}
+
+function exportProcessExcel() {
+  if (!_pzData || !_pzData.materials.length) { alert('Keine Daten zum Exportieren vorhanden.'); return; }
+  var rows = [[
+    'Material', 'Bezeichnung', 'Lieferant(en)', 'Anzahl Lieferanten',
+    'Einkauf-Menge', 'Einkauf-Wert', 'Einkauf-Währung', 'Einkauf von', 'Einkauf bis',
+    'Wareneingang / Einkaufs-Rechnung(en) (näherungsweise)', 'Anzahl Einkaufs-Rechnungen',
+    'Kunde(n)', 'Anzahl Kunden',
+    'Verkauf-Menge', 'Verkauf-Wert', 'Verkauf-Währung', 'Verkauf von', 'Verkauf bis',
+    'Kunden-Rechnung(en)', 'Anzahl Kunden-Rechnungen',
+    'CBP Entry-Nr.', 'CBP Entry-Datum', 'CBP Importer-Nr.',
+    'Tariff-DB Vendor', 'Tariff-DB PO/OrderNo', 'Tariff-DB Entry-Nr.', 'Tariff-DB Dachser Duty Doc-Nr.',
+    'Differenz Menge',
+  ]];
+  _pzData.materials.forEach(function(it) {
+    rows.push([
+      it.matnr, it.material_text, it.lieferanten, it.lieferanten_count,
+      it.einkauf_menge, it.einkauf_betrag, it.einkauf_waehrung, it.einkauf_von, it.einkauf_bis,
+      it.wareneingang_einkaufsrechnungen, it.einkauf_rechnungen_count,
+      it.kunden, it.kunden_count,
+      it.verkauf_menge, it.verkauf_betrag, it.verkauf_waehrung, it.verkauf_von, it.verkauf_bis,
+      it.kunden_rechnungen, it.verkauf_rechnungen_count,
+      it.cbp_entry_no, it.cbp_entry_date, it.cbp_importer_no,
+      it.tdb_vendor, it.tdb_po_orderno, it.tdb_entry_no, it.tdb_dachser_doc_no,
+      it.menge_differenz,
+    ]);
+  });
+  var ws = XLSX.utils.aoa_to_sheet(rows);
+  var wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Prozess-Uebersicht');
+
+  var z = _pzData.zoll_summary || {};
+  var zollRows = [
+    ['Kennzahl', 'Wert'],
+    ['Zoll-Entries', z.entries_count || 0],
+    ['Warenwert (CBP)', z.goods_value_total || 0],
+    ['Zoll/Duty bezahlt', z.duty_total || 0],
+    ['HMF', z.hmf_total || 0],
+    ['MPF', z.mpf_total || 0],
+  ];
+  var ws2 = XLSX.utils.aoa_to_sheet(zollRows);
+  XLSX.utils.book_append_sheet(wb, ws2, 'Verzollung (Zeitraum)');
+
+  XLSX.writeFile(wb, 'US_Tariff_Prozess_Uebersicht_' + new Date().toISOString().slice(0, 10) + '.xlsx');
+}
+
+var TDB_FIELDS_HEAD = [
+  ['year_month', 'Year/Month'], ['dachser_duty_doc_no', 'Dachser Duty DocumentNo'],
+  ['entry_no', 'Entry No'], ['line_item', 'Line Item'], ['entry_date', 'Entry Date'],
+  ['tax_volume_total_doc', 'Tax Volume Total Doc'], ['tax_volume_total_doc_ccy', 'Ccy'],
+  ['invoice_value', 'Invoice Value'], ['invoice_value_ccy', 'Ccy'],
+  ['mpf_rate', 'MPF Rate'], ['harbour_fee_rate', 'Harbour Fee Rate'],
+];
+var TDB_FIELDS_TAIL = [
+  ['ascertained_other', 'Ascertained/Other'], ['summe_tax', 'Summe TAX'],
+  ['dachser_dokument', 'Dachser Dokument'], ['entry_document', 'Entry Document'],
+  ['vendor', 'Vendor'], ['vendor_name', 'Vendor Name'],
+  ['vendor_origin_o', 'Vendor Origin O'], ['vendor_origin_e', 'Vendor Origin E'],
+  ['invoiceno_delivery_note_origin', 'InvoiceNo/Delivery Note Origin'], ['po_orderno', 'PO/OrderNo'],
+  ['matno_sap', 'MatNo.Sap'], ['material_catsap', 'Material CatSap'],
+  ['quantity', 'Quantity'], ['rate', 'Rate'],
+  ['invoicedoc_value', 'InvoiceDoc Value'], ['doc_currency', 'Doc Currency'],
+  ['local_value_sap', 'Local Value SAP'], ['local_currency', 'Local Currency'],
+  ['sap_customer_no', 'SAP Customer No'], ['sap_customer_name', 'SAP Customer Name'],
+  ['customer_partno', 'Customer PartNo'],
+  ['claim_status', 'Claim Status'], ['claim_value_1', 'Claim Value 1'], ['claim_value_2', 'Claim Value 2'],
+  ['comment', 'Comment'], ['payment_date', 'Payment Date'], ['payment_amount', 'Payment Amount'],
+  ['payment_currency', 'Payment Currency'],
+];
+var TDB_MONEY_FIELDS = {
+  tax_volume_total_doc: 1, invoice_value: 1, ascertained_other: 1, summe_tax: 1,
+  quantity: 1, rate: 1, invoicedoc_value: 1, local_value_sap: 1,
+  claim_value_1: 1, claim_value_2: 1, payment_amount: 1, mpf_rate: 1, harbour_fee_rate: 1,
+};
+var _tdbData = null;
+
+function tdbFieldList() {
+  var duty = ((_tdbData && _tdbData.duty_code_labels) || []).map(function(lbl, i) {
+    var n = String(i + 1);
+    if (n.length < 2) n = '0' + n;
+    return ['duty_code_' + n, lbl];
+  });
+  return TDB_FIELDS_HEAD.concat(duty).concat(TDB_FIELDS_TAIL);
+}
+
+function renderTariffDbHead() {
+  var tr = document.getElementById('tdb-thead-row');
+  tr.innerHTML = tdbFieldList().map(function(f) { return '<th>' + esc(f[1]) + '</th>'; }).join('');
+}
+
+function tdbFmtVal(f, v) {
+  var key = f[0];
+  if (v == null || v === '') return '–';
+  if (key === 'entry_date' || key === 'payment_date') return fmtDate(v);
+  if (TDB_MONEY_FIELDS[key] || key.indexOf('duty_code_') === 0) return fmtMoney(v);
+  return esc(v);
+}
+
+async function loadTariffDb() {
+  var status = document.getElementById('tdb-status');
+  status.style.color = 'var(--muted)';
+  status.textContent = '⏳ Lädt…';
+  try {
+    var dateFrom = toSapDate(document.getElementById('tdb-date-from').value);
+    var dateTo = toSapDate(document.getElementById('tdb-date-to').value);
+    var url = _ORCH + '/us-tariff/tariff-db?limit=5000';
+    if (dateFrom) url += '&date_from=' + dateFrom;
+    if (dateTo) url += '&date_to=' + dateTo;
+    var r = await fetch(url);
+    var d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.detail || d.message || ('HTTP ' + r.status));
+    _tdbData = d;
+    renderTariffDbHead();
+    renderTariffDbTable();
+
+    var sr = await fetch(_ORCH + '/us-tariff/tariff-db/summary');
+    var sd = await sr.json().catch(() => ({}));
+    if (sr.ok) {
+      document.getElementById('tdb-rows').textContent = sd.rows_count || 0;
+      document.getElementById('tdb-entries').textContent = sd.entries_count || 0;
+      document.getElementById('tdb-materials').textContent = sd.materials_count || 0;
+      document.getElementById('tdb-sumtax').textContent = fmtMoney(sd.summe_tax_total);
+      document.getElementById('tdb-zeitraum').textContent = (sd.year_month_von || '–') + ' – ' + (sd.year_month_bis || '–');
+    }
+
+    status.style.color = 'var(--ok)';
+    status.textContent = '✓ ' + d.items.length + ' von ' + d.total + ' Zeile(n) geladen.';
+  } catch (e) {
+    status.style.color = 'var(--err)';
+    status.textContent = '✗ Fehler: ' + e.message;
+  }
+}
+
+function renderTariffDbTable() {
+  var body = document.getElementById('tdb-table-body');
+  if (!_tdbData) return;
+  var fields = tdbFieldList();
+  var search = document.getElementById('tdb-search').value.trim().toLowerCase();
+  var items = _tdbData.items || [];
+  if (search) {
+    var searchKeys = ['entry_no', 'vendor_name', 'matno_sap', 'material_catsap', 'sap_customer_name', 'po_orderno', 'customer_partno'];
+    items = items.filter(function(it) {
+      return searchKeys.some(function(k) {
+        return (it[k] == null ? '' : String(it[k])).toLowerCase().indexOf(search) >= 0;
+      });
+    });
+  }
+  if (!items.length) {
+    body.innerHTML = '<tr><td colspan="' + fields.length + '" style="text-align:center;color:var(--muted)">Keine Daten für diesen Filter.</td></tr>';
+    return;
+  }
+  body.innerHTML = items.map(function(it) {
+    return '<tr>' + fields.map(function(f) {
+      var align = (TDB_MONEY_FIELDS[f[0]] || f[0].indexOf('duty_code_') === 0) ? ' style="text-align:right"' : '';
+      return '<td' + align + '>' + tdbFmtVal(f, it[f[0]]) + '</td>';
+    }).join('') + '</tr>';
+  }).join('');
+}
+
+function exportTariffDbExcel() {
+  if (!_tdbData || !_tdbData.items.length) { alert('Keine Daten zum Exportieren vorhanden.'); return; }
+  var fields = tdbFieldList();
+  var rows = [fields.map(function(f) { return f[1]; })];
+  _tdbData.items.forEach(function(it) {
+    rows.push(fields.map(function(f) { return it[f[0]]; }));
+  });
+  var ws = XLSX.utils.aoa_to_sheet(rows);
+  var wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Tariff-DB');
+  XLSX.writeFile(wb, 'US_Tariff_DB_Tariff_Export_' + new Date().toISOString().slice(0, 10) + '.xlsx');
+}
+
+(function init() {
+  loadProcessOverview();
+  loadTariffDb();
+})();
+</script>
+
+</body>
+</html>

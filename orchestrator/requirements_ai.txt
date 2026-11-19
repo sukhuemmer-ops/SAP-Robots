@@ -1,0 +1,10 @@
+# YCONN AI Offline — Python-Pakete
+# Installation: pip install -r requirements_ai.txt
+#
+# Hinweis: Ollama muss separat installiert werden:
+#   https://ollama.ai  →  "Download for Windows"
+# Danach empfohlenes Modell laden:
+#   ollama pull qwen2.5-coder:7b
+
+chromadb>=0.5.0
+sentence-transformers>=3.0.0

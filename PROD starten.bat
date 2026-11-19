@@ -20,7 +20,7 @@ echo.
 echo  Starte Dienste...
 echo.
 
-start "YCONN Orchestrator [PROD]" cmd /k "cd /d %~dp0orchestrator && echo [PROD] Orchestrator startet... && .venv\Scripts\python.exe -m uvicorn main:app --host 0.0.0.0 --port 8000"
+start "YCONN Orchestrator [PROD]" cmd /k "cd /d %~dp0orchestrator && echo [PROD] Orchestrator startet... && .venv\Scripts\python.exe -m uvicorn main:app --host 0.0.0.0 --port 8000 --ssl-keyfile ..\key.pem --ssl-certfile ..\cert.pem"
 timeout /t 3 /nobreak >nul
 
 start "YCONN Bridge [PROD]" cmd /k "cd /d %~dp0worker && del /q __pycache__\handlers.cpython-*.pyc 2>nul && echo [PROD] Bridge startet... && .venv\Scripts\python.exe bridge.py"
@@ -32,8 +32,8 @@ start "" "%~dp0cockpit\startseite.html"
 
 echo.
 echo  ✓ PRODUKTIVUMGEBUNG gestartet  ^(SAP SEP^)
-echo    Orchestrator: http://localhost:8000
-echo    Bridge:       http://localhost:8765
+echo    Orchestrator: https://localhost:8000
+echo    Bridge:       https://localhost:8765
 echo    Voice:        http://localhost:8766
 echo    SAP:          SEP 172.28.189.8 (Produktion)
 echo.

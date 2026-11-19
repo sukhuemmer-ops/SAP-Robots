@@ -93,10 +93,11 @@
       .map(function (w) { return w[0] || ''; })
       .join('').slice(0, 2).toUpperCase();
     var roleColor = !user ? '#8b949e'
-      : user.role === 'Admin'    ? '#f59e0b'
-      : user.role === 'Approver' ? '#fb7185'
-      : user.role === 'Readonly' ? '#8b949e' : '#10b981';
-    var userRole  = user ? (user.role || '') : '';
+      : user.role === 'System' ? '#ef4444'
+      : user.role === 'Admin'  ? '#f59e0b' : '#10b981';
+    var userRole  = !user ? ''
+      : user.role === 'System' ? 'System-User'
+      : user.role === 'Admin'  ? 'Admin-User' : 'Standard-User';
 
     var logoutLabel = lang === 'de' ? 'Abmelden' : 'Logout';
     var backLabel   = lang === 'de' ? 'Zurück'   : 'Back';
@@ -139,6 +140,13 @@
           'background:rgba(31,111,235,.15);border:1px solid rgba(31,111,235,.35);' +
           'color:#79b8ff;text-decoration:none;display:inline-flex;align-items:center;gap:4px;">' +
           '🏠 ' + startLabel +
+        '</a>' +
+
+        /* AI-Assistent */
+        '<a href="ai-chat.html" title="AI-Assistent (Offline)" style="' + btnBase +
+          'background:rgba(139,92,246,.12);border:1px solid rgba(139,92,246,.3);' +
+          'color:#c4b5fd;text-decoration:none;display:inline-flex;align-items:center;gap:4px;">' +
+          '🤖 AI' +
         '</a>' +
 
       '</div>';

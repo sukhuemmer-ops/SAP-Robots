@@ -1,0 +1,1534 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>YCONN — AR Invoice Creation (0440)</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script>
+if (location.protocol === 'file:') {
+  var _fn = (location.pathname.split('/').pop() || location.pathname.split('\\').pop());
+  location.replace('http://localhost:8000/cockpit/' + _fn + location.search + location.hash);
+}
+</script>
+<script src="auth.js"></script>
+<script src="bukrs.js"></script>
+<script src="cockpit-bar.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg: #0d1117; --bg2: #161b22; --bg3: #21262d;
+  --border: #30363d; --text: #e6edf3; --muted: #8b949e;
+  --accent: #1f6feb; --ok: #10b981; --warn: #f59e0b; --err: #ef4444;
+  --ar: #f97316; --ar-dark: #c2410c; --ar-bg: rgba(249,115,22,.08);
+}
+html,body { background:var(--bg); color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  font-size:14px; min-height:100vh; }
+.wrap { max-width:1200px; margin:0 auto; padding:16px 20px 40px; }
+
+/* Toolbar */
+.toolbar { display:flex; align-items:center; gap:10px; flex-wrap:wrap;
+  padding:12px 0 16px; border-bottom:1px solid var(--border); margin-bottom:20px; }
+.toolbar h1 { font-size:17px; font-weight:700; color:var(--ar);
+  display:flex; align-items:center; gap:8px; margin-right:auto; }
+.btn { padding:7px 14px; border-radius:6px; font-size:13px; cursor:pointer;
+  border:1px solid var(--border); background:var(--bg3); color:var(--text);
+  display:inline-flex; align-items:center; gap:6px; transition:.15s; }
+.btn:hover { border-color:#555; background:#2d333b; }
+.btn.primary { background:var(--ar-dark); border-color:var(--ar); color:#fff; }
+.btn.ok { background:#0d5932; border-color:var(--ok); color:#fff; }
+.btn.ghost { background:transparent; }
+.btn:disabled { opacity:.45; cursor:not-allowed; }
+
+/* Upload zone */
+.upload-zone { border:2px dashed var(--border); border-radius:10px;
+  padding:32px; text-align:center; cursor:pointer; transition:.2s;
+  background:var(--bg2); margin-bottom:20px; }
+.upload-zone:hover, .upload-zone.drag { border-color:var(--ar); background:var(--ar-bg); }
+.upload-zone .icon { font-size:36px; margin-bottom:10px; }
+.upload-zone p { color:var(--muted); font-size:13px; }
+.upload-zone strong { color:var(--ar); }
+
+/* Stats bar */
+.stats-bar { display:flex; gap:16px; flex-wrap:wrap; margin-bottom:18px; }
+.stat-card { background:var(--bg2); border:1px solid var(--border);
+  border-radius:8px; padding:12px 16px; min-width:110px; text-align:center; }
+.stat-card .val { font-size:22px; font-weight:700; }
+.stat-card .lbl { font-size:11px; color:var(--muted); margin-top:2px; text-transform:uppercase; letter-spacing:.04em; }
+.stat-card.open .val { color:var(--warn); }
+.stat-card.done .val { color:var(--ok); }
+.stat-card.total .val { color:var(--ar); }
+
+/* Filter tabs */
+.filter-tabs { display:flex; gap:6px; margin-bottom:14px; }
+.filter-tab { padding:5px 14px; border-radius:20px; font-size:12px; cursor:pointer;
+  border:1px solid var(--border); background:var(--bg3); color:var(--muted);
+  transition:.15s; }
+.filter-tab.active { background:var(--ar-dark); border-color:var(--ar); color:#fff; }
+
+/* Table */
+.inv-table { width:100%; border-collapse:collapse; }
+.inv-table th { background:var(--bg3); color:var(--muted); font-size:11px;
+  text-transform:uppercase; letter-spacing:.04em; padding:8px 10px;
+  border-bottom:1px solid var(--border); text-align:left; }
+.inv-table td { padding:9px 10px; border-bottom:1px solid var(--border);
+  font-size:13px; vertical-align:middle; }
+.inv-table tr.group-row { cursor:pointer; }
+.inv-table tr.group-row:hover td { background:rgba(249,115,22,.05); }
+.inv-table tr.group-row.open td { background:rgba(249,115,22,.07); }
+
+/* Status badge */
+.badge { display:inline-block; padding:2px 8px; border-radius:10px;
+  font-size:11px; font-weight:600; }
+.badge.open { background:rgba(245,158,11,.15); color:var(--warn); }
+.badge.booked, .badge.done { background:rgba(16,185,129,.15); color:var(--ok); }
+.badge.error { background:rgba(239,68,68,.15); color:var(--err); }
+.badge.posting { background:rgba(31,111,235,.15); color:#60a5fa; }
+
+/* Expand rows */
+.items-row td { padding:0; background:var(--bg2); }
+.items-inner { border-top:1px solid var(--border); padding:8px 14px; }
+.items-inner table { width:100%; border-collapse:collapse; font-size:12px; }
+.items-inner th { color:var(--muted); padding:4px 8px; text-align:left; border-bottom:1px solid var(--border); }
+.items-inner td { padding:5px 8px; border-bottom:1px solid rgba(48,54,61,.5); }
+.items-inner tr:last-child td { border-bottom:none; }
+
+/* Step log */
+.step-log { background:#0a0f14; border:1px solid var(--border); border-radius:6px;
+  padding:10px 14px; font-family:monospace; font-size:11px; max-height:200px;
+  overflow-y:auto; color:#9ca3af; }
+.step-log .ok { color:var(--ok); }
+.step-log .err { color:var(--err); }
+
+/* Progress */
+.progress-wrap { display:flex; align-items:center; gap:10px; margin:12px 0; }
+.progress-bar { flex:1; height:6px; background:var(--bg3); border-radius:3px; overflow:hidden; }
+.progress-fill { height:100%; background:var(--ar); border-radius:3px; transition:width .3s; }
+
+/* Modal */
+.modal-overlay { display:none; position:fixed; inset:0; background:rgba(0,0,0,.7);
+  z-index:1000; align-items:center; justify-content:center; }
+.modal-overlay.show { display:flex; }
+.modal { background:var(--bg2); border:1px solid var(--border); border-radius:10px;
+  padding:24px; min-width:360px; max-width:480px; width:90%; max-height:90vh; overflow-y:auto; }
+.modal.wide { max-width:660px; }
+.modal h3 { margin-bottom:16px; font-size:16px; }
+.modal label { display:block; font-size:12px; color:var(--muted); margin-bottom:4px; margin-top:12px; }
+.modal input, .modal select { width:100%; padding:8px 10px; background:var(--bg);
+  border:1px solid var(--border); border-radius:6px; color:var(--text); font-size:13px; }
+.modal-footer { margin-top:20px; display:flex; gap:8px; justify-content:flex-end; }
+/* New Invoice items table */
+.ni-items-table { width:100%; border-collapse:collapse; font-size:12px; }
+.ni-items-table th { color:var(--muted); padding:4px 6px; text-align:left;
+  border-bottom:1px solid var(--border); font-size:11px; }
+.ni-items-table td { padding:3px 4px; vertical-align:middle; }
+.ni-items-table input, .ni-items-table select {
+  background:var(--bg); border:1px solid var(--border); border-radius:4px;
+  padding:5px 7px; color:var(--text); font-size:12px; width:100%; }
+/* SAP Preview modal */
+.sap-preview { font-size:12px; }
+.sap-section { margin-bottom:16px; }
+.sap-section-title { font-size:10px; font-weight:700; text-transform:uppercase;
+  letter-spacing:.06em; color:var(--ar); margin-bottom:6px;
+  border-bottom:1px solid var(--border); padding-bottom:4px; }
+.sap-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:4px 16px; }
+.sap-field { display:flex; flex-direction:column; }
+.sap-label { font-size:10px; color:var(--muted); margin-bottom:1px; }
+.sap-value { font-size:12px; color:var(--text); font-family:monospace; font-weight:500; }
+.sap-value.hl { color:var(--ar); }
+.sap-value.ok { color:var(--ok); }
+.sap-pos-table { width:100%; border-collapse:collapse; font-size:11px; }
+.sap-pos-table th { color:var(--muted); padding:4px 8px; text-align:left;
+  border-bottom:1px solid var(--border); font-size:10px; white-space:nowrap; }
+.sap-pos-table td { padding:5px 8px; border-bottom:1px solid rgba(48,54,61,.5);
+  font-family:monospace; vertical-align:middle; }
+.sap-pos-table tr:last-child td { border-bottom:none; }
+.sap-warn { background:rgba(245,158,11,.1); border:1px solid rgba(245,158,11,.4);
+  border-radius:6px; padding:8px 12px; font-size:11px; color:var(--warn); margin-top:12px; }
+.sap-ok-bar { background:rgba(16,185,129,.1); border:1px solid rgba(16,185,129,.4);
+  border-radius:6px; padding:8px 12px; font-size:11px; color:var(--ok); margin-top:12px; }
+
+/* toast */
+.toast-wrap { position:fixed; bottom:24px; right:24px; z-index:9999;
+  display:flex; flex-direction:column; gap:6px; pointer-events:none; }
+.toast { padding:10px 16px; border-radius:8px; font-size:13px; max-width:320px;
+  animation:slideIn .2s; pointer-events:auto; }
+.toast.ok { background:#0d5932; border:1px solid var(--ok); color:#fff; }
+.toast.err { background:#450a0a; border:1px solid var(--err); color:#fff; }
+.toast.info { background:#1e3a5f; border:1px solid var(--accent); color:#fff; }
+@keyframes slideIn { from{transform:translateX(100%);opacity:0} to{transform:none;opacity:1} }
+
+.empty { text-align:center; padding:40px; color:var(--muted); }
+.expand-arrow { font-size:10px; transition:.2s; display:inline-block; }
+.open .expand-arrow { transform:rotate(90deg); }
+
+input[type=file] { display:none; }
+</style>
+</head>
+<body>
+<div id="cockpit-bar-container"></div>
+<div class="wrap">
+
+<!-- Toolbar -->
+<div class="toolbar">
+  <h1>📄 AR Invoice Creation — 0440 Catensys US</h1>
+  <label class="btn" for="xlsxInput">📂 Excel hochladen</label>
+  <input type="file" id="xlsxInput" accept=".xlsx,.xls,.xlsm">
+  <button class="btn ok" id="btnBatchPost" onclick="batchPost()" disabled>▶ Alle offen buchen</button>
+  <button class="btn ghost" id="btnExport" onclick="exportExcel()" disabled>📥 Export</button>
+  <button class="btn" onclick="openNewInvoiceModal()">➕ Neue Rechnung</button>
+  <button class="btn ghost" onclick="window.location.href='startseite.html'">🏠 Home</button>
+</div>
+
+<!-- Upload zone (hidden after load) -->
+<div class="upload-zone" id="uploadZone" onclick="document.getElementById('xlsxInput').click()"
+     ondragover="event.preventDefault();this.classList.add('drag')"
+     ondragleave="this.classList.remove('drag')"
+     ondrop="handleDrop(event)">
+  <div class="icon">📋</div>
+  <p><strong>Ford Motor / External AR Template hochladen</strong></p>
+  <p>Spalten: Customer-Nr. | Month | Header-Text | Position | Customer Material Nr | Currency | Amount | Invoice Nr. | Status</p>
+  <p style="margin-top:8px;color:var(--ar)">Klicken oder Datei hierher ziehen</p>
+</div>
+
+<!-- Stats -->
+<div class="stats-bar" id="statsBar" style="display:none">
+  <div class="stat-card total"><div class="val" id="statTotal">0</div><div class="lbl">Gruppen</div></div>
+  <div class="stat-card open"><div class="val" id="statOpen">0</div><div class="lbl">Offen</div></div>
+  <div class="stat-card done"><div class="val" id="statDone">0</div><div class="lbl">Erledigt</div></div>
+  <div class="stat-card"><div class="val" id="statItems" style="color:var(--ar)">0</div><div class="lbl">Positionen</div></div>
+</div>
+
+<!-- Progress -->
+<div id="progressWrap" style="display:none">
+  <div class="progress-wrap">
+    <div class="progress-bar"><div class="progress-fill" id="progressFill" style="width:0%"></div></div>
+    <span id="progressLabel" style="font-size:12px;color:var(--muted);min-width:80px"></span>
+  </div>
+</div>
+
+<!-- Filter + Table -->
+<div id="tableSection" style="display:none">
+  <div class="filter-tabs">
+    <div class="filter-tab active" onclick="setFilter('all', this)">Alle</div>
+    <div class="filter-tab" onclick="setFilter('open', this)">Offen</div>
+    <div class="filter-tab" onclick="setFilter('done', this)">Erledigt</div>
+  </div>
+  <table class="inv-table">
+    <thead>
+      <tr>
+        <th style="width:30px"></th>
+        <th>Customer-Nr.</th>
+        <th>Header-Text (BSTKD)</th>
+        <th>Monat</th>
+        <th style="text-align:center">Pos.</th>
+        <th style="text-align:right">Total</th>
+        <th>Währung</th>
+        <th>Status</th>
+        <th>SAP Auftrag</th>
+        <th style="width:90px"></th>
+      </tr>
+    </thead>
+    <tbody id="invBody"></tbody>
+  </table>
+  <div class="empty" id="emptyMsg" style="display:none">Keine Einträge für diesen Filter.</div>
+</div>
+
+<!-- Log -->
+<div id="logSection" style="display:none;margin-top:20px">
+  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+    <span style="font-size:13px;font-weight:600">Buchungsprotokoll</span>
+    <button class="btn ghost" style="font-size:12px;padding:4px 10px"
+            onclick="document.getElementById('logSection').style.display='none'">✕</button>
+  </div>
+  <div class="step-log" id="stepLog"></div>
+</div>
+
+<!-- SAP Auth Modal -->
+<div class="modal-overlay" id="authModal">
+  <div class="modal">
+    <h3>🔑 SAP Anmeldung</h3>
+    <label>SAP-Benutzer</label>
+    <input id="authUser" type="text" placeholder="HUEMMKMA">
+    <label>Passwort</label>
+    <input id="authPwd" type="password" placeholder="SAP-Passwort">
+    <label>Mandant</label>
+    <input id="authClient" type="text" value="600">
+    <label>System</label>
+    <select id="authSystem">
+      <option value="SEP">SEP — Produktivsystem (172.28.189.8)</option>
+      <option value="SEQ" disabled>SEQ — Testsystem (gesperrt ab 07/2026)</option>
+    </select>
+    <div class="modal-footer">
+      <button class="btn ghost" onclick="closeAuthModal()">Abbrechen</button>
+      <button class="btn primary" onclick="confirmAuth()">Anmelden</button>
+    </div>
+  </div>
+</div>
+
+<!-- New Invoice Modal -->
+<div class="modal-overlay" id="niModal">
+  <div class="modal wide">
+    <h3 id="niModalTitle">➕ Neue Rechnung erstellen</h3>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:0 16px">
+      <div>
+        <label>Customer-Nr.</label>
+        <input id="niCust" type="text" placeholder="z.B. C0004534">
+      </div>
+      <div>
+        <label>Monat (MM/YYYY)</label>
+        <input id="niMonth" type="text" placeholder="07/2026" value="07/2026">
+      </div>
+      <div style="grid-column:span 2">
+        <label>Header-Text (BSTKD, max 30 Zeichen)</label>
+        <input id="niHdr" type="text" placeholder="z.B. SERVICES FORD 07/2026" maxlength="30">
+      </div>
+      <div>
+        <label>Währung</label>
+        <select id="niCur">
+          <option value="USD" selected>USD</option>
+          <option value="EUR">EUR</option>
+        </select>
+      </div>
+      <div>
+        <label>Zahlungsbedingung (ZTERM)</label>
+        <select id="niZterm">
+          <option value="0001" selected>0001 — Sofort</option>
+          <option value="NET30">NET30 — 30 Tage netto</option>
+          <option value="NET60">NET60 — 60 Tage netto</option>
+          <option value="NET90">NET90 — 90 Tage netto</option>
+          <option value="ZB14">ZB14 — 14 Tage netto</option>
+        </select>
+      </div>
+    </div>
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-top:20px;margin-bottom:6px">
+      <span style="font-size:11px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.04em">Positionen</span>
+      <button class="btn" style="font-size:11px;padding:4px 10px" onclick="addNiItem()">+ Position</button>
+    </div>
+    <table class="ni-items-table">
+      <thead><tr>
+        <th style="width:35%">Position (Text)</th>
+        <th style="width:28%">Customer Material Nr</th>
+        <th style="width:18%">Betrag</th>
+        <th style="width:10%">Währung</th>
+        <th style="width:9%"></th>
+      </tr></thead>
+      <tbody id="niItemsBody"></tbody>
+    </table>
+    <div class="modal-footer">
+      <button class="btn ghost" onclick="closeNewInvoiceModal()">Abbrechen</button>
+      <button class="btn primary" onclick="saveNewInvoice()">💾 Übernehmen</button>
+    </div>
+  </div>
+</div>
+
+<!-- SAP Preview Modal -->
+<div class="modal-overlay" id="sapPreviewModal">
+  <div class="modal wide" style="max-width:780px">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px">
+      <h3 style="margin:0">🔍 SAP-Übergabe Vorschau</h3>
+      <button class="btn ghost" style="padding:4px 10px;font-size:12px" onclick="document.getElementById('sapPreviewModal').classList.remove('show')">✕</button>
+    </div>
+    <div id="sapPreviewContent" class="sap-preview"></div>
+    <div class="modal-footer" style="margin-top:16px">
+      <button class="btn ghost" onclick="document.getElementById('sapPreviewModal').classList.remove('show')">Schließen</button>
+      <button class="btn primary" id="sapPreviewBookBtn" onclick="">▶ Jetzt buchen</button>
+    </div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div class="toast-wrap" id="toastWrap"></div>
+
+<script>
+'use strict';
+const ORC        = window.location.origin;
+const BRIDGE_URL = window.location.origin.replace(':8000',':8765');
+
+// SAP-Systemdaten
+const SAP_SYSTEMS = {
+  SEP: { ashost:'172.28.189.8',  sysnr:'06', client:'600' },
+  SEQ: { ashost:'172.28.189.11', sysnr:'06', client:'600' },
+};
+
+let _groups  = [];   // [{group_key, customer_nr, header_text, month, currency, invoice_nr, status, items:[]}]
+let _filter  = 'all';
+let _posting = false;
+let _sapAuth = null;   // {user, passwd, client, sap_system}
+let _rawWorkbook = null;  // original XLSX workbook for export
+
+// ─────────────────────────────────────────────
+// Session / Auth helpers
+// ─────────────────────────────────────────────
+function _getSession(){
+  if(typeof AUTH!=='undefined'&&AUTH.user) return AUTH.user;
+  try{ return JSON.parse(localStorage.getItem('yconn_user')||sessionStorage.getItem('yconn_user')||'{}'); }catch(_){return{};}
+}
+
+function _buildSapAuth(){
+  if(_sapAuth) return _sapAuth;
+  const sess = _getSession();
+  const sys  = SAP_SYSTEMS['SEP'];  // Always SEP (prod)
+  return {
+    user:       sess.sap_username || sess.username || '',
+    passwd:     '',
+    client:     sys.client,
+    ashost:     sys.ashost,
+    sysnr:      sys.sysnr,
+    sap_system: 'SEP',
+    lang:       'EN',
+    use_service_account: false,
+  };
+}
+
+function openAuthModal(){
+  const sess = _getSession();
+  document.getElementById('authUser').value   = sess.sap_username || sess.username || '';
+  document.getElementById('authPwd').value    = '';
+  document.getElementById('authClient').value = '600';
+  document.getElementById('authSystem').value = 'SEP';
+  document.getElementById('authModal').classList.add('show');
+}
+function closeAuthModal(){ document.getElementById('authModal').classList.remove('show'); }
+function confirmAuth(){
+  const sysKey = document.getElementById('authSystem').value;
+  const sys    = SAP_SYSTEMS[sysKey];
+  _sapAuth = {
+    user:       document.getElementById('authUser').value.trim(),
+    passwd:     document.getElementById('authPwd').value,
+    client:     document.getElementById('authClient').value.trim(),
+    ashost:     sys.ashost,
+    sysnr:      sys.sysnr,
+    sap_system: sysKey,
+    lang:       'EN',
+    use_service_account: false,
+  };
+  closeAuthModal();
+  toast('SAP-Anmeldedaten gespeichert', 'ok');
+}
+
+// ─────────────────────────────────────────────
+// Toast
+// ─────────────────────────────────────────────
+function toast(msg, type='info', ms=4000){
+  const w=document.getElementById('toastWrap');
+  const d=document.createElement('div');
+  d.className='toast '+type; d.textContent=msg; w.appendChild(d);
+  setTimeout(()=>d.remove(), ms);
+}
+
+// ─────────────────────────────────────────────
+// Excel parsing helpers
+// ─────────────────────────────────────────────
+function _xlDateToMonthYear(raw){
+  // raw can be: Excel serial (number), "DD.MM.YYYY", "MM/YYYY", or similar
+  if(!raw) return '';
+  const n = Number(raw);
+  if(!isNaN(n) && n > 1000){
+    // Excel serial → JS Date
+    const d = new Date(Math.round((n - 25569) * 86400 * 1000));
+    const mm = String(d.getUTCMonth()+1).padStart(2,'0');
+    const yyyy = d.getUTCFullYear();
+    return mm+'/'+yyyy;
+  }
+  const s = String(raw).trim();
+  // "DD.MM.YYYY" → extract MM/YYYY
+  const m1 = s.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})/);
+  if(m1) return m1[2].padStart(2,'0')+'/'+m1[3];
+  // "MM/YYYY"
+  const m2 = s.match(/^(\d{1,2})\/(\d{4})$/);
+  if(m2) return m2[1].padStart(2,'0')+'/'+m2[2];
+  return s;
+}
+
+function _lastDayOfMonth(mmyyyy){
+  if(!mmyyyy) return '';
+  const [mm,yyyy] = mmyyyy.split('/');
+  if(!mm||!yyyy) return mmyyyy;
+  const last = new Date(parseInt(yyyy), parseInt(mm), 0);
+  const d = String(last.getDate()).padStart(2,'0');
+  return `${d}.${mm}.${yyyy}`;
+}
+
+// ─────────────────────────────────────────────
+// File handling
+// ─────────────────────────────────────────────
+document.getElementById('xlsxInput').addEventListener('change', e=>{
+  if(e.target.files[0]) loadFile(e.target.files[0]);
+});
+
+function handleDrop(e){
+  e.preventDefault();
+  document.getElementById('uploadZone').classList.remove('drag');
+  const f = e.dataTransfer.files[0];
+  if(f) loadFile(f);
+}
+
+function loadFile(file){
+  const reader = new FileReader();
+  reader.onload = ev => {
+    try{
+      const wb = XLSX.read(ev.target.result, {type:'array', cellDates:false, raw:true});
+      _rawWorkbook = wb;
+      parseWorkbook(wb);
+    }catch(err){
+      toast('Excel-Fehler: '+err.message, 'err');
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function parseWorkbook(wb){
+  // Find "Control" sheet or use first sheet
+  const sheetName = wb.SheetNames.find(n=>n.toLowerCase()==='control') || wb.SheetNames[0];
+  const ws = wb.Sheets[sheetName];
+  const rows = XLSX.utils.sheet_to_json(ws, {header:1, defval:'', raw:true});
+
+  // Find header row (row with "Customer" in col A or "Customer-Nr" anywhere)
+  let headerRow = -1;
+  for(let i=0;i<Math.min(rows.length,10);i++){
+    const r = rows[i];
+    if(r.some(c=>String(c||'').toLowerCase().includes('customer'))){
+      headerRow = i; break;
+    }
+  }
+  if(headerRow<0){ toast('Header-Zeile nicht gefunden. Spalten: Customer-Nr. | Month | ...', 'err'); return; }
+
+  // Column indices from header row
+  const hdr = rows[headerRow].map(c=>String(c||'').toLowerCase().trim());
+  const iCust = hdr.findIndex(h=>h.includes('customer-nr')||h==='customer nr'||h==='customer_nr'||h==='customer nr.');
+  const iMon  = hdr.findIndex(h=>h==='month'||h.includes('monat'));
+  const iHdr  = hdr.findIndex(h=>h.includes('header'));
+  const iPos  = hdr.findIndex(h=>h==='position'||h.includes('position'));
+  const iKdMat= hdr.findIndex(h=>h.includes('material'));
+  const iCur  = hdr.findIndex(h=>h==='currency'||h.includes('währung'));
+  const iAmt  = hdr.findIndex(h=>h==='amount'||h.includes('betrag')||h.includes('amount'));
+  const iInv  = hdr.findIndex(h=>h.includes('invoice'));
+  const iStat = hdr.findIndex(h=>h==='status'||h.includes('status'));
+
+  if(iCust<0||iAmt<0){ toast('Spalten Customer-Nr. und Amount nicht gefunden.','err'); return; }
+
+  // Parse data rows
+  const groups = {};
+  const groupOrder = [];
+
+  for(let i=headerRow+1;i<rows.length;i++){
+    const r = rows[i];
+    const cust  = String(r[iCust]||'').trim();
+    if(!cust) continue;
+    const hdrTxt= iHdr>=0  ? String(r[iHdr]||'').trim()  : '';
+    const month = iMon>=0  ? _xlDateToMonthYear(r[iMon]) : '';
+    const pos   = iPos>=0  ? String(r[iPos]||'').trim()  : '';
+    const kdmat = iKdMat>=0? String(r[iKdMat]||'').trim(): '';
+    const cur   = iCur>=0  ? String(r[iCur]||'').trim()  : 'USD';
+    const amt   = parseFloat(String(r[iAmt]||0).replace(',','.')) || 0;
+    const invNr = iInv>=0  ? String(r[iInv]||'').trim()  : '';
+    const stat  = iStat>=0 ? String(r[iStat]||'').trim().toLowerCase() : '';
+
+    const gk = cust + '|' + hdrTxt;
+    if(!groups[gk]){
+      groups[gk] = {
+        group_key:   gk,
+        customer_nr: cust,
+        header_text: hdrTxt,
+        month:       month,
+        currency:    cur || 'USD',
+        invoice_nr:  invNr,
+        status:      stat || 'open',
+        zterm:       '0001',
+        items:       [],
+        _rowStart:   i,  // for export write-back
+      };
+      groupOrder.push(gk);
+    }else{
+      if(!groups[gk].invoice_nr && invNr){
+        groups[gk].invoice_nr = invNr;
+        groups[gk].status     = stat || groups[gk].status;
+      }
+    }
+    groups[gk].items.push({
+      position:          pos,
+      customer_material: kdmat,
+      betrag:            amt,
+      currency:          cur || groups[gk].currency,
+      _rowIdx:           i,
+    });
+  }
+
+  _groups = groupOrder.map(k=>groups[k]);
+  // Normalize status
+  _groups.forEach(g=>{
+    const done = ['done','ready created','re. geschrieben','re.geschrieben','booked'];
+    if(done.some(s=>g.status.includes(s))) g.status='done';
+    else if(!g.status || g.status==='open') g.status='open';
+  });
+
+  toast(`${_groups.length} Rechnungsgruppen geladen (${_groups.filter(g=>g.status==='open').length} offen)`, 'ok');
+  document.getElementById('uploadZone').style.display = 'none';
+  renderAll();
+}
+
+// ─────────────────────────────────────────────
+// Rendering
+// ─────────────────────────────────────────────
+function renderAll(){
+  updateStats();
+  renderTable();
+  document.getElementById('statsBar').style.display   = 'flex';
+  document.getElementById('tableSection').style.display = 'block';
+  document.getElementById('btnBatchPost').disabled = _groups.filter(g=>g.status==='open').length===0;
+  document.getElementById('btnExport').disabled    = false;
+}
+
+function updateStats(){
+  const open  = _groups.filter(g=>g.status==='open').length;
+  const done  = _groups.filter(g=>g.status==='done').length;
+  const items = _groups.reduce((a,g)=>a+g.items.length,0);
+  document.getElementById('statTotal').textContent = _groups.length;
+  document.getElementById('statOpen').textContent  = open;
+  document.getElementById('statDone').textContent  = done;
+  document.getElementById('statItems').textContent = items;
+}
+
+function setFilter(f, el){
+  _filter = f;
+  document.querySelectorAll('.filter-tab').forEach(t=>t.classList.remove('active'));
+  el.classList.add('active');
+  renderTable();
+}
+
+function renderTable(){
+  const body = document.getElementById('invBody');
+  body.innerHTML = '';
+  const visible = _groups.filter(g=>{
+    if(_filter==='open') return g.status==='open';
+    if(_filter==='done') return g.status==='done';
+    return true;
+  });
+  document.getElementById('emptyMsg').style.display = visible.length===0?'block':'none';
+
+  visible.forEach((g,vi)=>{
+    const total = g.items.reduce((a,i)=>a+i.betrag,0);
+    const cur   = g.currency;
+    const fmtAmt= total.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2});
+    const bdg   = badgeHtml(g);
+    const gkSafe= encodeURIComponent(g.group_key);
+
+    // Group row
+    const tr = document.createElement('tr');
+    tr.className='group-row';
+    tr.id='gr_'+vi;
+    tr.onclick=()=>toggleItems(vi);
+    tr.innerHTML=`
+      <td><span class="expand-arrow">▶</span></td>
+      <td><strong>${esc(g.customer_nr)}</strong></td>
+      <td style="max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(g.header_text)}">${esc(g.header_text.substring(0,60))}</td>
+      <td>${esc(g.month)}</td>
+      <td style="text-align:center">${g.items.length}</td>
+      <td style="text-align:right;font-weight:600">${fmtAmt}</td>
+      <td>${esc(cur)}</td>
+      <td>${bdg}</td>
+      <td style="font-family:monospace;font-size:12px;color:var(--ok)">${esc(g.invoice_nr||'')}</td>
+      <td style="text-align:right;white-space:nowrap">
+        ${g.status==='warning'
+          ? `<div onclick="event.stopPropagation()" style="display:flex;align-items:center;gap:4px;flex-wrap:wrap">
+               <input id="inv_in_${vi}" type="text" placeholder="FI-Beleg-Nr. z.B. 0009301194"
+                      style="width:180px;padding:4px 6px;border:2px solid #2563eb;border-radius:4px;font-family:monospace;font-size:12px;background:var(--bg2,#1e293b);color:var(--fg,#e2e8f0)"
+                      onkeydown="if(event.key==='Enter'){event.stopPropagation();confirmInvoiceNr('${vi}','${g.group_key}')}"
+                      title="SAP FI-Belegnummer eintragen"/>
+               <button class="btn" style="font-size:12px;padding:5px 10px;background:#16a34a"
+                       onclick="event.stopPropagation();confirmInvoiceNr('${vi}','${g.group_key}')"
+                       title="Status auf Erledigt setzen + PDF via FB02 hochladen">✓ Übernehmen</button>
+               <button class="btn ghost" style="font-size:11px;padding:4px 7px;opacity:0.6"
+                       onclick="event.stopPropagation();postFaktura('${vi}')"
+                       title="Faktura in SAP neu anlegen (nur wenn KEINE Faktura existiert)">🔁 Neu</button>
+             </div>`
+          : (g.status==='open'||g.status==='error')
+          ? `<button class="btn" style="font-size:12px;padding:5px 10px" onclick="event.stopPropagation();postGroup('${vi}')">▶ Buchen</button>
+             <button class="btn ghost" style="font-size:12px;padding:5px 8px;margin-left:4px" title="SAP-Vorschau" onclick="event.stopPropagation();showSapPreview(${vi})">🔍</button>
+             <button class="btn ghost" style="font-size:12px;padding:5px 8px;margin-left:2px" title="Bearbeiten" onclick="event.stopPropagation();editGroup(${vi})">✏️</button>`
+          : `<span style="color:var(--ok);font-size:12px">✓ Gebucht</span>
+             <button class="btn ghost" style="font-size:11px;padding:3px 7px;margin-left:4px" title="PDF herunterladen" onclick="event.stopPropagation();downloadInvoicePdf(${vi})">📄 PDF</button>
+             <button class="btn ghost" style="font-size:11px;padding:3px 7px;margin-left:2px" title="SAP-Vorschau" onclick="event.stopPropagation();showSapPreview(${vi})">🔍</button>`
+        }
+      </td>`;
+    body.appendChild(tr);
+
+    // Items expandable row
+    const itr = document.createElement('tr');
+    itr.className='items-row';
+    itr.id='ir_'+vi;
+    itr.style.display='none';
+    itr.innerHTML=`<td colspan="10">
+      <div class="items-inner">
+        <div style="font-size:11px;color:var(--muted);margin-bottom:6px">
+          ZTERM: <span style="color:var(--ar);font-weight:600">${esc(g.zterm||'0001')}</span>
+          ${g._isNew?'<span style="margin-left:10px;background:rgba(31,111,235,.2);color:#60a5fa;padding:1px 6px;border-radius:4px;font-size:10px">Manuell</span>':''}
+        </div>
+        <table>
+          <thead><tr>
+            <th>Position</th>
+            <th>Customer Material Nr</th>
+            <th style="text-align:right">Betrag</th>
+            <th>Währung</th>
+          </tr></thead>
+          <tbody>
+            ${g.items.map(it=>`<tr>
+              <td style="max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(it.position)}</td>
+              <td style="font-family:monospace;font-size:11px">${esc(it.customer_material)}</td>
+              <td style="text-align:right">${it.betrag.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})}</td>
+              <td>${esc(it.currency)}</td>
+            </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>
+    </td>`;
+    body.appendChild(itr);
+  });
+}
+
+function badgeHtml(g){
+  const s = g.status;
+  if(s==='done')    return '<span class="badge done">✓ Gebucht</span>';
+  if(s==='booked')  return '<span class="badge booked">✓ Gebucht</span>';
+  if(s==='posting') return '<span class="badge posting">⟳ Posting...</span>';
+  if(s==='error')   return '<span class="badge error">✗ Fehler</span>';
+  if(s==='warning') return '<span class="badge error">⚠ Auftrag o. Faktura</span>';
+  return '<span class="badge open">○ Offen</span>';
+}
+
+function toggleItems(vi){
+  const gr = document.getElementById('gr_'+vi);
+  const ir = document.getElementById('ir_'+vi);
+  if(!ir) return;
+  const isOpen = ir.style.display!=='none';
+  ir.style.display = isOpen?'none':'table-row';
+  gr.classList.toggle('open', !isOpen);
+}
+
+function esc(s){ const d=document.createElement('div');d.textContent=String(s||'');return d.innerHTML; }
+
+// ─────────────────────────────────────────────
+// Posting
+// ─────────────────────────────────────────────
+async function postGroup(vi){
+  const visibleGroups = _groups.filter(g=>{
+    if(_filter==='open') return g.status==='open';
+    if(_filter==='done') return g.status==='done';
+    return true;
+  });
+  const g = visibleGroups[vi];
+  if(!g){ toast('Gruppe nicht gefunden','err'); return; }
+  if(g.status==='done'||g.status==='booked'){ toast('Bereits vollständig gebucht','info'); return; }
+
+  const auth = _buildSapAuth();
+  if(!auth.passwd){
+    openAuthModal();
+    toast('Bitte zuerst SAP-Passwort eingeben','info');
+    return;
+  }
+  await _doPost(g, auth);
+  renderAll();
+}
+
+async function postFaktura(vi){
+  const visibleGroups = _groups.filter(g=>{
+    if(_filter==='open') return g.status==='open';
+    if(_filter==='done') return g.status==='done';
+    return true;
+  });
+  const g = visibleGroups[vi];
+  if(!g){ toast('Gruppe nicht gefunden','err'); return; }
+  if(g.status!=='warning'){ toast('Nur für Status "Auftrag o. Faktura" verfügbar','info'); return; }
+  const so = g.invoice_nr; // im warning-Zustand enthält invoice_nr die Auftragsnummer
+  if(!so){ toast('Keine Auftragsnummer gespeichert','err'); return; }
+
+  const auth = _buildSapAuth();
+  if(!auth.passwd){ openAuthModal(); toast('Bitte zuerst SAP-Passwort eingeben','info'); return; }
+
+  g.status = 'posting';
+  renderAll();
+  appendLog(`🔁 Faktura-Nachbuchen für Auftrag ${so}...`);
+
+  try{
+    const payload = { existing_sales_order: so, _sap_auth: auth };
+    const resp = await fetch(BRIDGE_URL+'/run', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ method:'GUI', tcode:'SD_EXT_INVOICE_MULTI', payload })
+    });
+    const data = await resp.json();
+    const inv = data.invoice_nr || '';
+    const err = data.error || (data.result?.RETURN||[]).find(r=>r.TYPE==='E')?.MESSAGE || '';
+    if(inv){
+      g.status    = 'done';
+      g.invoice_nr = inv;
+      appendLog(`  ✓ Faktura angelegt: ${inv}`, 'ok');
+      toast(`Faktura ${inv} für Auftrag ${so} gebucht`, 'ok');
+    } else {
+      g.status = 'warning';
+      appendLog(`  ✗ Faktura-Nachbuchen fehlgeschlagen: ${err||'Keine Faktura-Nr.'}`, 'err');
+      toast(`Faktura-Fehler: ${err||'Keine Faktura-Nr.'}`, 'err', 7000);
+    }
+  } catch(e){
+    g.status = 'warning';
+    appendLog(`  ✗ Netzwerkfehler: ${e.message}`, 'err');
+    toast('Netzwerkfehler bei Faktura-Buchung','err');
+  }
+  renderAll();
+}
+
+/* ── Inline-Eingabe: FI-Belegnummer bestätigen + Status done + PDF-Upload ─ */
+async function confirmInvoiceNr(vi, groupKey){
+  // visibleGroups lokal aufbauen (wie in postFaktura/postGroup)
+  const visibleGroups = _groups.filter(g=>{
+    if(_filter==='open') return g.status==='open';
+    if(_filter==='done') return g.status==='done';
+    return true;
+  });
+  // Gruppe direkt in _groups per group_key suchen (robust gegen Index-Verschiebungen)
+  let g = null;
+  if(groupKey){
+    g = _groups.find(x => x.group_key === groupKey);
+  }
+  if(!g){
+    // Fallback: visibleGroups-Index
+    g = visibleGroups[vi] || visibleGroups[parseInt(vi, 10)];
+  }
+  if(!g){
+    toast('Fehler: Gruppe nicht gefunden (vi=' + vi + ')', 'err');
+    return;
+  }
+  if(g.status !== 'warning'){
+    toast('Status ist bereits: ' + g.status, 'info');
+    return;
+  }
+
+  const inputEl = document.getElementById('inv_in_' + vi);
+  const invoiceNr = (inputEl ? inputEl.value : '').trim();
+  if(!invoiceNr){
+    toast('Bitte FI-Belegnummer eingeben (z. B. 0009301194)', 'err');
+    if(inputEl) inputEl.focus();
+    return;
+  }
+
+  const salesOrder = g.invoice_nr; // im warning-Zustand = Auftragsnummer (z.B. 19747)
+  g.invoice_nr = invoiceNr;
+  g.status     = 'done';
+  appendLog('✓ FI-Beleg ' + invoiceNr + ' für Auftrag ' + salesOrder + ' eingetragen', 'ok');
+  toast('Faktura ' + invoiceNr + ' → Erledigt', 'ok');
+  renderAll();
+
+  // DB speichern
+  try { await _saveToDb(g, salesOrder, invoiceNr); }
+  catch(e){ appendLog('  ⚠ DB-Speicherung: ' + e.message, 'err'); }
+
+  // PDF via Bridge: VF03 Download + FB02 GOS-Upload
+  const auth = _buildSapAuth();
+  if(!auth.passwd){
+    appendLog('  ℹ SAP-Passwort fehlt – PDF-Upload übersprungen', 'info');
+    return;
+  }
+  appendLog('📎 Starte PDF-Upload für Beleg ' + invoiceNr + ' via FB02...');
+  downloadInvoicePdf(null, invoiceNr, auth);
+}
+
+/* ── Alt-Funktion (Prompt) – Fallback, ruft confirmInvoiceNr intern ──────── */
+async function manualOverrideInvoice(vi){
+  confirmInvoiceNr(vi);
+}
+
+/* ── PDF via VF03 + FB02-Upload (GUI/EXT_INVOICE_PDF) ─────────────────── */
+async function downloadInvoicePdf(vi, forceInvoiceNr, forceAuth, forceFiDocNr){
+  const g      = vi != null ? visibleGroups[vi] : null;
+  // invoice_nr = FI-Belegnummer (z.B. 0009301194); sd_doc_nr = SD-Faktura (z.B. 0093011940)
+  const fiNr   = forceFiDocNr  || forceInvoiceNr || (g && g.invoice_nr) || '';
+  const sdNr   = forceInvoiceNr || (g && g.invoice_nr) || '';
+  if(!fiNr){ toast('Keine Belegnummer bekannt','err'); return; }
+  const auth = forceAuth || _buildSapAuth();
+  if(!auth.passwd){ openAuthModal(); return; }
+
+  appendLog(`📎 PDF-Upload für FI-Beleg ${fiNr} via FB02...`);
+  try {
+    const resp = await fetch(BRIDGE_URL+'/run', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ method:'GUI', tcode:'EXT_INVOICE_PDF',
+                             payload:{
+                               invoice_nr: fiNr,   // FI-Belegnummer (für Status)
+                               fi_doc_nr:  fiNr,   // FB02-Upload
+                               sd_doc_nr:  sdNr,   // VF03-Download
+                               bukrs: '0440',
+                               _sap_auth: auth
+                             }})
+    });
+    const data = await resp.json();
+    if(data.status==='ok'){
+      if(data.pdf_path)  appendLog(`  ✓ PDF gespeichert: ${data.pdf_path}`, 'ok');
+      if(data.fi_attach) appendLog(`  ✓ FB02-Anhang hochgeladen`, 'ok');
+      if(data.pdf_path || data.fi_attach) toast('PDF-Upload abgeschlossen','ok');
+      else toast('PDF-Schritte OK aber keine Details','info');
+    } else {
+      const err = data.error || 'Unbekannter Fehler';
+      appendLog(`  ✗ PDF/FB02 fehlgeschlagen: ${err}`, 'err');
+      toast(`Fehler: ${err}`, 'err', 7000);
+    }
+  } catch(e){
+    appendLog(`  ✗ Netzwerkfehler: ${e.message}`, 'err');
+  }
+}
+
+async function batchPost(){
+  if(_posting){ toast('Buchung läuft bereits','info'); return; }
+  const open = _groups.filter(g=>g.status==='open');
+  if(open.length===0){ toast('Keine offenen Rechnungen','info'); return; }
+
+  const auth = _buildSapAuth();
+  if(!auth.passwd){
+    openAuthModal();
+    toast('Bitte zuerst SAP-Passwort eingeben','info');
+    return;
+  }
+
+  _posting = true;
+  document.getElementById('btnBatchPost').disabled = true;
+  document.getElementById('progressWrap').style.display = 'block';
+  document.getElementById('logSection').style.display   = 'block';
+  clearLog();
+
+  let ok=0, err=0;
+  for(let i=0;i<open.length;i++){
+    const g = open[i];
+    setProgress(i, open.length, g.customer_nr+' – '+g.header_text.substring(0,30));
+    await _doPost(g, auth);
+    if(g.status==='done'||g.status==='booked') ok++; else err++;
+    renderAll();
+    await _sleep(500);
+  }
+
+  setProgress(open.length, open.length, 'Fertig');
+  _posting = false;
+  toast(`Batch abgeschlossen: ${ok} OK / ${err} Fehler`, err?'err':'ok');
+}
+
+async function _doPost(g, auth){
+  g.status = 'posting';
+  renderAll();
+
+  const payload = {
+    customer:     g.customer_nr,
+    header_text:  g.header_text,
+    posting_date: _lastDayOfMonth(g.month),
+    datum:        g.month,
+    currency:     g.currency,
+    zterm:        g.zterm || '0001',
+    items: g.items.map(it=>({
+      buchungstext:      it.position,
+      customer_material: it.customer_material,
+      betrag:            it.betrag,
+      currency:          it.currency,
+    })),
+    _sap_auth: auth,
+    background: true,
+  };
+
+  appendLog(`▶ ${g.customer_nr} / ${g.header_text.substring(0,40)} (${g.items.length} Pos.)`);
+
+  try{
+    const resp = await fetch(BRIDGE_URL+'/run', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({method:'GUI', tcode:'SD_EXT_INVOICE_MULTI', payload}),
+    });
+    const txt = await resp.text();
+    let data;
+    try{ data=JSON.parse(txt); }catch(_){ throw new Error('Bridge-Antwort: '+txt.substring(0,120)); }
+
+    if(!resp.ok || data.status==='error'){
+      throw new Error(data.error || data.message || 'Unbekannter Fehler');
+    }
+
+    const so  = data.sales_order || '';
+    const inv = data.invoice_nr  || '';
+    g.invoice_nr = inv || so;  // Faktura-Nr bevorzugt; fallback Auftragsnr
+    // Nur 'done' wenn BEIDE vorhanden (Auftrag + Faktura = gebuchte Rechnung)
+    // 'warning' wenn nur Auftrag (Faktura fehlgeschlagen)
+    // 'error' wenn gar nichts
+    if(so && inv){
+      g.status = 'done';
+      appendLog(`  ✓ Auftrag: ${so} | Faktura (gebucht): ${inv}`, 'ok');
+    } else if(so){
+      g.status = 'warning';
+      appendLog(`  ⚠ Auftrag: ${so} — Faktura NICHT angelegt (Rechnung unvollständig)`, 'err');
+      toast(`Auftrag ${so} angelegt, aber Faktura fehlt — Rechnung noch nicht gebucht`, 'err', 8000);
+    } else {
+      g.status = 'error';
+      appendLog(`  ✗ Weder Auftrag noch Faktura erhalten`, 'err');
+    }
+
+    // Log steps if available
+    if(data.steps&&data.steps.length){
+      data.steps.slice(-3).forEach(s=>{
+        appendLog(`    ${s.status==='ok'?'✓':'✗'} ${s.name}: ${s.sap_msg||''}`,
+                  s.status==='ok'?'ok':'err');
+      });
+    }
+
+    // Save to DB
+    await _saveToDb(g, so, inv);
+
+  }catch(e){
+    g.status = 'error';
+    appendLog(`  ✗ Fehler: ${e.message}`, 'err');
+    toast('Fehler bei '+g.customer_nr+': '+e.message, 'err', 8000);
+  }
+}
+
+// ─────────────────────────────────────────────
+// DB-Persistenz: Draft speichern / laden / löschen
+// ─────────────────────────────────────────────
+function _buildDbRecord(g, isDraft){
+  const total = g.items.reduce((a,it)=>a+it.betrag, 0);
+  return {
+    group_key:    (isDraft ? 'EXT_0440_DRAFT|' : 'EXT_0440|') + g.group_key,
+    kunden_nr:    g.customer_nr,
+    name:         g.header_text,
+    periode:      g.month,
+    waehrung:     g.currency || 'USD',
+    mwst_code:    g.zterm    || '0001',
+    leistungsart: isDraft ? 'EXTERNAL_AR_DRAFT' : 'EXTERNAL_AR',
+    total:        total,
+    status:       isDraft ? 'offen' : 'erstellt',
+    invoice_nr:   isDraft ? '' : (g.invoice_nr || ''),
+    order_nr:     isDraft ? '' : (g.invoice_nr || ''),
+    bukrs:        '0440',
+    positions: g.items.map(it=>({
+      buchungstext: JSON.stringify({text: it.position||'', kdmat: it.customer_material||''}),
+      betrag:       it.betrag || 0,
+    })),
+  };
+}
+
+async function _saveDraftToDb(g, oldDraftKey=null){
+  try{
+    if(oldDraftKey && oldDraftKey !== 'EXT_0440_DRAFT|'+g.group_key){
+      await fetch(ORC+'/invoice_records/by-group?group_key='+encodeURIComponent(oldDraftKey),
+                  {method:'DELETE'}).catch(()=>{});
+    }
+    await fetch(ORC+'/invoice_records/bulk',{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify([_buildDbRecord(g, true)]),
+    });
+  }catch(e){
+    console.warn('Draft-Speichern fehlgeschlagen:', e);
+  }
+}
+
+async function _loadDraftsFromDb(){
+  try{
+    // Lade sowohl offene Drafts als auch "erstellt"-Datensätze (mit kurzer invoice_nr = Auftragsnr)
+    const [r1, r2] = await Promise.all([
+      fetch(ORC+'/invoice_records?bukrs=0440&status=offen'),
+      fetch(ORC+'/invoice_records?bukrs=0440&status=erstellt'),
+    ]);
+    const rows1 = r1.ok ? await r1.json() : [];
+    const rows2 = r2.ok ? await r2.json() : [];
+
+    // Drafts: group_key startet mit EXT_0440_DRAFT|
+    const drafts1 = rows1.filter(r=>r.group_key.startsWith('EXT_0440_DRAFT|'));
+    // Warning-Records: group_key startet mit EXT_0440| UND invoice_nr ist kurz (Auftragsnr ≤7 Zeichen, noch keine Faktura)
+    const drafts2 = rows2.filter(r=>
+      r.group_key.startsWith('EXT_0440|') &&
+      r.invoice_nr && r.invoice_nr.length <= 7
+    ).map(r=>({ ...r, group_key: 'EXT_0440_DRAFT|'+r.group_key.replace('EXT_0440|',''), _isWarning: true, _warningOrderNr: r.invoice_nr }));
+    // Done-Records: group_key startet mit EXT_0440| UND invoice_nr ist vollständig (≥8 Zeichen = echte Faktura-Nr)
+    const doneRecs = rows2.filter(r=>
+      r.group_key.startsWith('EXT_0440|') &&
+      r.invoice_nr && r.invoice_nr.length >= 8
+    ).map(r=>({ ...r, _isDone: true }));
+
+    const drafts = [...drafts1, ...drafts2];
+    const existingKeys = new Set(_groups.map(g=>g.group_key));
+    let added = 0;
+
+    // 1. Abgeschlossene Buchungen (Gebucht-Status) ZUERST laden — haben Vorrang vor Drafts
+    doneRecs.forEach(r=>{
+      const gk = r.group_key.replace('EXT_0440|','');
+      if(existingKeys.has(gk)) return;   // Excel-Import hat Vorrang
+      const items = (r.positions||[]).map(p=>{
+        let pos = p.buchungstext, kdmat = '';
+        try{ const j=JSON.parse(p.buchungstext); pos=j.text||''; kdmat=j.kdmat||''; }catch(_){}
+        return {position:pos, customer_material:kdmat, betrag:p.betrag||0,
+                currency:r.waehrung||'USD', _rowIdx:-1};
+      });
+      _groups.push({
+        group_key:   gk,
+        customer_nr: r.kunden_nr,
+        header_text: r.name,
+        month:       r.periode,
+        currency:    r.waehrung  || 'USD',
+        invoice_nr:  r.invoice_nr,
+        status:      'done',
+        zterm:       r.mwst_code || '0001',
+        items:       items,
+        _rowStart:   -1,
+        _isNew:      true,
+        _dbId:       r.id,
+      });
+      existingKeys.add(gk);
+      added++;
+    });
+
+    // 2. Drafts + Warning-Records laden (überspringen wenn done-Record schon geladen)
+    drafts.forEach(r=>{
+      const gk = r.group_key.replace('EXT_0440_DRAFT|','');
+      if(existingKeys.has(gk)) return;   // Excel-Import oder done-Record hat Vorrang
+      const items = (r.positions||[]).map(p=>{
+        let pos = p.buchungstext, kdmat = '';
+        try{ const j=JSON.parse(p.buchungstext); pos=j.text||''; kdmat=j.kdmat||''; }catch(_){}
+        return {position:pos, customer_material:kdmat, betrag:p.betrag||0,
+                currency:r.waehrung||'USD', _rowIdx:-1};
+      });
+      // Warning-Status wiederherstellen:
+      // a) Neue Variante: r.order_nr enthält Auftragsnr (≤7 Zeichen)
+      // b) Alte Variante: r._warningOrderNr (aus EXT_0440| Datensätzen)
+      const savedOrderNr = r._warningOrderNr || r.order_nr || '';
+      const isWarning = savedOrderNr && savedOrderNr.length <= 7;
+      _groups.push({
+        group_key:   gk,
+        customer_nr: r.kunden_nr,
+        header_text: r.name,
+        month:       r.periode,
+        currency:    r.waehrung  || 'USD',
+        invoice_nr:  isWarning ? savedOrderNr : '',
+        status:      isWarning ? 'warning' : 'open',
+        zterm:       r.mwst_code || '0001',
+        items:       items,
+        _rowStart:   -1,
+        _isNew:      true,
+        _dbId:       r.id,
+      });
+      existingKeys.add(gk);
+      added++;
+    });
+
+    if(added > 0){
+      document.getElementById('uploadZone').style.display = 'none';
+      renderAll();
+      toast(`${added} gespeicherte Rechnung(en) geladen`, 'ok');
+    }
+  }catch(e){
+    console.warn('Draft-Laden fehlgeschlagen:', e);
+  }
+}
+
+async function _saveToDb(g, salesOrder, invoiceNr){
+  try{
+    // 1. Alten Draft löschen
+    const draftKey = 'EXT_0440_DRAFT|'+g.group_key;
+    await fetch(ORC+'/invoice_records/by-group?group_key='+encodeURIComponent(draftKey),
+                {method:'DELETE'}).catch(()=>{});
+
+    if(g.status === 'warning'){
+      // Auftrag vorhanden, aber Faktura fehlt → als DRAFT speichern damit er nach
+      // Page-Reload wieder sichtbar ist (mit 'warning'-Status wiederhergestellt durch order_nr)
+      const rec = _buildDbRecord(g, true);   // isDraft=true → status=offen, group_key=EXT_0440_DRAFT|...
+      rec.order_nr   = salesOrder;            // Auftragsnr merken
+      rec.invoice_nr = salesOrder;            // wird für warning-Erkennung beim Laden genutzt
+      await fetch(ORC+'/invoice_records/bulk',{
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body: JSON.stringify([rec]),
+      });
+    } else {
+      // 2. Vollständig gebuchten Datensatz speichern (status=erstellt)
+      await fetch(ORC+'/invoice_records/bulk',{
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body: JSON.stringify([_buildDbRecord(g, false)]),
+      });
+    }
+  }catch(e){
+    console.warn('DB-Speichern fehlgeschlagen:', e);
+  }
+}
+
+// ─────────────────────────────────────────────
+// Export
+// ─────────────────────────────────────────────
+function exportExcel(){
+  if(!_groups.length){ toast('Keine Daten zum Exportieren','info'); return; }
+
+  // Build flat rows for export
+  const header=['Customer-Nr.','Month','Header-Text','Position','Customer Material Nr','Currency','Amount','Invoice Nr.','Status'];
+  const data=[header];
+  _groups.forEach(g=>{
+    g.items.forEach(it=>{
+      data.push([
+        g.customer_nr,
+        g.month,
+        g.header_text,
+        it.position,
+        it.customer_material,
+        it.currency,
+        it.betrag,
+        g.invoice_nr || '',
+        g.status==='done'?'done':(g.status==='error'?'error':'open'),
+      ]);
+    });
+  });
+
+  const wb  = XLSX.utils.book_new();
+  const ws  = XLSX.utils.aoa_to_sheet(data);
+  // Column widths
+  ws['!cols']=[{wch:14},{wch:12},{wch:45},{wch:40},{wch:35},{wch:10},{wch:15},{wch:14},{wch:10}];
+  XLSX.utils.book_append_sheet(wb, ws, 'Control');
+  const now = new Date();
+  const ts  = `${now.getFullYear()}${String(now.getMonth()+1).padStart(2,'0')}${String(now.getDate()).padStart(2,'0')}`;
+  XLSX.writeFile(wb, `AR_Invoice_0440_${ts}.xlsx`);
+  toast('Excel exportiert', 'ok');
+}
+
+// ─────────────────────────────────────────────
+// Progress / Log helpers
+// ─────────────────────────────────────────────
+function setProgress(done, total, label){
+  const pct = total>0 ? Math.round(done/total*100) : 0;
+  document.getElementById('progressFill').style.width = pct+'%';
+  document.getElementById('progressLabel').textContent = `${done}/${total} (${pct}%)`;
+  if(label) appendLog('── '+label);
+}
+
+function appendLog(msg, type=''){
+  const el = document.getElementById('stepLog');
+  const span=document.createElement('div');
+  span.className=type;
+  span.textContent=msg;
+  el.appendChild(span);
+  el.scrollTop=el.scrollHeight;
+}
+function clearLog(){ document.getElementById('stepLog').innerHTML=''; }
+function _sleep(ms){ return new Promise(r=>setTimeout(r,ms)); }
+
+// ─────────────────────────────────────────────
+// New Invoice Modal
+// ─────────────────────────────────────────────
+let _niItems = [];
+let _niEditIdx = -1;   // -1 = neue Rechnung; ≥0 = _groups[idx] bearbeiten
+
+function openNewInvoiceModal(){
+  _niEditIdx = -1;
+  _niItems = [{position:'', customer_material:'', betrag:'', currency:'USD'}];
+  document.getElementById('niModalTitle').textContent = '➕ Neue Rechnung erstellen';
+  document.getElementById('niCust').value  = '';
+  document.getElementById('niHdr').value   = '';
+  document.getElementById('niMonth').value = '07/2026';
+  document.getElementById('niCur').value   = 'USD';
+  document.getElementById('niZterm').value = '0001';
+  document.getElementById('niCust').readOnly  = false;
+  document.getElementById('niHdr').readOnly   = false;
+  renderNiItems();
+  document.getElementById('niModal').classList.add('show');
+  document.getElementById('tableSection').style.display = 'block';
+  document.getElementById('statsBar').style.display     = 'flex';
+}
+
+function editGroup(idx){
+  const g = _groups[idx];
+  if(!g) return;
+  _niEditIdx = idx;
+  _niItems = g.items.map(it=>({
+    position:          it.position          || '',
+    customer_material: it.customer_material || '',
+    betrag:            it.betrag            || '',
+    currency:          it.currency          || g.currency || 'USD',
+  }));
+  document.getElementById('niModalTitle').textContent = '✏️ Rechnung bearbeiten';
+  document.getElementById('niCust').value  = g.customer_nr;
+  document.getElementById('niHdr').value   = g.header_text;
+  document.getElementById('niMonth').value = g.month;
+  document.getElementById('niCur').value   = g.currency || 'USD';
+  document.getElementById('niZterm').value = g.zterm    || '0001';
+  // Lock key fields if already exists in Excel (not _isNew) to avoid key collisions
+  document.getElementById('niCust').readOnly = !g._isNew;
+  document.getElementById('niHdr').readOnly  = !g._isNew;
+  renderNiItems();
+  document.getElementById('niModal').classList.add('show');
+}
+
+function closeNewInvoiceModal(){
+  document.getElementById('niModal').classList.remove('show');
+}
+
+function addNiItem(){
+  _collectNiItems();
+  const cur = document.getElementById('niCur').value;
+  _niItems.push({position:'', customer_material:'', betrag:'', currency:cur});
+  renderNiItems();
+}
+
+function removeNiItem(idx){
+  _collectNiItems();
+  _niItems.splice(idx, 1);
+  if(!_niItems.length) _niItems.push({position:'', customer_material:'', betrag:'', currency:'USD'});
+  renderNiItems();
+}
+
+function _collectNiItems(){
+  const rows = document.querySelectorAll('#niItemsBody tr');
+  _niItems = Array.from(rows).map(tr=>{
+    const inputs = tr.querySelectorAll('input,select');
+    return {
+      position:          inputs[0] ? inputs[0].value.trim() : '',
+      customer_material: inputs[1] ? inputs[1].value.trim() : '',
+      betrag:            inputs[2] ? inputs[2].value        : '',
+      currency:          inputs[3] ? inputs[3].value        : 'USD',
+    };
+  });
+}
+
+function renderNiItems(){
+  const tb = document.getElementById('niItemsBody');
+  tb.innerHTML = _niItems.map((it,i)=>`<tr>
+    <td><input type="text" value="${esc(it.position||'')}" placeholder="Position Text"></td>
+    <td><input type="text" value="${esc(it.customer_material||'')}" placeholder="KDMAT" style="font-family:monospace"></td>
+    <td><input type="number" value="${it.betrag||''}" step="0.01" placeholder="0.00"></td>
+    <td>
+      <select>
+        <option value="USD"${it.currency==='USD'||!it.currency?' selected':''}>USD</option>
+        <option value="EUR"${it.currency==='EUR'?' selected':''}>EUR</option>
+      </select>
+    </td>
+    <td style="text-align:center">
+      <button onclick="removeNiItem(${i})" style="background:transparent;border:none;color:var(--err);cursor:pointer;font-size:15px;padding:2px 6px;line-height:1">✕</button>
+    </td>
+  </tr>`).join('');
+}
+
+async function saveNewInvoice(){
+  _collectNiItems();
+  const cust  = document.getElementById('niCust').value.trim();
+  const hdr   = document.getElementById('niHdr').value.trim();
+  const month = document.getElementById('niMonth').value.trim();
+  const cur   = document.getElementById('niCur').value;
+  const zterm = document.getElementById('niZterm').value;
+
+  if(!cust)  { toast('Bitte Customer-Nr. eingeben', 'err'); return; }
+  if(!hdr)   { toast('Bitte Header-Text eingeben', 'err');  return; }
+  if(!month) { toast('Bitte Monat eingeben (MM/YYYY)', 'err'); return; }
+
+  const validItems = _niItems.filter(it=>it.position || parseFloat(it.betrag||0)>0);
+  if(!validItems.length){ toast('Mindestens eine Position mit Text oder Betrag erforderlich', 'err'); return; }
+
+  const items = validItems.map(it=>({
+    position:          it.position,
+    customer_material: it.customer_material,
+    betrag:            parseFloat(it.betrag||0) || 0,
+    currency:          it.currency || cur,
+    _rowIdx:           -1,
+  }));
+
+  if(_niEditIdx >= 0){
+    // Update existing group
+    const g = _groups[_niEditIdx];
+    const oldDraftKey = g._isNew ? 'EXT_0440_DRAFT|'+g.group_key : null;
+    g.month    = month;
+    g.currency = cur;
+    g.zterm    = zterm;
+    g.items    = items;
+    // Allow header/customer edit only for _isNew groups
+    if(g._isNew){
+      // group_key Format bei Erstellung: cust|hdr|month — muss beim Bearbeiten gleich bleiben
+      const newGk = cust + '|' + hdr + '|' + month;
+      if(newGk !== g.group_key && _groups.find((x,i)=>i!==_niEditIdx && x.group_key===newGk)){
+        toast('Gruppe mit diesem Schlüssel bereits vorhanden', 'err', 6000); return;
+      }
+      g.customer_nr = cust;
+      g.header_text = hdr;
+      g.month       = month;
+      g.group_key   = newGk;
+    }
+    closeNewInvoiceModal();
+    renderAll();
+    if(g._isNew) await _saveDraftToDb(g, oldDraftKey);
+    toast(`Rechnung aktualisiert: ${g.customer_nr} / ${g.header_text.substring(0,30)}`, 'ok');
+  } else {
+    // Create new group — month in key to allow same customer/header across months
+    let gk = cust + '|' + hdr + '|' + month;
+    // If still collides (e.g. added twice in same month), append counter
+    if(_groups.find(g=>g.group_key===gk)){
+      let counter = 2;
+      while(_groups.find(g=>g.group_key===gk+'_'+counter)) counter++;
+      gk = gk + '_' + counter;
+    }
+    const newGroup = {
+      group_key:   gk,
+      customer_nr: cust,
+      header_text: hdr,
+      month:       month,
+      currency:    cur,
+      invoice_nr:  '',
+      status:      'open',
+      zterm:       zterm,
+      items:       items,
+      _rowStart:   -1,
+      _isNew:      true,
+    };
+    _groups.push(newGroup);
+    closeNewInvoiceModal();
+    renderAll();
+    document.getElementById('uploadZone').style.display = 'none';
+    await _saveDraftToDb(newGroup);
+    toast(`Rechnung hinzugefügt und gespeichert: ${cust} / ${hdr}`, 'ok');
+  }
+}
+
+// ─────────────────────────────────────────────
+// SAP Übergabe-Vorschau
+// ─────────────────────────────────────────────
+function showSapPreview(idx){
+  const g = _groups[idx];
+  if(!g) return;
+
+  const bstkd        = g.header_text.substring(0, 30);
+  const postingDate  = _lastDayOfMonth(g.month);
+  const zterm        = g.zterm || '0001';
+  const currency     = g.currency || 'USD';
+  const totalAmt     = g.items.reduce((a,it)=>a+it.betrag, 0);
+  const fmtTotal     = totalAmt.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const docType      = totalAmt < 0 ? 'ZG2' : 'ZTA';
+
+  // Validation checks
+  const warnings = [];
+  if(!g.customer_nr)        warnings.push('⚠ Customer-Nr. fehlt');
+  if(!bstkd)                warnings.push('⚠ Header-Text (BSTKD) fehlt');
+  if(!postingDate)          warnings.push('⚠ Buchungsdatum konnte nicht ermittelt werden');
+  if(!g.items.length)       warnings.push('⚠ Keine Positionen vorhanden');
+  g.items.forEach((it,i)=>{
+    if(!it.position)          warnings.push(`⚠ Position ${i+1}: Positionstext (ARKTX) fehlt`);
+    if(!it.customer_material) warnings.push(`⚠ Position ${i+1}: Customer Material Nr (KDMAT) fehlt`);
+    if(!it.betrag || it.betrag===0) warnings.push(`⚠ Position ${i+1}: Betrag ist 0`);
+  });
+
+  const posRows = g.items.map((it,i)=>`
+    <tr>
+      <td style="color:var(--muted)">${(i+1)*10}</td>
+      <td style="color:var(--text)">${esc(it.position||'—')}</td>
+      <td style="font-size:10px;color:#60a5fa">${esc(it.customer_material||'—')}</td>
+      <td>000000000000000013</td>
+      <td style="color:var(--muted)">1 PC</td>
+      <td>${esc(it.currency||currency)}</td>
+      <td style="text-align:right;color:var(--ok);font-weight:600">${(it.betrag||0).toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})}</td>
+      <td style="color:var(--ar)">C082</td>
+      <td style="color:var(--muted)">Z4</td>
+    </tr>`).join('');
+
+  document.getElementById('sapPreviewContent').innerHTML = `
+    <div class="sap-section">
+      <div class="sap-section-title">VA01 — Initialmaske</div>
+      <div class="sap-grid">
+        <div class="sap-field"><span class="sap-label">Auftragsart (AUART)</span><span class="sap-value hl">${docType}</span></div>
+        <div class="sap-field"><span class="sap-label">Verkaufsorg. (VKORG)</span><span class="sap-value hl">C051</span></div>
+        <div class="sap-field"><span class="sap-label">Vertriebsweg (VTWEG)</span><span class="sap-value">10</span></div>
+        <div class="sap-field"><span class="sap-label">Sparte (SPART)</span><span class="sap-value">10</span></div>
+        <div class="sap-field"><span class="sap-label">Verkaufsbüro (VKBUR)</span><span class="sap-value">6000</span></div>
+        <div class="sap-field"><span class="sap-label">Verkäufergruppe (VKGRP)</span><span class="sap-value">600</span></div>
+      </div>
+    </div>
+
+    <div class="sap-section">
+      <div class="sap-section-title">Kopfdaten</div>
+      <div class="sap-grid">
+        <div class="sap-field"><span class="sap-label">Aufgeber / Sold-To</span><span class="sap-value hl">${esc(g.customer_nr)}</span></div>
+        <div class="sap-field"><span class="sap-label">Warenempfänger / Ship-To</span><span class="sap-value hl">${esc(g.customer_nr)}</span></div>
+        <div class="sap-field"><span class="sap-label">Buchungsdatum</span><span class="sap-value ok">${postingDate||'—'}</span></div>
+        <div class="sap-field" style="grid-column:span 2"><span class="sap-label">Bestelltext / BSTKD (max 30 Zeichen)</span><span class="sap-value" style="color:var(--warn)">"${esc(bstkd)}"${bstkd.length<g.header_text.length?' <span style="color:var(--muted);font-size:10px">(abgeschnitten von: "'+esc(g.header_text)+'")</span>':''}</span></div>
+        <div class="sap-field"><span class="sap-label">Währung</span><span class="sap-value">${esc(currency)}</span></div>
+        <div class="sap-field"><span class="sap-label">Incoterms 1 (INCO1)</span><span class="sap-value">EXW</span></div>
+        <div class="sap-field"><span class="sap-label">Incoterms 2 (INCO2)</span><span class="sap-value">US</span></div>
+        <div class="sap-field"><span class="sap-label">Zahlungsbedingung (ZTERM)</span><span class="sap-value hl">${esc(zterm)}</span></div>
+        <div class="sap-field"><span class="sap-label">Auftragsgrund (AUGRU)</span><span class="sap-value">Z06</span></div>
+        <div class="sap-field"><span class="sap-label">Gesamtbetrag</span><span class="sap-value ok" style="font-size:14px;font-weight:700">${fmtTotal} ${esc(currency)}</span></div>
+      </div>
+    </div>
+
+    <div class="sap-section">
+      <div class="sap-section-title">Positionen (${g.items.length})</div>
+      <table class="sap-pos-table">
+        <thead><tr>
+          <th>Pos.</th>
+          <th>Positionstext (ARKTX)</th>
+          <th>Kunden-MatNr (KDMAT)</th>
+          <th>Material</th>
+          <th>Menge</th>
+          <th>Währung</th>
+          <th style="text-align:right">PR00 Betrag</th>
+          <th>Werk</th>
+          <th>KTGRM</th>
+        </tr></thead>
+        <tbody>${posRows}</tbody>
+      </table>
+    </div>
+
+    <div class="sap-section">
+      <div class="sap-section-title">Systemverbindung (Bridge)</div>
+      <div class="sap-grid">
+        <div class="sap-field"><span class="sap-label">SAP-System</span><span class="sap-value hl">SEP (Produktiv)</span></div>
+        <div class="sap-field"><span class="sap-label">Host</span><span class="sap-value">172.28.189.8</span></div>
+        <div class="sap-field"><span class="sap-label">Sysnr / Mandant</span><span class="sap-value">06 / 600</span></div>
+        <div class="sap-field"><span class="sap-label">Transaktion</span><span class="sap-value hl">VA01 (GUI Script)</span></div>
+        <div class="sap-field"><span class="sap-label">Bridge-Methode</span><span class="sap-value">SD_EXT_INVOICE_MULTI</span></div>
+        <div class="sap-field"><span class="sap-label">Sprache</span><span class="sap-value">EN</span></div>
+      </div>
+    </div>
+
+    ${warnings.length
+      ? `<div class="sap-warn"><strong>⚠ Prüfhinweise (${warnings.length}):</strong><ul style="margin:6px 0 0 16px;padding:0">${warnings.map(w=>`<li>${w}</li>`).join('')}</ul></div>`
+      : `<div class="sap-ok-bar">✓ Alle Pflichtfelder vorhanden — Rechnung kann gebucht werden.</div>`
+    }`;
+
+  // Wire up the "Jetzt buchen" button
+  const btn = document.getElementById('sapPreviewBookBtn');
+  if(g.status === 'open'){
+    btn.style.display = '';
+    btn.onclick = ()=>{
+      document.getElementById('sapPreviewModal').classList.remove('show');
+      postGroup(String(idx));
+    };
+  } else {
+    btn.style.display = 'none';
+  }
+
+  document.getElementById('sapPreviewModal').classList.add('show');
+}
+
+// ─────────────────────────────────────────────
+// SAP-Konfiguration display (info only)
+// ─────────────────────────────────────────────
+const SAP_SD_INFO = {
+  VKORG:'C051', AUART:'ZTA', VTWEG:'10', SPART:'10',
+  VKBUR:'6000', VKGRP:'600', WERKS:'C082', KTGRM:'Z4',
+  INCO1:'EXW', INCO2:'US', ZTERM:'0001', MATERIAL:'000000000000000013',
+};
+</script>
+</div>
+
+<!-- SAP Config info bar -->
+<script>
+// Append SAP config info bar below wrap
+document.addEventListener('DOMContentLoaded', ()=>{
+  // Gespeicherte Entwürfe beim Seitenstart laden
+  _loadDraftsFromDb();
+
+  const bar = document.createElement('div');
+  bar.style.cssText='background:var(--bg2);border-top:1px solid var(--border);padding:10px 20px;font-size:11px;color:var(--muted);display:flex;gap:20px;flex-wrap:wrap;margin-top:auto';
+  bar.innerHTML='<span style="color:var(--ar);font-weight:600">SAP SD 0440:</span>'
+    +Object.entries(SAP_SD_INFO).map(([k,v])=>`<span><b style="color:var(--text)">${k}</b>=${v}</span>`).join('')
+    +'<span style="margin-left:auto"><button class="btn" style="font-size:11px;padding:3px 10px" onclick="openAuthModal()">🔑 SAP-Login</button></span>';
+  document.body.appendChild(bar);
+});
+</script>
+</body>
+</html>
