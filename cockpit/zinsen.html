@@ -174,7 +174,7 @@ body{background:var(--bg);color:var(--text);font-family:'Segoe UI',system-ui,san
   cursor:pointer;padding:0 4px;align-self:flex-start;}
 
 /* ── CONTENT ── */
-.container{max-width:1600px;margin:0 auto;padding:24px;}
+.container{max-width:1920px;margin:0 auto;padding:24px;}
 
 /* ── PAGE TITLE BAR ── */
 .title-bar{display:flex;align-items:center;justify-content:space-between;
@@ -223,6 +223,10 @@ th{background:var(--bg3);padding:9px 12px;text-align:left;font-size:11px;
 td{padding:9px 12px;border-bottom:1px solid rgba(48,54,61,.6);vertical-align:middle;
   font-size:13px;white-space:nowrap;}
 tr:last-child td{border-bottom:none;}
+/* G-267 (2026-12-01): kompaktere Spalten in der Buchungsliste (#tblLoans),
+   damit alle Spalten ohne horizontales Scrollen sichtbar sind. */
+#tblLoans th, #tblLoans td{padding:7px 8px;}
+#tblLoans td{font-size:12px;}
 tr:hover td{background:rgba(255,255,255,.03);}
 td.num{text-align:right;font-variant-numeric:tabular-nums;}
 td.mono{font-family:monospace;font-size:12px;}
@@ -488,6 +492,8 @@ td.mono{font-family:monospace;font-size:12px;}
 <script src="booking-history.js"></script>
 <script src="cockpit-bar.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<!-- G-237 (2026-11-25): ExcelJS fuer gestylte Zins-Kalkulations-Exporte (Formeln, Logo, Farben) -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
   <script src="i18n.js"></script>
 </head>
 <body>
@@ -884,6 +890,33 @@ td.mono{font-family:monospace;font-size:12px;}
             <option value="SA">SA</option>
           </select>
         </div>
+        <!-- G-232 (2026-11-25): Mehrfach-Auszahlung in Tranchen (Nutzer-Wunsch) -->
+        <div class="full dl-section-title" style="margin-top:4px;">Mehrfach-Auszahlung (optional)</div>
+        <div class="full" style="font-size:11px;color:var(--muted);margin-top:-6px;margin-bottom:4px;">
+          Falls der Darlehensbetrag nicht auf einmal, sondern in mehreren Tranchen an unterschiedlichen Tagen
+          ausgezahlt wird: hier je Tranche Datum + Betrag erfassen. Die Zinsberechnung (App-Regel Z-5-T)
+          berücksichtigt dann automatisch den tatsächlich ausgezahlten Betrag je Kalendertag, statt des vollen
+          Darlehensbetrags ab „Laufzeit von". Ohne Eintrag: unverändertes Verhalten wie bisher.
+        </div>
+        <div class="full" id="dlDisbRows" style="display:flex;flex-direction:column;gap:6px;"></div>
+        <div class="full" style="display:flex;justify-content:space-between;align-items:center;margin-top:4px;gap:10px;flex-wrap:wrap;">
+          <button type="button" class="btn-nav" onclick="dlAddDisbRow()">➕ Tranche hinzufügen</button>
+          <div id="dlDisbSummary" style="font-size:12px;color:var(--muted);"></div>
+        </div>
+        <!-- G-264 (2026-11-30): Rueckzahlung/Tilgung direkt im Bearbeiten-Dialog (Nutzer-Wunsch) -
+             nutzt dieselbe globale Ablage (yconn_repayments) wie cockpit.html und
+             calcTrancheInterestForMonth() (App-Regel Z-5-T). -->
+        <div class="full dl-section-title" style="margin-top:4px;">Rückzahlung / Tilgung (optional)</div>
+        <div class="full" style="font-size:11px;color:var(--muted);margin-top:-6px;margin-bottom:4px;">
+          Teilrückzahlungen, die die Restschuld vor Laufzeitende mindern: hier je Rückzahlung Datum + Betrag
+          erfassen. Wird sowohl von der Zinsberechnung (bei Mehrfach-Auszahlung: App-Regel Z-5-T) als auch
+          vom Darlehensrechner (cockpit.html) verwendet – beide greifen auf dieselbe Ablage zu.
+        </div>
+        <div class="full" id="dlRepayRows" style="display:flex;flex-direction:column;gap:6px;"></div>
+        <div class="full" style="display:flex;justify-content:space-between;align-items:center;margin-top:4px;gap:10px;flex-wrap:wrap;">
+          <button type="button" class="btn-nav" onclick="dlAddRepayRow()">➕ Rückzahlung hinzufügen</button>
+          <div id="dlRepaySummary" style="font-size:12px;color:var(--muted);"></div>
+        </div>
         <!-- Nur bei Extern-Darlehen sichtbar -->
         <div id="dlExtKontenRow" style="display:none;">
           <div class="full">
@@ -981,6 +1014,42 @@ td.mono{font-family:monospace;font-size:12px;}
     <div class="modal-foot">
       <button class="btn-nav" onclick="dlClose()">Abbrechen</button>
       <button class="btn-confirm" onclick="dlSave()">💾 Speichern</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════
+     G-235 (2026-11-25): Vollstaendige Zins-Kalkulationstabelle je Darlehen
+     (gesamte Laufzeit, Tranchen-/Rueckzahlungs-Zeilen + Monatsende, mit Export)
+════════════════════════════════════════════════════════════ -->
+<div class="modal-overlay" id="loanCalcDetailModal">
+  <div class="modal" style="max-width:920px;max-height:90vh;overflow-y:auto;">
+    <div class="modal-head">
+      <h2 id="lcdTitle">📄 Zins-Kalkulation</h2>
+      <button class="modal-close" onclick="document.getElementById('loanCalcDetailModal').classList.remove('active')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div id="lcdMeta" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;
+           margin-bottom:14px;padding:12px;background:var(--bg3);border-radius:8px;font-size:12px;"></div>
+      <div style="display:flex;gap:8px;margin-bottom:12px;">
+        <button class="btn-nav" onclick="exportLoanCalcXlsx()">📊 Excel-Export</button>
+        <button class="btn-nav" onclick="exportLoanCalcPdf()">🖨️ PDF-Export (Drucken)</button>
+      </div>
+      <div style="overflow-x:auto;">
+        <table style="width:100%;border-collapse:collapse;font-size:12px;white-space:nowrap;">
+          <thead>
+            <tr style="border-bottom:1px solid var(--border);">
+              <th style="padding:5px 8px;text-align:left;color:var(--muted);font-weight:700;">Datum</th>
+              <th style="padding:5px 8px;text-align:right;color:var(--muted);font-weight:700;">Beginn Loan</th>
+              <th style="padding:5px 8px;text-align:right;color:var(--muted);font-weight:700;">Repayment</th>
+              <th style="padding:5px 8px;text-align:right;color:var(--muted);font-weight:700;">Interest</th>
+              <th style="padding:5px 8px;text-align:right;color:var(--muted);font-weight:700;">Total Repayment</th>
+              <th style="padding:5px 8px;text-align:right;color:var(--muted);font-weight:700;">Total Interest</th>
+            </tr>
+          </thead>
+          <tbody id="lcdBody"></tbody>
+        </table>
+      </div>
     </div>
   </div>
 </div>
@@ -1304,6 +1373,10 @@ td.mono{font-family:monospace;font-size:12px;}
           </tfoot>
         </table>
         <div id="dlsdCalcInfo" style="margin-top:10px;font-size:11px;color:var(--muted);line-height:1.6;"></div>
+        <!-- G-235 (2026-11-25): vollstaendige Kalkulationstabelle ueber die ganze Laufzeit + Export -->
+        <button class="btn-nav" style="width:100%;margin-top:12px;font-size:12px;" onclick="openLoanCalcDetail()">
+          📄 Vollständige Kalkulation (Laufzeit) &amp; Export
+        </button>
       </div><!-- /dlsdCalcPanel -->
     </div>
   </div><!-- /tabDarlehenStammdaten -->
@@ -1312,17 +1385,51 @@ td.mono{font-family:monospace;font-size:12px;}
        TAB: DARLEHEN ÜBERSICHT
   ═══════════════════════════════════════════════════════════ -->
   <div class="tab-pane" id="tabDarlehenUebersicht">
-    <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px;flex-wrap:wrap;">
-      <h3 style="margin:0;font-size:15px;font-weight:700;color:var(--text);">🏦 Darlehen Übersicht</h3>
-      <label style="font-size:12px;color:var(--muted);display:flex;align-items:center;gap:4px;cursor:pointer;">
-        <input type="checkbox" id="duShowClosed" onchange="renderDarlehenUebersicht()" style="cursor:pointer;"/>
-        Abgelaufene zeigen
-      </label>
-      <input id="duSearch" type="search" placeholder="🔍 Suchen..."
-             oninput="renderDarlehenUebersicht()"
-             style="min-width:140px;max-width:220px;background:var(--bg3);border:1px solid var(--border);
-                    color:var(--text);border-radius:6px;padding:6px 10px;font-size:12px;outline:none;"/>
+    <div style="background:var(--bg3);border:1px solid var(--border);border-radius:10px;padding:12px 16px;margin-bottom:14px;">
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:10px;">
+        <h3 style="margin:0;font-size:15px;font-weight:700;color:var(--text);">🏦 Darlehen Übersicht</h3>
+        <input id="duSearch" type="search" placeholder="🔍 Nr., Gesellschaft, Partner Code, Konto …"
+               oninput="renderDarlehenUebersicht()"
+               style="flex:1;min-width:220px;background:var(--bg2);border:1px solid var(--border);color:var(--text);
+                      border-radius:7px;padding:7px 12px;font-size:13px;outline:none;"/>
+        <button onclick="duResetFilters()" style="padding:6px 12px;background:none;border:1px solid var(--border);
+                border-radius:7px;color:var(--muted);font-size:12px;cursor:pointer;white-space:nowrap;">✕ Filter zurücksetzen</button>
+        <span id="duFilterCount" style="font-size:12px;color:var(--muted);white-space:nowrap;"></span>
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+        <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);white-space:nowrap;">
+          Buchungskreis
+          <select id="duFilterCocode" onchange="renderDarlehenUebersicht()" style="padding:5px 8px;border:1px solid var(--border);
+                  border-radius:6px;background:var(--bg2);color:var(--text);font-size:12px;">
+            <option value="all">Alle</option>
+          </select>
+        </label>
+        <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);white-space:nowrap;">
+          Währung
+          <select id="duFilterCurr" onchange="renderDarlehenUebersicht()" style="padding:5px 8px;border:1px solid var(--border);
+                  border-radius:6px;background:var(--bg2);color:var(--text);font-size:12px;">
+            <option value="all">Alle</option>
+          </select>
+        </label>
+        <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);white-space:nowrap;">
+          Status
+          <select id="duFilterStatus" onchange="renderDarlehenUebersicht()" style="padding:5px 8px;border:1px solid var(--border);
+                  border-radius:6px;background:var(--bg2);color:var(--text);font-size:12px;">
+            <option value="all">Alle</option>
+            <option value="active">Aktiv</option>
+            <option value="closed">Abgelaufen</option>
+          </select>
+        </label>
+        <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);white-space:nowrap;">
+          Darlehen-Nr.
+          <select id="duFilterNr" onchange="renderDarlehenUebersicht()" style="padding:5px 8px;border:1px solid var(--border);
+                  border-radius:6px;background:var(--bg2);color:var(--text);font-size:12px;min-width:90px;">
+            <option value="all">Alle</option>
+          </select>
+        </label>
+      </div>
     </div>
+    <div id="duSummary" style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:14px;"></div>
     <div style="overflow-x:auto;">
       <table id="duTable" style="width:100%;border-collapse:collapse;font-size:13px;">
         <thead>
@@ -2282,6 +2389,46 @@ function getLoanRestschuld(loan, yr, mi) {
   } catch(e) { return principal; }
 }
 
+/**
+ * App-Regel Z-5-T: Tranchen-basierte Verzinsung bei mehrfacher Auszahlung (G-232, Nutzer-Wunsch 2026-11-25).
+ * Wenn ein Darlehen ueber mehrere Auszahlungstermine verfuegt (loan.disbursements = [{date:'TT.MM.JJJJ', betrag}, ...]),
+ * wird die Verzinsung taggenau auf den tatsaechlich ausgezahlten Betrag je Kalendertag berechnet, statt auf den
+ * vollen Darlehensbetrag ab "Laufzeit von". Rueckzahlungen (yconn_repayments) mindern weiterhin wie gewohnt.
+ * Formel pro Tag: ausgezahlter Betrag am Tag × Zinssatz% / 100 / 360 (gleiche Basis wie Z-5-R).
+ */
+function calcTrancheInterestForMonth(loan, yr, mi) {
+  const daysInMo = new Date(parseInt(yr), mi + 1, 0).getDate();
+  const changes = [];
+  (loan.disbursements || []).forEach(function(d) {
+    const betrag = parseFloat(d.betrag) || 0;
+    const p = (d.date || '').split('.').map(Number);
+    if (p.length === 3 && betrag && !isNaN(p[0]) && !isNaN(p[1]) && !isNaN(p[2])) {
+      changes.push({ t: new Date(p[2], p[1] - 1, p[0]).getTime(), delta: betrag });
+    }
+  });
+  try {
+    const repays = JSON.parse(localStorage.getItem('yconn_repayments') || '{}');
+    (repays[loan.nr] || []).forEach(function(e) {
+      if ((e.ccy || loan.curr) === loan.curr) {
+        const betrag = parseFloat(e.betrag) || 0;
+        if (betrag && e.date) changes.push({ t: new Date(e.date).getTime(), delta: -betrag });
+      }
+    });
+  } catch (e) { /* keine Rueckzahlungen vorhanden */ }
+  changes.sort(function(a, b) { return a.t - b.t; });
+
+  let total = 0, principal = 0, ci = 0;
+  for (let day = 1; day <= daysInMo; day++) {
+    const dayT = new Date(parseInt(yr), mi, day).getTime();
+    while (ci < changes.length && changes[ci].t <= dayT) {
+      principal += changes[ci].delta;
+      ci++;
+    }
+    total += Math.max(0, principal) * (loan.rate || 0) / 100 / 360;
+  }
+  return Math.round(total * 100) / 100;
+}
+
 /** Prüft ob Darlehen ab einer bestimmten Periode die flache Monatsformel nutzt.
  *  flatFrom: 'MM.YYYY' — Attribut im Darlehen (z.B. '07.2026')
  *  Formel Z-5-F: Darlehensbetrag × Zinssatz / 100 / 12
@@ -2326,6 +2473,13 @@ function calcMonthlyForPeriod(loan, yr, mi) {
       }
       return base;
     }
+  }
+
+  // 1b) G-232 (2026-11-25, Fix nach Nutzer-Test): Mehrfach-Auszahlung (Tranchen) MUSS vor
+  //     Z-5-F/monthly[] greifen, da diese vorberechneten Werte von einer einmaligen Auszahlung
+  //     in voller Höhe ab "Laufzeit von" ausgehen - das ist bei Tranchen nicht mehr korrekt.
+  if (loan.disbursements && loan.disbursements.length && loan.rate) {
+    return calcTrancheInterestForMonth(loan, yr, mi);
   }
 
   // 2) Z-5-F: Flache Monatsrate – Darlehensbetrag × Zinssatz / 100 / 12
@@ -2632,7 +2786,12 @@ function updateView() {
              title="${T('SAP-Übergabe Plausibilitätsprüfung anzeigen')}"
              style="background:rgba(99,102,241,.15);border-color:rgba(99,102,241,.4);color:#818cf8;">🔎</button>`
         : '';
-      const bookBtn = (!booked && !bookedM && hasVal && v > 0)
+      // G-258 (2026-11-27, Nutzer-Fund Darlehen 051): "Buchen"-Button auch anzeigen, wenn nur EINE
+      // IC-Seite erfolgreich war (z.B. DG ok, DN-Fehler) - vorher wurde in diesem Fall faelschlich
+      // nur der Storno-Button gezeigt und es gab keinen Weg, die fehlende Seite nachzubuchen.
+      const _mirrorRequired = !!(l.ic && l.ic.mirror) && !isVV6DgLoan(l);
+      const _fullyBooked    = booked && (!_mirrorRequired || bookedM);
+      const bookBtn = (!_fullyBooked && hasVal && v > 0)
         ? pruefBtn + `<button class="btn-row-book${_useSeqBtn?' btn-seq':''}" id="rbtn-${l.nr}" onclick="bookSingleLoan('${l.nr}')" title="${_seqTitle}">${_seqLabel}</button>`
         : (booked || bookedM)
           ? `<button class="btn-row-storno" onclick="stornoSingleLoan('${l.nr}')" title="${T('Storno via SAP-Bridge ausführen')}">⟲ Storno</button>` +
@@ -2675,14 +2834,17 @@ function updateView() {
       const tdStyle   = 'font-size:11px';
       const tdMono    = 'font-size:11px;font-family:monospace';
       const tdTxt     = 'font-size:10px;color:var(--muted);max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
+      // G-267 (2026-12-01): Firmenname-Spalten (DG/DN) auf feste Breite begrenzen,
+      // damit lange Gesellschaftsnamen die Tabelle nicht unkontrolliert verbreitern.
+      const tdComp    = 'font-size:11px;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
 
       // ── Zeile a) DG — nur bei echtem IC-Darlehen (nicht VV6-DG, nicht Extern) ──
       if (!_isVV6Dg && !_isExtern) {
         rows += `<tr class="ic-row-dg">
           <td class="td-bold" rowspan="2" style="vertical-align:middle">${l.nr}</td>
           <td class="${tdMono};font-weight:700">${dgCocode}</td>
-          <td style="${tdStyle}"><span class="badge-dg" style="font-size:9px;background:rgba(59,130,246,.12);color:#3b82f6;border-radius:3px;padding:1px 4px;margin-right:4px">DG</span>${dgCompany}</td>
-          <td style="${tdStyle};color:var(--muted)">${dnCompany}</td>
+          <td style="${tdComp}" title="${dgCompany}"><span class="badge-dg" style="font-size:9px;background:rgba(59,130,246,.12);color:#3b82f6;border-radius:3px;padding:1px 4px;margin-right:4px">DG</span>${dgCompany}</td>
+          <td style="${tdComp};color:var(--muted)" title="${dnCompany}">${dnCompany}</td>
           <td style="${tdMono}">${dgAcct}</td>
           <td style="${tdMono}">${dgGacc}</td>
           <td style="${tdMono}">${dgPartner}</td>
@@ -2708,8 +2870,8 @@ function updateView() {
         rows += `<tr class="ic-row-dn">
           <td class="td-bold" style="vertical-align:middle">${l.nr}</td>
           <td style="${tdMono};font-weight:700">${dnCocode}</td>
-          <td style="${tdStyle}">${_rowBadge}${dnCompany}</td>
-          <td style="${tdStyle};color:var(--muted)" title="${_otherTitle}">${dgCompany}</td>
+          <td style="${tdComp}" title="${dnCompany}">${_rowBadge}${dnCompany}</td>
+          <td style="${tdComp};color:var(--muted)" title="${_otherTitle} — ${dgCompany}">${dgCompany}</td>
           <td style="${tdMono}">${dnAcct}</td>
           <td style="${tdMono}">${dnGacc}</td>
           <td style="${tdMono}">${dnPartner}</td>
@@ -2725,8 +2887,8 @@ function updateView() {
       } else {
         rows += `<tr class="ic-row-dn">
           <td style="${tdMono};font-weight:700">${dnCocode}</td>
-          <td style="${tdStyle};color:var(--muted)">${dgCompany}</td>
-          <td style="${tdStyle}"><span class="badge-dn" style="font-size:9px;background:rgba(16,185,129,.12);color:#10b981;border-radius:3px;padding:1px 4px;margin-right:4px">DN</span>${dnCompany}</td>
+          <td style="${tdComp};color:var(--muted)" title="${dgCompany}">${dgCompany}</td>
+          <td style="${tdComp}" title="${dnCompany}"><span class="badge-dn" style="font-size:9px;background:rgba(16,185,129,.12);color:#10b981;border-radius:3px;padding:1px 4px;margin-right:4px">DN</span>${dnCompany}</td>
           <td style="${tdMono}">${dnAcct}</td>
           <td style="${tdMono}">${dnGacc}</td>
           <td style="${tdMono}">${dnPartner}</td>
@@ -2764,7 +2926,6 @@ function updateView() {
     document.getElementById('postCount').textContent = `${statePostings.length} ${T('Buchungen')}`;
     const lastDay = new Date(parseInt(yr), mi+1, 0);
     const dateStr = `${lastDay.getDate().toString().padStart(2,'0')}.${(mi+1).toString().padStart(2,'0')}.${yr}`;
-    const nextMo  = mi+2 > 12 ? `01.01.${parseInt(yr)+1}` : `01.${(mi+2).toString().padStart(2,'0')}.${yr}`;
     let prows = '';
     let totEur=0, totCny=0, totUsd=0;
     statePostings.forEach(({l,e}) => {
@@ -2785,7 +2946,7 @@ function updateView() {
         <td><span class="curr ${currCls}">${l.curr}</span></td>
         <td class="num"><strong>${v.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})}</strong></td>
         <td><span class="doc-nr">${fmtDocNr(e.docNr)||'–'}</span></td>
-        <td><span class="storno-date">⟲ ${nextMo}</span></td>
+        <td><button class="btn-row-storno" onclick="stornoSingleLoan('${l.nr}')" title="${T('Storno via SAP-Bridge ausführen')}">⟲ Storno</button></td>
       </tr>`;
     });
     if(totEur) prows += `<tr class="sum-row"><td colspan="7" style="text-align:right;color:var(--muted);">${T('Summe EUR')}</td><td><span class="curr curr-eur">EUR</span></td><td class="num">${totEur.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})}</td><td colspan="2"></td></tr>`;
@@ -2993,6 +3154,15 @@ function loanActiveInPeriod(l, yr, mi) {
     const sYr = parseInt(p[2]), sMi = parseInt(p[1]) - 1;
     if (!(sYr < nYr || (sYr === nYr && sMi <= nMi))) return false;
   }
+  // G-266 (2026-12-01): "Erste Buchungsperiode in YCONN" (firstBookPeriod, Format MM.JJJJ)
+  // ist unabhaengig vom vertraglichen Laufzeitbeginn (start) - vor dieser Periode soll
+  // die App das Darlehen NICHT als offen/buchbar anzeigen (z.B. Altdarlehen, die erst ab
+  // einem spaeteren Monat ueber YCONN gebucht werden sollen).
+  if (l.firstBookPeriod) {
+    const fp = l.firstBookPeriod.split('.');
+    const fYr = parseInt(fp[1]), fMi = parseInt(fp[0]) - 1;
+    if (!isNaN(fYr) && !isNaN(fMi) && !(fYr < nYr || (fYr === nYr && fMi <= nMi))) return false;
+  }
   // Enddatum prüfen: Darlehen endete VOR dieser Periode → ausblenden
   if (l.end) {
     const ep = l.end.split('.');
@@ -3006,6 +3176,14 @@ function loanActiveInPeriod(l, yr, mi) {
 //  EIGENE DARLEHEN (localStorage)
 // ═══════════════════════════════════════════════════════════
 const CUSTOM_LOANS_KEY = 'yconn_custom_loans';
+
+/** G-234 (2026-11-25): einzige Quelle der Wahrheit fuer "gueltige Buchungskreise" -
+ *  direkt aus den Optionen des Darlehen-Dropdowns (#dlCocode) abgeleitet, damit ein neuer
+ *  Buchungskreis dort automatisch auch hier als gueltig gilt (keine zweite Liste mehr). */
+function getValidCocodes() {
+  const opts = document.querySelectorAll('#dlCocode option');
+  return Array.from(opts).map(function(o) { return o.value; });
+}
 
 const COCODE_DEFAULTS = {
   'VV9':  { company:'Catensys Holding GmbH',   account:120000, offset:570200, kst:'VV9-5013',  icAcct:420200, icGacc:759200, mirrorAcct:120000 },
@@ -3056,6 +3234,91 @@ function getAllLoans() {
   return [...base, ...custom];
 }
 
+/** G-232 (2026-11-25): Hilfsfunktionen fuer die Mehrfach-Auszahlung-Tranchenliste im Bearbeiten-Dialog */
+function dlDisbRowHtml(date, betrag) {
+  return '<div class="dl-disb-row" style="display:flex;gap:8px;align-items:center;">' +
+    '<input type="text" class="dl-disb-date" placeholder="TT.MM.JJJJ" value="' + (date || '') + '" style="flex:1;" oninput="dlRenderDisbSummary()"/>' +
+    '<input type="number" step="0.01" class="dl-disb-amount" placeholder="Betrag" value="' + (betrag != null && betrag !== '' ? betrag : '') + '" style="flex:1;" oninput="dlRenderDisbSummary()"/>' +
+    '<button type="button" onclick="this.closest(\'.dl-disb-row\').remove(); dlRenderDisbSummary();" title="Tranche entfernen" style="flex:0;padding:4px 8px;">🗑</button>' +
+    '</div>';
+}
+function dlAddDisbRow(date, betrag) {
+  const c = document.getElementById('dlDisbRows');
+  if (!c) return;
+  c.insertAdjacentHTML('beforeend', dlDisbRowHtml(date, betrag));
+  dlRenderDisbSummary();
+}
+function dlClearDisbRows() {
+  const c = document.getElementById('dlDisbRows');
+  if (c) c.innerHTML = '';
+  dlRenderDisbSummary();
+}
+function dlGetDisbRows() {
+  const rows = Array.from(document.querySelectorAll('#dlDisbRows .dl-disb-row'));
+  return rows.map(function(r) {
+    return {
+      date: r.querySelector('.dl-disb-date').value.trim(),
+      betrag: parseFloat(r.querySelector('.dl-disb-amount').value) || 0
+    };
+  }).filter(function(r) { return r.date && r.betrag; });
+}
+function dlRenderDisbSummary() {
+  const sumEl = document.getElementById('dlDisbSummary');
+  if (!sumEl) return;
+  const rows = dlGetDisbRows();
+  if (!rows.length) { sumEl.textContent = ''; return; }
+  const total = rows.reduce(function(s, r) { return s + r.betrag; }, 0);
+  const amount = parseFloat(document.getElementById('dlAmount').value) || 0;
+  const curr = document.getElementById('dlCurr').value || 'EUR';
+  const fmt = function(n) { return n.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+  sumEl.textContent = T('Bisher ausgezahlt: ') + fmt(total) + ' ' + curr + (amount ? ' ' + T('von') + ' ' + fmt(amount) + ' ' + curr : '');
+}
+
+/** G-264 (2026-11-30): Hilfsfunktionen fuer die Rueckzahlungs-/Tilgungsliste im Bearbeiten-Dialog.
+ *  Schreibt/liest dieselbe globale Ablage (localStorage 'yconn_repayments', keyed by Darlehensnummer)
+ *  wie cockpit.html (openRepayModal/saveRepayment) und calcTrancheInterestForMonth() - Datumsformat
+ *  bewusst ISO (YYYY-MM-DD, <input type="date">), passend zu new Date(e.date) in beiden Verbrauchern. */
+function dlRepayRowHtml(date, betrag, note) {
+  return '<div class="dl-repay-row" style="display:flex;gap:8px;align-items:center;">' +
+    '<input type="date" class="dl-repay-date" value="' + (date || '') + '" style="flex:1;" oninput="dlRenderRepaySummary()"/>' +
+    '<input type="number" step="0.01" class="dl-repay-amount" placeholder="Betrag" value="' + (betrag != null && betrag !== '' ? betrag : '') + '" style="flex:1;" oninput="dlRenderRepaySummary()"/>' +
+    '<input type="text" class="dl-repay-note" placeholder="Notiz (optional)" value="' + (note ? String(note).replace(/"/g,'&quot;') : '') + '" style="flex:1.4;"/>' +
+    '<button type="button" onclick="this.closest(\'.dl-repay-row\').remove(); dlRenderRepaySummary();" title="Rückzahlung entfernen" style="flex:0;padding:4px 8px;">🗑</button>' +
+    '</div>';
+}
+function dlAddRepayRow(date, betrag, note) {
+  const c = document.getElementById('dlRepayRows');
+  if (!c) return;
+  c.insertAdjacentHTML('beforeend', dlRepayRowHtml(date, betrag, note));
+  dlRenderRepaySummary();
+}
+function dlClearRepayRows() {
+  const c = document.getElementById('dlRepayRows');
+  if (c) c.innerHTML = '';
+  dlRenderRepaySummary();
+}
+function dlGetRepayRows() {
+  const rows = Array.from(document.querySelectorAll('#dlRepayRows .dl-repay-row'));
+  return rows.map(function(r) {
+    return {
+      date:   r.querySelector('.dl-repay-date').value.trim(),
+      betrag: parseFloat(r.querySelector('.dl-repay-amount').value) || 0,
+      note:   r.querySelector('.dl-repay-note').value.trim()
+    };
+  }).filter(function(r) { return r.date && r.betrag > 0; });
+}
+function dlRenderRepaySummary() {
+  const sumEl = document.getElementById('dlRepaySummary');
+  if (!sumEl) return;
+  const rows = dlGetRepayRows();
+  if (!rows.length) { sumEl.textContent = ''; return; }
+  const total = rows.reduce(function(s, r) { return s + r.betrag; }, 0);
+  const amount = parseFloat(document.getElementById('dlAmount').value) || 0;
+  const curr = document.getElementById('dlCurr').value || 'EUR';
+  const fmt = function(n) { return n.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+  sumEl.textContent = T('Bisher getilgt: ') + fmt(total) + ' ' + curr + (amount ? ' – ' + T('Restschuld:') + ' ' + fmt(Math.max(0, amount - total)) + ' ' + curr : '');
+}
+
 function dlOpen(nr) {
   const modal = document.getElementById('dlModal');
   if (nr) {
@@ -3078,7 +3341,20 @@ function dlOpen(nr) {
     document.getElementById('dlDtyp').value = (loan.curr && loan.curr !== 'EUR') ? 'SX' : 'SA';
     document.getElementById('dlMonthly').value = (loan.monthly && loan.monthly[0]) ? loan.monthly[0] : '';
     document.getElementById('dlFirstBookPeriod').value = loan.firstBookPeriod || '';
-    document.getElementById('dlNoNhb').checked = false;
+    // G-265 (2026-11-30): Checkbox zeigt den tatsaechlichen Status der Nachholbuchung,
+    // statt immer auf "nicht aktiv" zurueckgesetzt zu werden.
+    document.getElementById('dlNoNhb').checked = !getNachholbuchungen()[nr];
+    // G-232 (2026-11-25): Tranchenliste aus Darlehen uebernehmen
+    dlClearDisbRows();
+    (loan.disbursements || []).forEach(function(d) { dlAddDisbRow(d.date, d.betrag); });
+    dlRenderDisbSummary();
+    // G-264 (2026-11-30): Rueckzahlungsliste aus globaler Ablage (yconn_repayments) uebernehmen
+    dlClearRepayRows();
+    try {
+      const _allRepayEdit = JSON.parse(localStorage.getItem('yconn_repayments') || '{}');
+      (_allRepayEdit[nr] || []).forEach(function(r) { dlAddRepayRow(r.date, r.betrag, r.note); });
+    } catch(e) { console.warn('[YCONN] Rückzahlungen laden fehlgeschlagen:', e); }
+    dlRenderRepaySummary();
     // Darlehensart-Toggle
     const editIsIC = loan.loanType !== 'Extern' && !!loan.ic;
     if (!editIsIC) {
@@ -3123,6 +3399,8 @@ function dlOpen(nr) {
     document.getElementById('dlCurr').value = 'EUR';
     document.getElementById('dlDtyp').value = 'SX';
     document.getElementById('dlMonthly').value = '';
+    dlClearDisbRows();
+    dlClearRepayRows();
     document.getElementById('dlDgCocode').value = '0435';
     document.getElementById('dlDgCompany').value = 'Catensys Germany GmbH';
     document.getElementById('dlIcMirrorAcct').value = '120000';
@@ -3271,8 +3549,8 @@ function dlSave() {
   if (isIC) {
     const dgCocode  = document.getElementById('dlDgCocode').value || '0435';
     const dgCompany = document.getElementById('dlDgCompany').value.trim() || DG_COMPANY[dgCocode] || dgCocode;
-    const icKst     = document.getElementById('dlIcKst').value.trim();
-    const icPrc     = document.getElementById('dlIcPrc').value.trim() || 'A-0101-000';
+    const icKst     = document.getElementById('dlIcKst').value.trim().toUpperCase();
+    const icPrc     = (document.getElementById('dlIcPrc').value.trim() || 'A-0101-000').toUpperCase();
     const icAcct    = parseInt(document.getElementById('dlIcAcct').value) || 420200;
     const icGacc    = parseInt(document.getElementById('dlIcGacc').value) || 759200;
     const mirrorAcct= parseInt(document.getElementById('dlIcMirrorAcct').value) || 120000;
@@ -3297,8 +3575,8 @@ function dlSave() {
     const account = parseInt(document.getElementById('dlAccount').value) || 120000;
     const offset  = parseInt(document.getElementById('dlOffset').value) || 570200;
     const direction = document.getElementById('dlExtDirection').value || 'borrower';
-    const costcenter  = document.getElementById('dlExtKst').value.trim();
-    const profitcenter = document.getElementById('dlExtPrc').value.trim();
+    const costcenter  = document.getElementById('dlExtKst').value.trim().toUpperCase();
+    const profitcenter = document.getElementById('dlExtPrc').value.trim().toUpperCase();
     loan = {
       nr, cocode, company, start, end,
       account, offset,
@@ -3306,6 +3584,30 @@ function dlSave() {
       monthly, firstBookPeriod, direction, costcenter, profitcenter
     };
   }
+
+  // G-232 (2026-11-25): Mehrfach-Auszahlung - Tranchen (Datum+Betrag) am Darlehen speichern,
+  // sortiert nach Datum fuer eine saubere Anzeige beim naechsten Oeffnen.
+  const disbursements = dlGetDisbRows().sort(function(a, b) {
+    function toTs(s) { const p = s.split('.').map(Number); return (p.length === 3) ? new Date(p[2], p[1] - 1, p[0]).getTime() : 0; }
+    return toTs(a.date) - toTs(b.date);
+  });
+  if (disbursements.length) loan.disbursements = disbursements;
+
+  // G-264 (2026-11-30): Rueckzahlungen/Tilgungen in der globalen Ablage (yconn_repayments)
+  // speichern - dieselbe Struktur und derselbe localStorage-Key wie cockpit.html
+  // (openRepayModal/saveRepayment) und calcTrancheInterestForMonth(). Vollstaendiger Ersatz
+  // der Liste fuer dieses Darlehen, da der Bearbeiten-Dialog immer den kompletten aktuellen
+  // Stand anzeigt (keine additive Merge-Logik noetig).
+  try {
+    const _repayNr = editNr || nr;
+    const _allRepaySave = JSON.parse(localStorage.getItem('yconn_repayments') || '{}');
+    const _newRepay = dlGetRepayRows().map(function(r) {
+      return { date: r.date, betrag: r.betrag, ccy: curr, note: r.note || '', ts: Date.now() };
+    });
+    if (_newRepay.length) { _allRepaySave[_repayNr] = _newRepay; }
+    else { delete _allRepaySave[_repayNr]; }
+    localStorage.setItem('yconn_repayments', JSON.stringify(_allRepaySave));
+  } catch(e) { console.warn('[YCONN] Rückzahlungen speichern fehlgeschlagen:', e); }
 
   const isBuiltIn = document.getElementById('dlBuiltIn').value === '1';
   if (isBuiltIn) {
@@ -4331,11 +4633,29 @@ function openBookingModal(isStorno, creds) {
   const alreadyBooked = allLoansWithAmt.filter(l => {
     const e = getBsEntry(yr, mi, l.nr); return e && e.status === 'ok';
   });
+  // G-233 (2026-11-25): bei Storno auch Darlehen anzeigen, deren AKTUELL berechneter Betrag
+  // inzwischen 0/abweichend ist, solange ein echter Buchungseintrag (status 'ok') existiert -
+  // sonst würde eine stornierbare Buchung nach einer Stammdaten-/Tranchen-Änderung aus der Liste
+  // verschwinden, obwohl sie in SAP noch offen ist.
+  const _amtListNrs = new Set(allLoansWithAmt.map(l => l.nr));
+  const bookedNotInAmtList = isStorno
+    ? getFilteredLoans().filter(l => {
+        if (_amtListNrs.has(l.nr)) return false;
+        const e = getBsEntry(yr, mi, l.nr); return e && e.status === 'ok';
+      })
+    : [];
   const loans = isStorno
-    ? allLoansWithAmt
+    ? [...allLoansWithAmt, ...bookedNotInAmtList]
     : allLoansWithAmt.filter(l => {
         const e = getBsEntry(yr, mi, l.nr); return !(e && e.status === 'ok');
       });
+  // G-233: Anzeige-/Buchungsbetrag für Storno = tatsächlich gebuchter Betrag (falls gespeichert),
+  // sonst Fallback auf aktuelle Neuberechnung (ältere Buchungen vor diesem Fix).
+  function _stornoDisplayAmount(l) {
+    const e = getBsEntry(yr, mi, l.nr);
+    if (isStorno && e && e.amount != null) return e.amount;
+    return getAmount(l, mi);
+  }
 
   const lastDay = new Date(parseInt(yr), mi + 1, 0);
   const postDate = `${lastDay.getDate().toString().padStart(2,'0')}.${(mi+1).toString().padStart(2,'0')}.${yr}`;
@@ -4369,7 +4689,7 @@ function openBookingModal(isStorno, creds) {
   }
 
   let rows = loans.map(l => {
-    const v = getAmount(l, mi);
+    const v = _stornoDisplayAmount(l);
     const e = getBsEntry(yr, mi, l.nr);
     const isChg = overrideKey(l.nr, mi) in overrides;
     if(l.curr==='EUR') sumEur+=v;
@@ -4446,7 +4766,6 @@ function stornoSingleLoan(loanNr) {
 async function _stornoSingleExec(loan, mi, yr, bukrs, creds, useSeq) {
   _sapCreds = creds;
   const fmt       = v => v.toLocaleString('de-DE', {minimumFractionDigits:2, maximumFractionDigits:2});
-  const v         = getAmount(loan, mi);
   const hasMirror = !!(loan.ic && loan.ic.mirror);
   const _sys      = useSeq ? 'SEQ' : 'SEP';   // App-Regel G-5: System aus Session
   const bsEntry   = getBsEntry(yr, mi, loan.nr);
@@ -4455,6 +4774,14 @@ async function _stornoSingleExec(loan, mi, yr, bukrs, creds, useSeq) {
   const docNrM    = bsEntryM?.docNr || '–';
   const sysLabel  = useSeq ? T('SEQ (Produktion)') : 'SEP (Quality Assurance)';
 
+  // G-233 (2026-11-25, Nutzer-Wunsch): für die Storno MUSS der tatsächlich gebuchte Betrag
+  // verwendet werden (gespeichert am Buchungseintrag), nicht der aktuell neu berechnete Betrag -
+  // der kann seit der Buchung durch Stammdaten-/Tranchen-/Formel-Änderungen abweichen.
+  const histAmt   = (bsEntry  && bsEntry.amount  != null) ? bsEntry.amount  : null;
+  const histAmtM  = (bsEntryM && bsEntryM.amount != null) ? bsEntryM.amount : null;
+  const usingFallback = histAmt == null;
+  const v = histAmt != null ? histAmt : getAmount(loan, mi);
+
   // Bestätigungsdialog
   const _vv6Dg = isVV6DgLoan(loan);
   const sideInfo = hasMirror
@@ -4462,17 +4789,21 @@ async function _stornoSingleExec(loan, mi, yr, bukrs, creds, useSeq) {
       ? `DN (${loan.cocode}): ${docNr}\nDG (${loan.ic.mirror.cocode}): – (${T('App-Regel Z-6: kein SAP-Beleg')})`
       : `DN (${loan.cocode}): ${docNr}\nDG (${loan.ic.mirror.cocode}): ${docNrM}`
     : `${T('Belegnr.:')} ${docNr}`;
+  const fallbackWarn = usingFallback
+    ? `\n\n⚠ ${T('Hinweis: Für diese Buchung wurde kein historischer Betrag gespeichert (ältere Buchung vor diesem Fix) - es wird der aktuell neu berechnete Betrag verwendet, der vom tatsächlich gebuchten Betrag abweichen kann!')}`
+    : '';
   if (!confirm(
     `⟲ ${T('Storno:')} Nr.${loan.nr} – ${loan.company}\n` +
     `${T('Betrag:')} ${fmt(v)} ${loan.curr}\n` +
     `${sideInfo}\n${T('System:')} ${sysLabel}\n\n` +
-    `${T('Die Buchung(en) werden als Gegenbuchung storniert.')}\n${T('Danach ist eine Neubuchung möglich.')}`
+    `${T('Die Buchung(en) werden als Gegenbuchung storniert.')}\n${T('Danach ist eine Neubuchung möglich.')}` +
+    fallbackWarn
   )) return;
 
-  // Payloads via _buildIcPayload (isStorno=true → Vorzeichen umgekehrt)
+  // Payloads via _buildIcPayload (isStorno=true → Vorzeichen umgekehrt, Betrag = historischer Betrag)
   // App-Regel Z-6: VV6-DG → kein Storno auf DG-Seite
-  const icMain   = _buildIcPayload(loan, mi, yr, bukrs, creds, true, 'main');
-  const icMirror = (hasMirror && !_vv6Dg) ? _buildIcPayload(loan, mi, yr, loan.ic.mirror.cocode, creds, true, 'mirror') : null;
+  const icMain   = _buildIcPayload(loan, mi, yr, bukrs, creds, true, 'main', histAmt);
+  const icMirror = (hasMirror && !_vv6Dg) ? _buildIcPayload(loan, mi, yr, loan.ic.mirror.cocode, creds, true, 'mirror', histAmtM) : null;
 
   const _conn = () => { const c = SAP_SYSTEMS[useSeq ? 'SEQ' : 'SEP'];
     return { ashost:c.ashost, sysnr:c.sysnr, client:c.client, lang:'EN', user:creds.user, passwd:creds.pass }; };
@@ -4510,7 +4841,7 @@ async function _stornoSingleExec(loan, mi, yr, bukrs, creds, useSeq) {
         setBsEntry(yr, mi, loan.nr + '_M', { status:'stornoed', system: _sys, bukrs: loan.ic.mirror.cocode });
       } else {
         alert(`✗ ${T('Storno DG-Seite')} (${loan.ic.mirror.cocode}) ${T('fehlgeschlagen!')}\n` +
-              `${(dataM.message || dataM.error || T('Unbekannter Fehler')).slice(0, 300)}`);
+              `${sapFriendlyMsg(dataM.message || dataM.error || T('Unbekannter Fehler')).slice(0, 300)}`);
         return;  // DG fehlgeschlagen → DN-Storno nicht ausführen
       }
     }
@@ -4524,7 +4855,7 @@ async function _stornoSingleExec(loan, mi, yr, bukrs, creds, useSeq) {
       updateView();
       alert(`✓ ${T('Storno erfolgreich!')}\n${T('Storno-Belegnr.:')} ${sDocNr}\n\nNr.${loan.nr} ${T('kann jetzt neu gebucht werden.')}`);
     } else {
-      alert(`✗ ${T('Storno fehlgeschlagen!')}\n${(dataA.message || dataA.error || T('Unbekannter Fehler')).slice(0, 300)}`);
+      alert(`✗ ${T('Storno fehlgeschlagen!')}\n${sapFriendlyMsg(dataA.message || dataA.error || T('Unbekannter Fehler')).slice(0, 300)}`);
     }
   } catch(e) {
     alert(`✗ ${T('Bridge-Verbindungsfehler!')}\n${e.message || e}`);
@@ -4584,7 +4915,7 @@ function _icSide(loan, side) {
            costcenter: loan.ic.costcenter };
 }
 
-function _buildIcPayload(loan, mi, yr, bukrsOverride, creds, isStorno, side) {
+function _buildIcPayload(loan, mi, yr, bukrsOverride, creds, isStorno, side, historicalAmount) {
   side = side || 'main';
   const ic    = loan.ic || {};
   let glAcc, glGAc, tradeId, costctr, profitctr, bukrs;
@@ -4594,8 +4925,8 @@ function _buildIcPayload(loan, mi, yr, bukrsOverride, creds, isStorno, side) {
     glAcc    = String(m.acct).padStart(10,'0');
     glGAc    = String(m.gacc).padStart(10,'0');
     tradeId  = m.partner;
-    costctr  = m.costcenter;
-    profitctr= m.profitcenter || '';
+    costctr  = String(m.costcenter || '').toUpperCase();
+    profitctr= String(m.profitcenter || '').toUpperCase();
     bukrs    = m.cocode;
   } else {
     // DN: Aufwandskonto (ic.gacc) SOLL, Verbindlichkeitskonto (ic.acct) HABEN
@@ -4608,16 +4939,21 @@ function _buildIcPayload(loan, mi, yr, bukrsOverride, creds, isStorno, side) {
     glGAc    = ic.acct  ? String(ic.acct).padStart(10,'0')  : String(_extLenderSwap ? loan.offset  : loan.account).padStart(10,'0');
     // Extern-Darlehen: kein SAP-Buchungskreis auf der Gegenseite -> TRADE_ID bleibt leer
     tradeId  = ic.partner || (loan.loanType === 'Extern' ? '' : (loan.cocode || ''));
-    costctr  = ic.costcenter  || loan.costcenter || '';
-    profitctr= ic.profitcenter || loan.profitcenter || '';
+    costctr  = String(ic.costcenter || loan.costcenter || '').toUpperCase();
+    profitctr= String(ic.profitcenter || loan.profitcenter || '').toUpperCase();
     // DN-Seite (IC wie Extern) gehört immer zu loan.cocode (VV9/0436/0438/...), nicht zum
     // aktuell im UI gewählten selBukrs-Override - bukrsOverride ist nur ein defensiver Fallback
     bukrs    = loan.cocode || bukrsOverride;
   }
 
   const docType   = loan.curr === 'EUR' ? 'SA' : 'SX';
-  const rawAmt    = getAmount(loan, mi, yr);   // yr-aware (Nachholbuchung)
-  const amount    = rawAmt !== null ? Math.abs(rawAmt).toFixed(2) : '0.00';
+  // G-233 (2026-11-25, Nutzer-Wunsch): Bei Storno den tatsaechlich gebuchten Betrag verwenden
+  // (aus dem Buchungseintrag), falls vorhanden - NICHT den aktuell neu berechneten Betrag,
+  // der sich seit der Buchung durch Stammdaten-/Formel-Aenderungen unterscheiden kann.
+  const rawAmt    = (isStorno && historicalAmount != null && historicalAmount !== '')
+    ? parseFloat(historicalAmount)
+    : getAmount(loan, mi, yr);   // yr-aware (Nachholbuchung)
+  const amount    = rawAmt !== null && !isNaN(rawAmt) ? Math.abs(rawAmt).toFixed(2) : '0.00';
   const sign      = isStorno ? -1 : 1;
 
   const miStr  = String(mi + 1).padStart(2, '0');
@@ -4802,8 +5138,12 @@ function showZinsUebergabe(loan, mi, yr, bukrs, creds, useSeq, onConfirm) {
       detail: v != null && v > 0 ? `${Number(v).toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})} ${loan.curr}` : T('Kein Betrag') },
     { label:T('Noch nicht gebucht (DN)'),     ok: !existing  || existing.status  !== 'ok',
       detail: existing?.status  === 'ok' ? `⚠ ${T('Bereits gebucht:')} ${existing.docNr}`  : T('Offen – OK') },
-    { label:T('Noch nicht gebucht (DG)'),     ok: !existingM || existingM.status !== 'ok',
-      detail: existingM?.status === 'ok' ? `⚠ ${T('Bereits gebucht:')} ${existingM.docNr}` : T('Offen – OK'),
+    // G-258 (2026-11-27, Nutzer-Fund Darlehen 051): eine bereits erfolgreich gebuchte DG-Seite
+    // darf die Buchung der noch offenen DN-Seite NICHT blockieren - sie wird (siehe
+    // _bookSingleExec/mirrorNeedsBooking) ohnehin nicht erneut an SAP gesendet. Diese Prüfung ist
+    // daher rein informativ (immer ok), solange DG entweder offen ODER bereits gebucht ist.
+    { label:T('DG-Seite'),     ok: true,
+      detail: existingM?.status === 'ok' ? `✓ ${T('Bereits gebucht:')} ${existingM.docNr} (${T('wird nicht erneut gebucht')})` : T('Offen – wird gebucht'),
       skip: !hasMirror || _zupVV6Dg },
     { label:T('Soll = Haben (DN)'),           ok: Math.abs(icMain.CURRENCYAMOUNT.reduce((a,r)=>a+parseFloat(r.AMT_DOCCUR),0)) < 0.005,
       detail: T('Saldo der DN-Seite') },
@@ -4815,7 +5155,7 @@ function showZinsUebergabe(loan, mi, yr, bukrs, creds, useSeq, onConfirm) {
     { label:T('IC-Partner definiert (DG)'),   ok: !!(loan.ic?.mirror?.cocode),
       detail: _zupVV6Dg ? `${loan.ic?.mirror?.cocode} (${T('Z-6: kein Beleg')})` : (loan.ic?.mirror?.cocode || '–'),
       skip: !hasMirror },
-    { label:T('Buchungskreis gültig'),        ok: ['0435','VV9','VV6','0436','0438','0439'].includes(icMain.bukrs),
+    { label:T('Buchungskreis gültig'),        ok: getValidCocodes().includes(icMain.bukrs),
       detail: icMain.bukrs },
     { label:T('SAP-System ausgewählt'),       ok: true,
       detail: sysLbl },
@@ -4910,10 +5250,14 @@ function bookSingleLoan(loanNr) {
     alert(`${T('Darlehen')} ${loanNr}: ${T('Kein Zinsbetrag für diese Periode.')}`);
     return;
   }
-  // Doppelbuchungsschutz
+  // Doppelbuchungsschutz (G-258: pro Seite pruefen - sonst blockiert eine bereits erfolgreich
+  // gebuchte DG-Seite die noch ausstehende DN-Nachbuchung, z.B. nach einem DN-seitigen Fehler)
   const existing  = getBsEntry(yr, mi, loanNr);
   const existingM = getBsEntry(yr, mi, loanNr + '_M');
-  if ((existing && existing.status === 'ok') || (existingM && existingM.status === 'ok')) {
+  const _hasMirrorChk   = !!(loan.ic && loan.ic.mirror) && !isVV6DgLoan(loan);
+  const _mainAlreadyOk  = !!(existing && existing.status === 'ok');
+  const _mirrorAlreadyOk= !_hasMirrorChk || !!(existingM && existingM.status === 'ok');
+  if (_mainAlreadyOk && _mirrorAlreadyOk) {
     const sys = existing?.system || existingM?.system || '';
     const label = (sys === 'SEQ')
       ? `✓ SEQ ${T('Belegnr.:')} ${existing?.docNr || existingM?.docNr || '–'}`
@@ -4951,10 +5295,36 @@ function pruefSingleLoan(loanNr) {
   showZinsUebergabe(loan, mi, yr, bukrs, _validatedCreds(), useSeq);
 }
 
+// G-230 (2026-11-24, Nutzer-Fund: "Oktober nicht buchen, da bereits gebucht -
+// solche Fehlermeldung muss die App wiedergeben"): bekannte, kryptische
+// SAP-Fehlercodes in eine klare, verstaendliche Meldung uebersetzen, statt
+// nur den rohen BAPI-Fehlertext (z.B. "[F5/201] Posting period 010 2026 is
+// not open for variant 0435 and account category +") anzuzeigen.
+function sapFriendlyMsg(rawMsg) {
+  if (!rawMsg) return rawMsg;
+  var mPeriod = rawMsg.match(/Posting period\s+(\d+)\s+(\d+)\s+is not open for variant\s+(\S+)/);
+  if (mPeriod) {
+    var per = parseInt(mPeriod[1], 10);
+    var yr2 = mPeriod[2];
+    var bk  = mPeriod[3];
+    return T('Buchungsperiode') + ' ' + per + '/' + yr2 + ' ' + T('ist in SAP für Buchungskreis') + ' ' + bk + ' ' +
+           T('bereits geschlossen (Periode nicht offen). Diese Buchung ist nicht mehr möglich - bitte Periode in SAP (OB52) öffnen oder einen anderen Zeitraum buchen.');
+  }
+  if (rawMsg.includes('RFC_NO_AUTHORITY') && rawMsg.includes('RFCPING')) {
+    return T('SAP-Berechtigung fehlt: S_RFC für RFCPING nicht vergeben. Bitte SAP-Administrator informieren.');
+  }
+  return rawMsg;
+}
+
 async function _bookSingleExec(loan, mi, yr, bukrs, creds, useSeq) {
   _sapCreds = creds;
   const fmt    = v => v.toLocaleString('de-DE', { minimumFractionDigits:2, maximumFractionDigits:2 });
   const hasMirror = !!(loan.ic && loan.ic.mirror);
+  // G-258 (2026-11-27, Nutzer-Fund Darlehen 051): bereits erfolgreich gebuchte DG-Seite nicht
+  // erneut buchen, wenn hier nur die noch offene DN-Seite nachgeholt wird (Doppelbuchungsschutz).
+  const _existingM = getBsEntry(yr, mi, loan.nr + '_M');
+  const mirrorAlreadyOk   = !!(_existingM && _existingM.status === 'ok');
+  const mirrorNeedsBooking= hasMirror && !isVV6DgLoan(loan) && !mirrorAlreadyOk;
 
   // Button-Feedback
   const btn = document.getElementById(`rbtn-${loan.nr}`);
@@ -4966,14 +5336,14 @@ async function _bookSingleExec(loan, mi, yr, bukrs, creds, useSeq) {
     const fakeA = 'T' + Date.now().toString().slice(-8);
     const fakeM = 'T' + (Date.now()+1).toString().slice(-8);
     setBsEntry(yr, mi, loan.nr,        { status:'ok', docNr: fakeA, bukrs,                          system:'SEP' });
-    if (hasMirror && !isVV6DgLoan(loan)) setBsEntry(yr, mi, loan.nr+'_M', { status:'ok', docNr: fakeM, bukrs: loan.ic.mirror.cocode, system:'SEP' });
+    if (mirrorNeedsBooking) setBsEntry(yr, mi, loan.nr+'_M', { status:'ok', docNr: fakeM, bukrs: loan.ic.mirror.cocode, system:'SEP' });
     updateView();
     return;
   }
 
   // ── Build payloads für beide IC-Seiten ──────────────────────────────────
   const icMain   = _buildIcPayload(loan, mi, yr, bukrs,          creds, false, 'main');
-  const icMirror = (hasMirror && !isVV6DgLoan(loan)) ? _buildIcPayload(loan, mi, yr, loan.ic.mirror.cocode, creds, false, 'mirror') : null;
+  const icMirror = mirrorNeedsBooking ? _buildIcPayload(loan, mi, yr, loan.ic.mirror.cocode, creds, false, 'mirror') : null;
 
   const makePayload = (icData, crdUser, crdPass) => ({
     DOCUMENTHEADER: {
@@ -5015,15 +5385,15 @@ async function _bookSingleExec(loan, mi, yr, bukrs, creds, useSeq) {
       if (dataM.status === 'ok') {
         const _rawM = isCleanDocNr(fmtDocNr(dataM.doc_number)) ? dataM.doc_number : (dataM.obj_key || dataM.message || dataM.doc_number || '?');
         const docNrM = fmtDocNr(_rawM) || '?';
-        setBsEntry(yr, mi, loan.nr + '_M', { status:'ok', docNr: docNrM, bukrs: mc, system: _sys });
+        // G-233 (2026-11-25): tatsaechlich gebuchten Betrag mitspeichern (fuer korrekte spaetere Storno)
+        setBsEntry(yr, mi, loan.nr + '_M', { status:'ok', docNr: docNrM, bukrs: mc, system: _sys, amount: parseFloat(icMirror.amount) });
       } else {
         const rawMsg = dataM.message || dataM.error || JSON.stringify(dataM);
         const isRfcPing = rawMsg.includes('RFC_NO_AUTHORITY') && rawMsg.includes('RFCPING');
-        const msg = isRfcPing
-          ? T('SAP-Berechtigung fehlt: S_RFC für RFCPING nicht vergeben. Bitte SAP-Administrator informieren.')
-          : rawMsg;
+        const msg = sapFriendlyMsg(rawMsg);
         setBsEntry(yr, mi, loan.nr + '_M', { status:'error', msg, bukrs: mc, system: _sys });
         if (isRfcPing) alert(`${T('Buchung Nr.')}${loan.nr} (${T('DG-Seite')}):\n\n${msg}\n\n${T('Hinweis: In SAP Transaktion SU01 für den Benutzer S_RFC-Berechtigung (Aktivität 16, Typ FUGR, Name RFCPING) ergänzen.')}`);
+        else if (msg !== rawMsg) alert(`${T('Buchung Nr.')}${loan.nr} (${T('DG-Seite')}):\n\n${msg}`);
         updateView();
         return; // DG fehlgeschlagen → DN-Buchung nicht ausführen
       }
@@ -5036,7 +5406,8 @@ async function _bookSingleExec(loan, mi, yr, bukrs, creds, useSeq) {
       // auf obj_key (z.B. "2300000510VV9 2026") oder message zurückfallen.
       const _rawA = isCleanDocNr(fmtDocNr(dataA.doc_number)) ? dataA.doc_number : (dataA.obj_key || dataA.message || dataA.doc_number || '?');
       const docNr = fmtDocNr(_rawA) || '?';
-      setBsEntry(yr, mi, loan.nr, { status:'ok', docNr, bukrs, system: _sys });
+      // G-233 (2026-11-25): tatsaechlich gebuchten Betrag mitspeichern (fuer korrekte spaetere Storno)
+      setBsEntry(yr, mi, loan.nr, { status:'ok', docNr, bukrs, system: _sys, amount: parseFloat(icMain.amount) });
       // 3W-Audit-Hook: Buchung dokumentieren (fire-and-forget)
       post3WAudit({
         action_type:  'zinsen_booking',
@@ -5073,10 +5444,10 @@ async function _bookSingleExec(loan, mi, yr, bukrs, creds, useSeq) {
     } else {
       const rawMsgA = dataA.message || dataA.error || JSON.stringify(dataA);
       const isRfcPingA = rawMsgA.includes('RFC_NO_AUTHORITY') && rawMsgA.includes('RFCPING');
-      const msgA = isRfcPingA
-        ? T('SAP-Berechtigung fehlt: S_RFC für RFCPING nicht vergeben. Bitte SAP-Administrator informieren.')
-        : rawMsgA;
+      const msgA = sapFriendlyMsg(rawMsgA);
       setBsEntry(yr, mi, loan.nr, { status:'error', msg: msgA, bukrs, system: _sys });
+      if (isRfcPingA) alert(`${T('Buchung Nr.')}${loan.nr} (${T('DN-Seite')}):\n\n${msgA}`);
+      else if (msgA !== rawMsgA) alert(`${T('Buchung Nr.')}${loan.nr} (${T('DN-Seite')}):\n\n${msgA}`);
     }
 
   } catch(err) {
@@ -5095,10 +5466,13 @@ async function executeBooking() {
   const yr    = document.getElementById('selYear').value;
   const bukrs = document.getElementById('selBukrs').value;
   const loans = getFilteredLoans().filter(l => {
+    const e = getBsEntry(yr, mi, l.nr);
+    // G-233 (2026-11-25): bei Storno zaehlt der vorhandene Buchungseintrag, nicht der aktuell
+    // neu berechnete Betrag (kann durch spaetere Aenderungen inzwischen 0/abweichend sein).
+    if (_isStorno) return !!(e && e.status === 'ok');
     const v = getAmount(l, mi);
     if(v === null || v === undefined || v <= 0) return false;
-    const e = getBsEntry(yr, mi, l.nr);
-    if(!_isStorno && e && e.status === 'ok') return false;
+    if(e && e.status === 'ok') return false;
     return true;
   });
 
@@ -5109,7 +5483,7 @@ async function executeBooking() {
   const lastDay  = new Date(parseInt(yr), mi + 1, 0);
   const postDate = `${yr}${(mi+1).toString().padStart(2,'0')}${lastDay.getDate().toString().padStart(2,'0')}`;
 
-  let done=0, errors=0, notImplCount=0;
+  let done=0, errors=0, notImplCount=0, periodClosedCount=0;
   const errorMessages = [];
 
   const useSeqPrd = useSeqForBooking();  // App-Regel G-5: aus Login-Session
@@ -5121,6 +5495,12 @@ async function executeBooking() {
     document.getElementById('progressTxt').textContent = `${done+errors+1} / ${loans.length}`;
 
     const hasMirror = !!(loan.ic && loan.ic.mirror);
+    // G-258 (2026-11-27, Nutzer-Fund Darlehen 051): bereits erfolgreich gebuchte DG-Seite in der
+    // Sammelbuchung nicht erneut buchen (Doppelbuchungsschutz) - gilt nicht bei Storno, dort
+    // werden stets beide Seiten angefasst.
+    const _bsMExisting    = !_isStorno ? getBsEntry(yr, mi, loan.nr + '_M') : null;
+    const mirrorAlreadyOk = !_isStorno && !!(_bsMExisting && _bsMExisting.status === 'ok');
+    const mirrorNeedsBooking = hasMirror && !isVV6DgLoan(loan) && !mirrorAlreadyOk;
     const creds = { user: _sapCreds ? _sapCreds.user : SAP_CONN.user, pass: _sapCreds ? _sapCreds.pass : '' };
 
     // ── TEST-MODUS ────────────────────────────────────────────────────────────
@@ -5129,7 +5509,7 @@ async function executeBooking() {
       const fakeA = 'T' + Date.now().toString().slice(-8) + String(done).padStart(2,'0');
       const _sysFl = useSeqPrd ? 'SEQ' : 'SEP';
       setBsEntry(yr, mi, loan.nr,       { status:'ok', docNr: fakeA,      bukrs,                          system:_sysFl });
-      if (hasMirror && !isVV6DgLoan(loan)) setBsEntry(yr, mi, loan.nr+'_M',{ status:'ok', docNr: fakeA+'M',  bukrs: loan.ic.mirror.cocode, system:_sysFl });
+      if (mirrorNeedsBooking) setBsEntry(yr, mi, loan.nr+'_M',{ status:'ok', docNr: fakeA+'M',  bukrs: loan.ic.mirror.cocode, system:_sysFl });
       done++;
       if(pi) pi.className = 'post-item done';
       document.getElementById(`stat-${loan.nr}`).innerHTML = `<span class="badge badge-ok">✓ TEST</span>`;
@@ -5140,8 +5520,15 @@ async function executeBooking() {
 
     // ── REAL-MODUS: Payload für beide IC-Seiten ───────────────────────────────
     // App-Regel Z-6: VV6-DG → kein DG-Payload
-    const icMain   = _buildIcPayload(loan, mi, yr, bukrs, creds, _isStorno, 'main');
-    const icMirror = (hasMirror && !isVV6DgLoan(loan)) ? _buildIcPayload(loan, mi, yr, loan.ic.mirror.cocode, creds, _isStorno, 'mirror') : null;
+    // G-233 (2026-11-25): bei Storno den tatsaechlich gebuchten Betrag aus dem Buchungseintrag
+    // verwenden statt des aktuell neu berechneten Betrags (kann durch spaetere Stammdaten-/
+    // Tranchen-Aenderungen abweichen).
+    const _histEntryDN = _isStorno ? getBsEntry(yr, mi, loan.nr) : null;
+    const _histEntryDG = _isStorno ? getBsEntry(yr, mi, loan.nr + '_M') : null;
+    const _histAmtDN   = (_histEntryDN && _histEntryDN.amount != null) ? _histEntryDN.amount : null;
+    const _histAmtDG   = (_histEntryDG && _histEntryDG.amount != null) ? _histEntryDG.amount : null;
+    const icMain   = _buildIcPayload(loan, mi, yr, bukrs, creds, _isStorno, 'main', _histAmtDN);
+    const icMirror = mirrorNeedsBooking ? _buildIcPayload(loan, mi, yr, loan.ic.mirror.cocode, creds, _isStorno, 'mirror', _histAmtDG) : null;
 
     const makeP = (icData) => ({
       DOCUMENTHEADER: {
@@ -5166,7 +5553,7 @@ async function executeBooking() {
     try {
       const _sysFl = useSeqPrd ? 'SEQ' : 'SEP';
       // App-Regel Z-6: VV6-DG → mirrorOk sofort true (kein DG-Beleg)
-      let mainOk = false, mirrorOk = !hasMirror || isVV6DgLoan(loan);
+      let mainOk = false, mirrorOk = !mirrorNeedsBooking;
 
       // Schritt 1: DG-Seite (Buchungskreis 0435 / mirror) zuerst buchen
       if (icMirror) {
@@ -5175,14 +5562,18 @@ async function executeBooking() {
         if (dataM.status === 'ok') {
           mirrorOk = true;
           const docnrM = dataM.doc_number || dataM.message?.match(/\d{10}/)?.[0] || '–';
-          setBsEntry(yr, mi, loan.nr + '_M', { status:'ok', docNr: docnrM, bukrs: mc, system: _sysFl });
+          // G-233 (2026-11-25): tatsaechlich gebuchten Betrag mitspeichern (fuer korrekte spaetere Storno)
+          setBsEntry(yr, mi, loan.nr + '_M', { status:'ok', docNr: docnrM, bukrs: mc, system: _sysFl, amount: parseFloat(icMirror.amount) });
         } else {
-          const msg = dataM.message || T('Unbekannt');
+          const rawMsgDG = dataM.message || T('Unbekannt');
+          const msg = sapFriendlyMsg(rawMsgDG);
+          const wasPeriodClosedDG = msg !== rawMsgDG && rawMsgDG.includes('is not open for variant');
+          if (wasPeriodClosedDG) periodClosedCount++;
           setBsEntry(yr, mi, loan.nr + '_M', { status:'error', msg: msg.slice(0,300), bukrs: mc });
-          errorMessages.push(`Nr.${loan.nr}(DG): ${msg.slice(0,100)}`);
+          errorMessages.push(`Nr.${loan.nr}(DG): ${msg.slice(0,150)}`);
           errors++;
           if(pi) pi.className = 'post-item error';
-          document.getElementById(`stat-${loan.nr}`).innerHTML = `<span class="badge" style="background:rgba(239,68,68,.15);color:var(--err);border:1px solid rgba(239,68,68,.3)">✗ ${T('DG Fehler')}</span>`;
+          document.getElementById(`stat-${loan.nr}`).innerHTML = `<span class="badge" title="${msg.replace(/"/g,'&quot;')}" style="background:rgba(239,68,68,.15);color:var(--err);border:1px solid rgba(239,68,68,.3)">✗ ${wasPeriodClosedDG ? T('Periode geschlossen') : T('DG Fehler')}</span>`;
           document.getElementById('progressBar').style.width = `${Math.round(((done+errors)/loans.length)*100)}%`;
           updateView();
           continue; // DN-Buchung nicht ausführen wenn DG fehlschlägt
@@ -5190,11 +5581,13 @@ async function executeBooking() {
       }
 
       // Schritt 2: DN-Seite (Buchungskreis VV9/0436/0438 / main) — nur wenn Schritt 1 OK
+      let wasPeriodClosedDN = false;
       const dataA = await postSap(makeP(icMain));
       if (dataA.status === 'ok') {
         mainOk = true;
         const docnr = dataA.doc_number || dataA.message?.match(/\d{10}/)?.[0] || '–';
-        setBsEntry(yr, mi, loan.nr, { status:'ok', docNr: docnr, bukrs, system: _sysFl });
+        // G-233 (2026-11-25): tatsaechlich gebuchten Betrag mitspeichern (fuer korrekte spaetere Storno)
+        setBsEntry(yr, mi, loan.nr, { status:'ok', docNr: docnr, bukrs, system: _sysFl, amount: parseFloat(icMain.amount) });
         // 3W-Audit-Hook: Sammelbuchung DN-Seite dokumentieren (fire-and-forget)
         post3WAudit({
           action_type:  'zinsen_booking',
@@ -5212,9 +5605,12 @@ async function executeBooking() {
         if(!errorMessages.find(m=>m.startsWith('Handler fehlt')))
           errorMessages.push('Handler fehlt: BAPI_ACC_DOCUMENT_POST');
       } else {
-        const msg = dataA.message || 'Unbekannt';
+        const rawMsgDN = dataA.message || 'Unbekannt';
+        const msg = sapFriendlyMsg(rawMsgDN);
+        wasPeriodClosedDN = msg !== rawMsgDN && rawMsgDN.includes('is not open for variant');
+        if (wasPeriodClosedDN) periodClosedCount++;
         setBsEntry(yr, mi, loan.nr, { status:'error', msg: msg.slice(0,300), bukrs });
-        errorMessages.push(`Nr.${loan.nr}(DN): ${msg.slice(0,100)}`);
+        errorMessages.push(`Nr.${loan.nr}(DN): ${msg.slice(0,150)}`);
       }
 
       if (mainOk && mirrorOk) {
@@ -5226,7 +5622,7 @@ async function executeBooking() {
       } else {
         errors++;
         if(pi) pi.className = 'post-item error';
-        document.getElementById(`stat-${loan.nr}`).innerHTML = `<span class="badge" style="background:rgba(239,68,68,.15);color:var(--err);border:1px solid rgba(239,68,68,.3)">✗ ${T('Fehler')}</span>`;
+        document.getElementById(`stat-${loan.nr}`).innerHTML = `<span class="badge" style="background:rgba(239,68,68,.15);color:var(--err);border:1px solid rgba(239,68,68,.3)">✗ ${wasPeriodClosedDN ? T('Periode geschlossen') : T('Fehler')}</span>`;
       }
     } catch(e) {
       errors++;
@@ -5255,6 +5651,13 @@ async function executeBooking() {
        <div style="background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.3);border-radius:8px;padding:10px 14px;font-size:12px;color:#f59e0b;margin-bottom:8px">
          <strong>⚠ ${T('Bridge-Handler nicht gefunden')}</strong><br>
          ${T('Bridge neu starten:')} <code>Bridge starten.bat</code>
+       </div>
+       <button class="btn-nav" onclick="closeBookingModal()">${T('Schließen')}</button>`
+    : periodClosedCount === errors && errors > 0
+    ? `${errDetail}
+       <div style="background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.3);border-radius:8px;padding:10px 14px;font-size:12px;color:var(--err);margin-bottom:8px;text-align:left">
+         <strong>⚠ ${T('Buchungsperiode in SAP geschlossen')}</strong><br>
+         ${T('Alle fehlgeschlagenen Buchungen betreffen eine in SAP bereits geschlossene Periode - Buchen ist hier nicht mehr möglich. Bitte Periode in SAP (OB52) öffnen oder einen anderen Monat buchen.')}
        </div>
        <button class="btn-nav" onclick="closeBookingModal()">${T('Schließen')}</button>`
     : `${errDetail}
@@ -5501,6 +5904,7 @@ updateConfigBar();
 checkBridgeZinsen();
 setInterval(checkBridgeZinsen, 30000);
 if(location.hash === '#schnittstelle') switchTab('schnittstelle');
+if(location.hash === '#darlehenUebersicht') switchTab('darlehenUebersicht');
 
 // ═══════════════════════════════════════════════════════════
 // ═══════════════════════════════════════════════════════════
@@ -5555,6 +5959,7 @@ function _renderCalcPanel() {
       const k = overrideKey(loan.nr, mi);
       if (k in overrides) return '<span style="color:#f59e0b;font-weight:600;">UI</span>';
     }
+    if (loan.disbursements && loan.disbursements.length && loan.rate) return '<span style="color:#f472b6;">Z-5-T</span>';
     if (usesFlatMonthly(loan, yr, mi)) return '<span style="color:#818cf8;">Z-5-F</span>';
     if (loan.monthly && loan.monthly[mi] != null) return '<span style="color:#10b981;">mtl.</span>';
     if (loan.amount && loan.rate)                 return '<span style="color:#60a5fa;">Z-5-R</span>';
@@ -5585,18 +5990,513 @@ function _renderCalcPanel() {
     `<span style="color:#818cf8;">Z-5-F</span> = ${T('Flat (Betrag×Zins/12)')} &nbsp;`+
     `<span style="color:#60a5fa;">Z-5-R</span> = ${T('Restschuld×Zins/360×Tage')} &nbsp;`+
     `<span style="color:#10b981;">mtl.</span> = ${T('Stammdaten-Betrag')} &nbsp;`+
+    `<span style="color:#f472b6;">Z-5-T</span> = ${T('Tranchen (Mehrfach-Auszahlung)')} &nbsp;`+
     `<span style="color:#f59e0b;font-weight:600;">UI</span> = ${T('Manuell')}`;
+}
+
+// ═══════════════════════════════════════════════════════════
+//  G-235 (2026-11-25): VOLLSTÄNDIGE ZINS-KALKULATIONSTABELLE JE DARLEHEN
+//  (gesamte Laufzeit, Tranchen-/Rückzahlungs-Zeilen + Monatsende, Excel/PDF-Export)
+// ═══════════════════════════════════════════════════════════
+
+/** Zerlegt "TT.MM.JJJJ" in ein Date-Objekt (lokale Zeit, keine Zeitzone). */
+/** G-237 (2026-11-25): YCONN-Logo als Data-URI fuer PDF/Excel-Export (keine externe Datei-
+ *  Abhaengigkeit noetig - funktioniert zuverlaessig auch im per document.write() erzeugten
+ *  Druck-Fenster, wo relative Pfade nicht aufgeloest werden koennen). */
+const YCONN_LOGO_B64 = "iVBORw0KGgoAAAANSUhEUgAAAKAAAACgCAIAAAAErfB6AAAWfmNhQlgAABZ+anVtYgAAAB5qdW1kYzJwYQARABCAAACqADibcQNjMnBhAAAAFlhqdW1iAAAAR2p1bWRjMm1hABEAEIAAAKoAOJtxA3VybjpjMnBhOjEwODk3MWYwLTA5MDYtNDVmNC05MzcyLTI4ZWI0ZjYwZmM1NAAAAAOTanVtYgAAAClqdW1kYzJhcwARABCAAACqADibcQNjMnBhLmFzc2VydGlvbnMAAAAAuGp1bWIAAABEanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5pbmdyZWRpZW50LnYzAAAAABhjMnNoPiaC/9aQjTir6eK/KAlnUAAAAGxjYm9yo2lkYzpmb3JtYXRpaW1hZ2UvcG5namluc3RhbmNlSUR4LHhtcDppaWQ6MDJiNGRhZTMtNTA4ZC00NjEyLWE5MWYtNGZmMGZhNzJiZTg0bHJlbGF0aW9uc2hpcGhwYXJlbnRPZgAAAeJqdW1iAAAAQWp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuYWN0aW9ucy52MgAAAAAYYzJzaNlJ+sx9AgD7T2J/z9qH62YAAAGZY2JvcqJnYWN0aW9uc4KiZmFjdGlvbmtjMnBhLm9wZW5lZGpwYXJhbWV0ZXJzoWtpbmdyZWRpZW50c4GiY3VybHgtc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5pbmdyZWRpZW50LnYzZGhhc2hYIHdt1OEXM8a1ICvoyWVImJQQ/Y99+Fg148DWUedsX9qUpGZhY3Rpb254HWNvbS5hbnRocm9waWMuY2xhdWRlLnByb3ZpZGVkanBhcmFtZXRlcnOheB9jb20uYW50aHJvcGljLm9yaWdpbi1jb25maWRlbmNlZ3Vua25vd25rZGVzY3JpcHRpb254ZkNsYXVkZSBwcm92aWRlZCB0aGlzIGZpbGUgYXQgdGhlIHJlcXVlc3Qgb2YgYSB1c2VyIGFuZCBtYXkgaGF2ZSBjcmVhdGVkIG9yIG1vZGlmaWVkIHRoZSBmaWxlIGNvbnRlbnRzLm1zb2Z0d2FyZUFnZW50oWRuYW1lZkNsYXVkZXJhbGxBY3Rpb25zSW5jbHVkZWT1AAAAyGp1bWIAAABAanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5oYXNoLmRhdGEAAAAAGGMyc2jKorjvrulCcKKmgBcZT4cVAAAAgGNib3KlY2FsZ2ZzaGEyNTZjcGFkTQAAAAAAAAAAAAAAAABkaGFzaFggdRXDoASaG/xfyYWkNCN1JPiPds7Pj3U4IzTJzssBoqpkbmFtZW5qdW1iZiBtYW5pZmVzdGpleGNsdXNpb25zgaJlc3RhcnQYIWZsZW5ndGgZFooAAAI+anVtYgAAACdqdW1kYzJjbAARABCAAACqADibcQNjMnBhLmNsYWltLnYyAAAAAg9jYm9ypWNhbGdmc2hhMjU2aXNpZ25hdHVyZXhNc2VsZiNqdW1iZj0vYzJwYS91cm46YzJwYToxMDg5NzFmMC0wOTA2LTQ1ZjQtOTM3Mi0yOGViNGY2MGZjNTQvYzJwYS5zaWduYXR1cmVqaW5zdGFuY2VJRHgseG1wOmlpZDphYmQyNTQ3MS1mZGEzLTQ3ODctOGFlMi1lZGUyNTcxNmYwZDFyY3JlYXRlZF9hc3NlcnRpb25zg6JjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFggd23U4RczxrUgK+jJZUiYlBD9j334WDXjwNZR52xf2pSiY3VybHgqc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5hY3Rpb25zLnYyZGhhc2hYIO8yjMB2OkgQ5PowUK1KfxLlLT/otY9NHJAloX4C3qw9omN1cmx4KXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaGFzaC5kYXRhZGhhc2hYIORaTpLS6YuujgaOZQMGLkqYezAy7MKZfsQwJhHqZb+RdGNsYWltX2dlbmVyYXRvcl9pbmZvo2RuYW1lb0FudGhyb3BpYyBGaWxlc2d2ZXJzaW9uZTEuMC4wa3NwZWNWZXJzaW9uZTIuNC4wAAAQOGp1bWIAAAAoanVtZGMyY3MAEQAQgAAAqgA4m3EDYzJwYS5zaWduYXR1cmUAAAAQCGNib3LShFkCEqIBJhghWQIKMIICBjCCAY2gAwIBAgIUQOWgCu7COdC+uIP6BkIFPWdVEwAwCgYIKoZIzj0EAwMwSTEXMBUGA1UEChMOQW50aHJvcGljLCBQQkMxLjAsBgNVBAMTJUFudGhyb3BpYyBDb250ZW50IENyZWRlbnRpYWxzIFJvb3QgQ0EwHhcNMjYwODA3MTg0MzU2WhcNMjgwODA2MTk0MzU2WjBEMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEpMCcGA1UEAxMgQW50aHJvcGljIENsYXVkZSBDb250ZW50IFNpZ25pbmcwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAASYegpry1AYBRTVNL1CpTlbROnY3dey+UrsF9C3phYrATN3ZHf93Mo8RQN0KOUuOn19P4oWNFWe5n2/She9N7eTo1gwVjAOBgNVHQ8BAf8EBAMCB4AwFQYDVR0lBA4wDAYKKwYBBAGD6F4CATAMBgNVHRMBAf8EAjAAMB8GA1UdIwQYMBaAFM5R4gSBTmRbI/jjxM+aPpzB11zCMAoGCCqGSM49BAMDA2cAMGQCMDFzHRSeAXrSy1WOzkbhPZ6Km2wGTmZ/2gK18k8BQGXyqz88Rdrz6CTX9flAnYNVxgIwcF9c3fVhqmJKpi+UhasNUMko69cyX6STPfta3Q8EjyzDjzoyrol46FP6VFHhvUcJoWNwYWRZDZ4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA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eNN37z19pHaqbnyi1fuJ8YHPcX2/y3MOs5QSwJQpU84//9sLFy5stVqxUnH3ryiKtNarVq2aNm1aMtlCpMoyJ5100kMPPTQ8PBxFUfldyX/DMBoeHn7kkUc++clPkhEWep4P4Ctf+Uq70xkeHh4fby1duvTAAw8E4Pk+OUNHRERSegB+97vfaa211r/61a8AeJ4HQEr52GOPtdvt4eHhsbGxCy64IPlTEc0QgUhICWD33XdXSsVxPDQ0NHv27OShrD6S5amxOkXCcs2saLay5aTTqNKOH0l6ACZ/5YfbLuJ5D3Q2+0c0/x/R5nd3ggX7FXOcfJKQAOTgVgOffGPSaTzpU9HAx8PBU7n/PX+ipDkSUTI3O++086JFi5JDVWvNb+FrfHx8+vTpyVAKKZvN5h//+MfkT4mV3siXUulH3HLrrT09PUKQECKZmB//+MfMHEdx/imHHvr+bNrIYrZmE3zdddcnL/71r3+dT7DneS+++GLyOFppZj7rrLMA+L5vDq/MJji5wujo6KxZs7IJThcBUbkhaPf5BkSpnxZXg0RGl3qjMw+zViTlmm9/dvVvf0vNwGtpGgWP+xPP/KO36VZQMUTS6llCK9ncZMqhtzT8qf5YFITc3/DlojuH/vZhTntWEjNPnz795ltunjt3bqvVThZeu91utVrtdrvVbrdarVar3Wq381+OjY11Op3HH398aGiIhACglfrRD3909NFHd9odZggh4jgebyVvsr5a7XYURUIQgDAMD33f+37+859rXbgOURgxs2attQ47YaPRuOGGPx199NFxHHueZ8i/GIwKTpeLVso845OVqpRKdudFF1104oknRlHk+x5SPRPr4EhWtxu+skFKJIPL2r1BuwebqwGmbtRorugVT2lbAyFWn/txIQcm7vm+eHXIke6vTen9ws2vnrePGllNwmMdi6Bv2vtuqvdsweMRmEh64dJ/rr/7aOgQJABNJLXW55577qabbtputxuN+iOPPHLhhRc+9+xzsYrtJiF5bE/MEIKWL1/earU8z4vjeNdddzvpEydFYRjUgg0b1p933nl33nlnq9UiIQz5qTQ6933/ne985/nnnz84ONhpd44//vjf/OaqO+/8m+/X4jgmkfrxQoigFkRRLKW87rrrTjrppKuuusrz/TiKnVarREQWAgjz9wSSvlRKqVhd8csr1q5bd+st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";
+
+function _lcdParseDMY(s) {
+  const p = (s || '').split('.').map(Number);
+  return (p.length === 3 && !isNaN(p[0]) && !isNaN(p[1]) && !isNaN(p[2])) ? new Date(p[2], p[1] - 1, p[0]) : null;
+}
+
+/**
+ * Baut die taggenaue Amortisations-/Zinstabelle für ein Darlehen über die GESAMTE Laufzeit
+ * (loan.start bis loan.end), analog zum vom Nutzer vorgegebenen Excel-Modell:
+ * eine Zeile je Auszahlungs-/Rückzahlungstag (Tranchen) + eine Zeile je Monatsende dazwischen,
+ * letzte Zeile = Laufzeitende (anteilig). Spalten je Zeile:
+ *   beginnLoan      = Saldo NACH einer etwaigen Auszahlung dieser Zeile (vor Rückzahlung dieser Zeile)
+ *   repayment       = Rückzahlungsbetrag dieser Zeile (0 wenn keine)
+ *   interest        = taggenauer Zins für den Zeitraum seit der letzten Zeile (Z-5-R/Z-5-T-Basis: ×rate/100/360)
+ *   totalRepayment  = Restsaldo NACH dieser Zeile (beginnLoan − repayment) = "Beginn Loan" der nächsten Zeile
+ * Hat das Darlehen keine Tranchen (loan.disbursements leer), wird der volle Betrag als eine
+ * einzelne "Auszahlung" am Laufzeit-Start behandelt - das Modell ist dann identisch zur
+ * bisherigen einmaligen Auszahlung.
+ */
+function buildLoanAmortizationSchedule(loan) {
+  const startDate = _lcdParseDMY(loan.start);
+  if (!startDate) return [];
+  const endDate = loan.end ? _lcdParseDMY(loan.end) : new Date(startDate.getFullYear() + 5, 11, 31);
+  const rate = loan.rate || 0;
+
+  // Ereignisse (Auszahlungen/Rückzahlungen) nach Kalendertag gruppieren.
+  // G-235-Fix (2026-11-25): bei Darlehen OHNE Tranchen wird der volle Betrag NICHT als
+  // "Ereignis" am Starttag gefuehrt (das wuerde unnoetig eine eigene Zeile fuer den 1. Tag
+  // erzwingen, selbst wenn sich der Saldo im restlichen Monat gar nicht aendert) - stattdessen
+  // wird der Anfangssaldo direkt vor der Schleife gesetzt. Echte Tranchen (loan.disbursements)
+  // UND Rückzahlungen bleiben weiterhin eigene Ereignis-Zeilen, da dort der Saldo sich
+  // tatsächlich mitten im Zeitraum ändert.
+  let principal = 0;
+  if (!(loan.disbursements && loan.disbursements.length)) {
+    principal = loan.amount || 0;
+  }
+  const eventsByTime = {};
+  function addEvent(d, delta) {
+    if (!d) return;
+    const key = d.getTime();
+    if (!eventsByTime[key]) eventsByTime[key] = { disb: 0, repay: 0 };
+    if (delta >= 0) eventsByTime[key].disb += delta; else eventsByTime[key].repay += -delta;
+  }
+  if (loan.disbursements && loan.disbursements.length) {
+    loan.disbursements.forEach(function(d) {
+      const betrag = parseFloat(d.betrag) || 0;
+      const dt = _lcdParseDMY(d.date);
+      if (dt && betrag) addEvent(dt, betrag);
+    });
+  }
+  try {
+    const repays = JSON.parse(localStorage.getItem('yconn_repayments') || '{}');
+    (repays[loan.nr] || []).forEach(function(e) {
+      if ((e.ccy || loan.curr) === loan.curr) {
+        const betrag = parseFloat(e.betrag) || 0;
+        if (betrag && e.date) addEvent(new Date(e.date), -betrag);
+      }
+    });
+  } catch (err) { /* keine Rückzahlungen vorhanden */ }
+
+  const rows = [];
+  let segInterest = 0, segRepayment = 0, segDays = 0;
+  let cur = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate());
+
+  while (cur.getTime() <= endDate.getTime()) {
+    const ev = eventsByTime[cur.getTime()];
+    let hadEvent = false;
+    if (ev && ev.disb) { principal += ev.disb; hadEvent = true; }
+    const beginnLoanForRow = principal; // vor Abzug einer etwaigen Rückzahlung DIESER Zeile
+    if (ev && ev.repay) { principal -= ev.repay; segRepayment += ev.repay; hadEvent = true; }
+    segInterest += Math.max(0, principal) * rate / 100 / 360;
+    segDays++; // G-237 (2026-11-25): Tageszähler je Zeile - fürs Excel-Formel-Audit (Beginn Loan × Zins/360 × Tage)
+
+    const nextDay    = new Date(cur.getFullYear(), cur.getMonth(), cur.getDate() + 1);
+    const isTermEnd  = cur.getTime() === endDate.getTime();
+    const isMonthEnd = nextDay.getMonth() !== cur.getMonth();
+
+    if (hadEvent || isMonthEnd || isTermEnd) {
+      rows.push({
+        date: new Date(cur),
+        beginnLoan: Math.round(beginnLoanForRow * 100) / 100,
+        repayment: Math.round(segRepayment * 100) / 100,
+        interest: Math.round(segInterest * 100) / 100,
+        totalRepayment: Math.round((beginnLoanForRow - segRepayment) * 100) / 100,
+        days: segDays
+      });
+      segInterest = 0; segRepayment = 0; segDays = 0;
+    }
+    cur = nextDay;
+  }
+  return rows;
+}
+
+let _lcdLoanNr = null;
+
+function openLoanCalcDetail() {
+  const loan = getAllLoans().find(function(l) { return l.nr === _calcLoanNr; });
+  if (!loan) { alert(T('Kein Darlehen ausgewählt.')); return; }
+  _lcdLoanNr = loan.nr;
+  _renderLoanCalcDetail(loan);
+  document.getElementById('loanCalcDetailModal').classList.add('active');
+}
+
+/** G-236 (2026-11-25): Export-Daten (Zeilen + Jahres-Subtotale) fuer ein Darlehen aufbauen -
+ *  ausgelagert, damit sowohl das Zinsplan-Panel (mit Vorschau) als auch die direkten
+ *  Export-Icons in der Darlehen-Uebersicht (ohne Vorschau) dieselbe Logik nutzen. */
+function _lcdBuildExportData(loan) {
+  const rows = buildLoanAmortizationSchedule(loan);
+  const yearTotals = {};
+  rows.forEach(function(r) { const y = r.date.getFullYear(); yearTotals[y] = (yearTotals[y] || 0) + r.interest; });
+  let grandTotal = 0;
+  Object.keys(yearTotals).forEach(function(y) { grandTotal += yearTotals[y]; });
+  return { loan: loan, rows: rows, yearTotals: yearTotals, grandTotal: grandTotal };
+}
+
+function _renderLoanCalcDetail(loan) {
+  const fmt  = function(n) { return Number(n).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+  const _data = _lcdBuildExportData(loan);
+  const rows = _data.rows, yearTotals = _data.yearTotals;
+
+  document.getElementById('lcdTitle').textContent =
+    `📄 ${T('Zins-Kalkulation')} – Nr. ${loan.nr} (${loan.company || loan.cocode})`;
+
+  const lenderName = (loan.ic && loan.ic.mirror && loan.ic.mirror.company) || loan.company || '–';
+  const borrowerName = loan.company || loan.cocode || '–';
+  document.getElementById('lcdMeta').innerHTML = [
+    ['Loan Lender', lenderName],
+    ['Loan Borrower', borrowerName],
+    [T('Loan Nr.'), loan.nr],
+    [T('Loan'), fmt(loan.amount) + ' ' + loan.curr],
+    [T('Interest Rate'), (loan.rate || 0).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 3 }) + ' %'],
+    [T('Beginn'), loan.start || '–'],
+    [T('End'), loan.end || '–'],
+    [T('Method'), '360'],
+  ].map(function(r) {
+    return `<div><span style="color:var(--muted)">${r[0]}</span><br><strong>${r[1]}</strong></div>`;
+  }).join('');
+
+  const dfmt = function(d) { return String(d.getDate()).padStart(2, '0') + '.' + String(d.getMonth() + 1).padStart(2, '0') + '.' + d.getFullYear(); };
+
+  const bodyHtml = rows.map(function(r, i) {
+    const y = r.date.getFullYear();
+    const isLastOfYear = (i === rows.length - 1) || (rows[i + 1].date.getFullYear() !== y);
+    const totalInterestCell = isLastOfYear ? fmt(yearTotals[y]) : '';
+    return `<tr style="border-bottom:1px solid var(--border);">
+      <td style="padding:4px 8px;">${dfmt(r.date)}</td>
+      <td style="padding:4px 8px;text-align:right;font-variant-numeric:tabular-nums;">${fmt(r.beginnLoan)}</td>
+      <td style="padding:4px 8px;text-align:right;font-variant-numeric:tabular-nums;">${r.repayment ? fmt(r.repayment) : '0'}</td>
+      <td style="padding:4px 8px;text-align:right;font-variant-numeric:tabular-nums;color:#f472b6;">${fmt(r.interest)}</td>
+      <td style="padding:4px 8px;text-align:right;font-variant-numeric:tabular-nums;">${fmt(r.totalRepayment)}</td>
+      <td style="padding:4px 8px;text-align:right;font-variant-numeric:tabular-nums;font-weight:700;">${totalInterestCell}</td>
+    </tr>`;
+  }).join('');
+
+  document.getElementById('lcdBody').innerHTML = bodyHtml || `<tr><td colspan="6" style="padding:12px;text-align:center;color:var(--muted);">${T('Keine Daten (Laufzeit von/Betrag fehlt).')}</td></tr>`;
+
+  // Daten für Export zwischenspeichern (vermeidet doppelte Berechnung)
+  _lcdCache = _data;
+}
+
+let _lcdCache = null;
+
+/**
+ * G-237 (2026-11-25, Nutzer-Wunsch): Professioneller Excel-Export mit YCONN-Logo, Branding-Farben
+ * UND echten Excel-FORMELN (nicht nur statische Werte) - per ExcelJS, da die bestehende SheetJS-
+ * Community-Version (xlsx.full.min.js) keine Zell-Formatierung (Farben/Schrift/Rahmen) schreiben
+ * kann. Formel-Logik je Zeile: Interest = Beginn Loan × Zinssatz% / 100 / 360 × Tage (App-Regel Z-5-R),
+ * Total Repayment = Beginn Loan − Repayment. Der Zinssatz wird aus einer einzigen Kopfzelle (B9)
+ * referenziert, sodass eine Änderung dort automatisch die ganze Tabelle neu berechnet.
+ */
+async function exportLoanCalcXlsx(data) {
+  data = data || _lcdCache;
+  if (!data) return;
+  const loan = data.loan, rows = data.rows, yearTotals = data.yearTotals;
+
+  if (typeof ExcelJS === 'undefined') {
+    _exportLoanCalcXlsxFallback(data);
+    return;
+  }
+
+  const DARK = 'FF0F172A', ACCENT = 'FF2563EB', RED = 'FFDC2626', LIGHTGRAY = 'FFF8FAFC', YEARFILL = 'FFE0E7FF', MUTED = 'FF64748B';
+
+  const wb = new ExcelJS.Workbook();
+  wb.creator = 'YCONN';
+  wb.created = new Date();
+  const sheetName = ('Zinskalkulation ' + loan.nr).slice(0, 31);
+  const ws = wb.addWorksheet(sheetName, { views: [{ state: 'frozen', ySplit: 14 }] });
+  ws.columns = [{ width: 14 }, { width: 18 }, { width: 14 }, { width: 14 }, { width: 18 }, { width: 16 }, { width: 8 }];
+
+  // ── Logo + Titel ─────────────────────────────────────────────────────────
+  // G-238 (2026-11-25, Nutzer-Wunsch): Logo doppelt so gross wie zuvor (78->184px),
+  // exakt die Groesse, die in den anderen YCONN-Modulen mit Excel-Export etabliert ist
+  // (customer-overdue.html, us-tariff-verrechnung.html: ext 184x184, colOff/rowOff +
+  // editAs:'oneCell' gegen Verzerrung bei Spalten/Zeilen-Resize). Zeilenhoehen 1-4 unten
+  // entsprechend vergroessert, damit das Logo nicht in den Kopfdaten-Block (ab Zeile 5)
+  // hineinragt.
+  try {
+    const imgId = wb.addImage({ base64: 'data:image/png;base64,' + YCONN_LOGO_B64, extension: 'png' });
+    ws.addImage(imgId, { tl: { col: 0, row: 0, colOff: 76200, rowOff: 76200 }, ext: { width: 184, height: 184 }, editAs: 'oneCell' });
+  } catch (e) { /* Logo optional - Export funktioniert auch ohne */ }
+  ws.getRow(1).height = 44;
+  ws.getRow(2).height = 38;
+  ws.getRow(3).height = 36;
+  ws.getRow(4).height = 38;
+
+  ws.mergeCells('C1:G1');
+  ws.getCell('C1').value = 'YCONN — Zins-Kalkulation';
+  ws.getCell('C1').font = { bold: true, size: 16, color: { argb: DARK } };
+
+  ws.mergeCells('C2:G2');
+  const lenderName   = (loan.ic && loan.ic.mirror && loan.ic.mirror.company) || loan.company || '–';
+  const borrowerName = loan.company || loan.cocode || '–';
+  ws.getCell('C2').value = `Darlehen Nr. ${loan.nr} · ${borrowerName} · ${loan.curr}`;
+  ws.getCell('C2').font = { size: 11, color: { argb: MUTED } };
+
+  ws.mergeCells('C3:G3');
+  ws.getCell('C3').value = 'Erstellt am ' + new Date().toLocaleString('de-DE');
+  ws.getCell('C3').font = { size: 9, italic: true, color: { argb: 'FF94A3B8' } };
+
+  // ── Kopfdaten-Block (Darlehen-Stammdaten) ───────────────────────────────
+  function lbl(addr, text) { const c = ws.getCell(addr); c.value = text; c.font = { bold: true, size: 10 }; }
+  lbl('A5', 'Loan Lender');   ws.mergeCells('B5:C5'); ws.getCell('B5').value = lenderName;
+  lbl('D5', 'Loan Nr.');      ws.getCell('E5').value = loan.nr; ws.getCell('E5').font = { bold: true };
+  lbl('A6', 'Loan Borrower'); ws.mergeCells('B6:C6'); ws.getCell('B6').value = borrowerName;
+
+  lbl('A8', 'Loan');
+  const amountCell = ws.getCell('B8');
+  amountCell.value = loan.amount || 0;
+  amountCell.numFmt = '#,##0.00';
+  amountCell.font = { bold: true, size: 12, color: { argb: RED } };
+  ws.getCell('C8').value = loan.curr; ws.getCell('C8').font = { bold: true };
+
+  lbl('A9', 'Interest Rate');
+  const rateCell = ws.getCell('B9');
+  rateCell.value = loan.rate || 0;
+  rateCell.numFmt = '0.000"%"';
+
+  lbl('A10', 'Beginn'); ws.getCell('B10').value = loan.start || '–';
+  lbl('A11', 'End');    ws.getCell('B11').value = loan.end   || '–';
+  lbl('A12', 'Method'); ws.getCell('B12').value = 360;
+
+  // ── Tabellenkopf ─────────────────────────────────────────────────────────
+  const HEADER_ROW = 14;
+  const headers = ['Month', 'Beginn Loan ' + loan.curr, 'Repayment ' + loan.curr, 'Interest ' + loan.curr, 'Total Repayment ' + loan.curr, 'Total Interest', 'Tage'];
+  headers.forEach(function(h, i) {
+    const c = ws.getCell(HEADER_ROW, i + 1);
+    c.value = h;
+    c.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+    c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: DARK } };
+    c.alignment = { vertical: 'middle', horizontal: i === 0 ? 'left' : 'right' };
+  });
+
+  // ── Datenzeilen mit ECHTEN FORMELN (Interest, Total Repayment, Jahres-Subtotal) ──
+  const RATE_REF = '$B$9';
+  let firstRowOfYear = HEADER_ROW + 1;
+  rows.forEach(function(r, i) {
+    const excelRow  = HEADER_ROW + 1 + i;
+    const y          = r.date.getFullYear();
+    const isLastOfYear = (i === rows.length - 1) || (rows[i + 1].date.getFullYear() !== y);
+    const row = ws.getRow(excelRow);
+
+    row.getCell(1).value  = r.date;            row.getCell(1).numFmt = 'dd.mm.yyyy';
+    // G-239 (2026-11-25, Nutzer-Wunsch): "Beginn Loan" mit "Total Repayment" der Vorzeile
+    // per FORMEL verknuepfen (B{n} = E{n-1}), statt nur statischem Wert - Nutzer-Screenshot
+    // zeigte genau dieses Muster (=E15 in B16). Ausnahme: die erste Zeile (kein Vorgaenger)
+    // UND jede Zeile, die mit einer Tranchen-Auszahlung beginnt (Beginn Loan springt dann
+    // durch neu einbezahltes Kapital nach oben und ist NICHT aus der Total-Repayment-Spalte
+    // der Vorzeile ableitbar) - dort bleibt der statische Wert stehen, sonst waere die Formel
+    // schlicht falsch.
+    if (i === 0) {
+      row.getCell(2).value = r.beginnLoan;
+    } else {
+      const prevTotalRepayment = rows[i - 1].totalRepayment;
+      const isContinuous = Math.abs(prevTotalRepayment - r.beginnLoan) < 0.01;
+      row.getCell(2).value = isContinuous ? { formula: `E${excelRow - 1}` } : r.beginnLoan;
+    }
+    row.getCell(2).numFmt = '#,##0.00';
+    row.getCell(3).value  = r.repayment;        row.getCell(3).numFmt = '#,##0.00';
+    row.getCell(4).value  = { formula: `B${excelRow}*${RATE_REF}/100/360*G${excelRow}` }; row.getCell(4).numFmt = '#,##0.00';
+    row.getCell(5).value  = { formula: `B${excelRow}-C${excelRow}` };                      row.getCell(5).numFmt = '#,##0.00';
+    row.getCell(7).value  = r.days;
+
+    if (isLastOfYear) {
+      row.getCell(6).value  = { formula: `SUM(D${firstRowOfYear}:D${excelRow})` };
+      row.getCell(6).numFmt = '#,##0.00';
+      row.getCell(6).font   = { bold: true, color: { argb: ACCENT } };
+      row.eachCell({ includeEmpty: true }, function(c, col) { if (col <= 7) c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: YEARFILL } }; });
+      firstRowOfYear = excelRow + 1;
+    } else if (i % 2 === 1) {
+      row.eachCell({ includeEmpty: true }, function(c, col) { if (col <= 7) c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: LIGHTGRAY } }; });
+    }
+    for (let col = 2; col <= 5; col++) row.getCell(col).alignment = { horizontal: 'right' };
+    row.getCell(7).alignment = { horizontal: 'right' };
+    row.eachCell({ includeEmpty: true }, function(c, col) { if (col <= 7) c.border = { bottom: { style: 'hair', color: { argb: 'FFE5E7EB' } } }; });
+  });
+
+  // ── Gesamtsumme (Formel über die gesamte Interest-Spalte) ───────────────
+  const lastDataRow = HEADER_ROW + rows.length;
+  const totalRow     = lastDataRow + 2;
+  ws.getCell('A' + totalRow).value = 'Gesamtsumme Zinsen';
+  ws.getCell('A' + totalRow).font  = { bold: true, size: 12 };
+  ws.getCell('A' + totalRow).border = { top: { style: 'double', color: { argb: DARK } } };
+  const grandCell = ws.getCell('D' + totalRow);
+  grandCell.value  = { formula: `SUM(D${HEADER_ROW + 1}:D${lastDataRow})` };
+  grandCell.numFmt = '#,##0.00';
+  grandCell.font   = { bold: true, size: 12, color: { argb: ACCENT } };
+  grandCell.border = { top: { style: 'double', color: { argb: DARK } } };
+  grandCell.alignment = { horizontal: 'right' };
+
+  const buf  = await wb.xlsx.writeBuffer();
+  const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement('a');
+  a.href = url;
+  a.download = `Zinskalkulation_Nr${loan.nr}_${new Date().toISOString().slice(0, 10)}.xlsx`;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  setTimeout(function() { URL.revokeObjectURL(url); }, 2000);
+}
+
+/** Fallback ohne ExcelJS (z.B. CDN nicht erreichbar) - einfache, unformatierte Tabelle
+ *  über die bereits vorhandene SheetJS-Bibliothek, damit der Export nie ganz ausfällt. */
+function _exportLoanCalcXlsxFallback(data) {
+  const loan = data.loan, rows = data.rows, yearTotals = data.yearTotals;
+  const dfmt = function(d) { return String(d.getDate()).padStart(2, '0') + '.' + String(d.getMonth() + 1).padStart(2, '0') + '.' + d.getFullYear(); };
+  const header1 = ['Loan Lender', (loan.ic && loan.ic.mirror && loan.ic.mirror.company) || loan.company || '', '', '', 'Loan Nr.', loan.nr];
+  const header2 = ['Loan Borrower', loan.company || loan.cocode || ''];
+  const header3 = ['Loan', loan.amount || 0, loan.curr];
+  const header4 = ['Interest Rate', loan.rate || 0];
+  const header5 = ['Beginn', loan.start || ''];
+  const header6 = ['End', loan.end || ''];
+  const header7 = ['Method', 360];
+  const colHeader = ['Month', 'Beginn Loan ' + loan.curr, 'Repayment ' + loan.curr, 'Interest ' + loan.curr, 'Total Repayment ' + loan.curr, 'Total Interest'];
+  const dataRows = rows.map(function(r, i) {
+    const y = r.date.getFullYear();
+    const isLastOfYear = (i === rows.length - 1) || (rows[i + 1].date.getFullYear() !== y);
+    return [dfmt(r.date), r.beginnLoan, r.repayment, r.interest, r.totalRepayment, isLastOfYear ? Math.round(yearTotals[y] * 100) / 100 : ''];
+  });
+  if (typeof XLSX === 'undefined') { alert(T('Excel-Export-Bibliothek nicht verfügbar (kein Internetzugang?).')); return; }
+  const wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.aoa_to_sheet([header1, header2, [], header3, header4, header5, header6, header7, [], colHeader, ...dataRows]);
+  ws['!cols'] = [{ wch: 14 }, { wch: 16 }, { wch: 14 }, { wch: 14 }, { wch: 18 }, { wch: 14 }];
+  XLSX.utils.book_append_sheet(wb, ws, T('Zinskalkulation') + ' ' + loan.nr);
+  XLSX.writeFile(wb, `Zinskalkulation_Nr${loan.nr}_${new Date().toISOString().slice(0, 10)}.xlsx`);
+}
+
+/**
+ * G-237 (2026-11-25): Professioneller PDF-Export mit YCONN-Branding (Logo, Farben, Kopf-/Fußzeile)
+ * über die native Browser-Druckfunktion (Drucken → Als PDF speichern) - keine zusätzliche
+ * PDF-Bibliothek nötig, druckt zuverlässig im A4-Format.
+ */
+function exportLoanCalcPdf(data) {
+  data = data || _lcdCache;
+  if (!data) return;
+  const loan = data.loan, rows = data.rows, yearTotals = data.yearTotals;
+  const fmt  = function(n) { return Number(n).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+  const dfmt = function(d) { return String(d.getDate()).padStart(2, '0') + '.' + String(d.getMonth() + 1).padStart(2, '0') + '.' + d.getFullYear(); };
+  const lenderName   = (loan.ic && loan.ic.mirror && loan.ic.mirror.company) || loan.company || '–';
+  const borrowerName = loan.company || loan.cocode || '–';
+
+  let grandTotal = 0;
+  Object.keys(yearTotals).forEach(function(y) { grandTotal += yearTotals[y]; });
+
+  const rowsHtml = rows.map(function(r, i) {
+    const y = r.date.getFullYear();
+    const isLastOfYear = (i === rows.length - 1) || (rows[i + 1].date.getFullYear() !== y);
+    return `<tr class="${isLastOfYear ? 'yearend' : (i % 2 === 1 ? 'alt' : '')}">
+      <td>${dfmt(r.date)}</td>
+      <td class="num">${fmt(r.beginnLoan)}</td>
+      <td class="num">${r.repayment ? fmt(r.repayment) : '0'}</td>
+      <td class="num accent">${fmt(r.interest)}</td>
+      <td class="num">${fmt(r.totalRepayment)}</td>
+      <td class="num bold">${isLastOfYear ? fmt(yearTotals[y]) : ''}</td>
+    </tr>`;
+  }).join('');
+
+  const genDate = new Date().toLocaleString('de-DE');
+
+  const html = `<!doctype html><html><head><meta charset="utf-8"><title>Zinskalkulation Nr.${loan.nr}</title>
+  <style>
+    @page { size: A4; margin: 16mm 14mm; }
+    * { box-sizing: border-box; }
+    body{font-family:'Segoe UI',Arial,Helvetica,sans-serif;font-size:11px;color:#1f2937;margin:0;}
+    .header{display:flex;align-items:center;gap:18px;background:#0f172a;color:#fff;padding:18px 20px;border-radius:10px;margin-bottom:16px;}
+    .header img{width:96px;height:96px;border-radius:10px;flex-shrink:0;}
+    .header h1{font-size:17px;margin:0 0 2px;font-weight:700;letter-spacing:.3px;}
+    .header .sub{font-size:11px;color:#cbd5e1;}
+    .header .gen{margin-left:auto;text-align:right;font-size:9px;color:#94a3b8;}
+    .meta{display:grid;grid-template-columns:repeat(4,1fr);gap:10px 18px;margin:0 0 18px;padding:14px 16px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;}
+    .meta div{display:flex;flex-direction:column;gap:2px;}
+    .meta span.lbl{font-size:9px;color:#64748b;text-transform:uppercase;letter-spacing:.4px;}
+    .meta span.val{font-size:13px;font-weight:700;color:#0f172a;}
+    .meta .amount span.val{color:#dc2626;font-size:14px;}
+    table{width:100%;border-collapse:collapse;}
+    thead th{background:#0f172a;color:#fff;font-size:9px;text-transform:uppercase;letter-spacing:.3px;padding:7px 8px;text-align:left;}
+    thead th.num{text-align:right;}
+    tbody td{padding:5px 8px;border-bottom:1px solid #e5e7eb;}
+    tbody tr.alt{background:#f8fafc;}
+    tbody tr.yearend{background:#eef2ff;font-weight:700;border-top:1px solid #818cf8;}
+    td.num{text-align:right;font-variant-numeric:tabular-nums;}
+    td.accent{color:#db2777;}
+    td.bold{font-weight:700;color:#4338ca;}
+    tfoot td{padding:10px 8px;font-size:13px;font-weight:700;border-top:2px double #0f172a;}
+    tfoot td.num{text-align:right;color:#2563eb;}
+    .footer{margin-top:18px;font-size:8px;color:#94a3b8;text-align:center;border-top:1px solid #e5e7eb;padding-top:6px;}
+    @media print { .header,thead th,tbody tr.yearend{ -webkit-print-color-adjust:exact; print-color-adjust:exact; } }
+  </style></head><body>
+    <div class="header">
+      <img src="data:image/png;base64,${YCONN_LOGO_B64}" alt="YCONN"/>
+      <div>
+        <h1>Zins-Kalkulation · Darlehen Nr. ${loan.nr}</h1>
+        <div class="sub">${borrowerName} · ${loan.curr} · Methode 360</div>
+      </div>
+      <div class="gen">Erstellt am<br>${genDate}</div>
+    </div>
+    <div class="meta">
+      <div><span class="lbl">Loan Lender</span><span class="val">${lenderName}</span></div>
+      <div><span class="lbl">Loan Borrower</span><span class="val">${borrowerName}</span></div>
+      <div class="amount"><span class="lbl">Loan</span><span class="val">${fmt(loan.amount)} ${loan.curr}</span></div>
+      <div><span class="lbl">Interest Rate</span><span class="val">${(loan.rate || 0).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 3 })} %</span></div>
+      <div><span class="lbl">Beginn</span><span class="val">${loan.start || '–'}</span></div>
+      <div><span class="lbl">End</span><span class="val">${loan.end || '–'}</span></div>
+      <div><span class="lbl">Method</span><span class="val">360</span></div>
+      <div><span class="lbl">Gesamtzinsen</span><span class="val">${fmt(grandTotal)} ${loan.curr}</span></div>
+    </div>
+    <table>
+      <thead><tr>
+        <th>Month</th><th class="num">Beginn Loan ${loan.curr}</th><th class="num">Repayment ${loan.curr}</th>
+        <th class="num">Interest ${loan.curr}</th><th class="num">Total Repayment ${loan.curr}</th><th class="num">Total Interest</th>
+      </tr></thead>
+      <tbody>${rowsHtml}</tbody>
+      <tfoot><tr><td colspan="5">Gesamtsumme Zinsen</td><td class="num">${fmt(grandTotal)} ${loan.curr}</td></tr></tfoot>
+    </table>
+    <div class="footer">YCONN Interest Posting · Catensys Germany GmbH · Automatisch erstellt am ${genDate}</div>
+  </body></html>`;
+
+  const win = window.open('', '_blank');
+  if (!win) { alert(T('Popup wurde vom Browser blockiert - bitte Popups für diese Seite erlauben.')); return; }
+  win.document.open();
+  win.document.write(html);
+  win.document.close();
+  win.onload = function() { win.focus(); win.print(); };
+}
+
+/** G-236 (2026-11-25): direkte Export-Icons in der Darlehen-Übersicht - Zeilen/Jahres-Subtotale
+ *  werden hier frisch berechnet (kein vorheriges Öffnen des Zinsplan-Panels nötig). */
+function duExportCalcXlsx(nr) {
+  const loan = getAllLoans().find(function(l) { return l.nr === nr; });
+  if (!loan) return;
+  exportLoanCalcXlsx(_lcdBuildExportData(loan));
+}
+function duExportCalcPdf(nr) {
+  const loan = getAllLoans().find(function(l) { return l.nr === nr; });
+  if (!loan) return;
+  exportLoanCalcPdf(_lcdBuildExportData(loan));
 }
 
 // ═══════════════════════════════════════════════════════════
 //  DARLEHEN ÜBERSICHT – kompakte Tabelle
 // ═══════════════════════════════════════════════════════════
+function duPopulateFilters() {
+  const loans = getAllLoans();
+  function fillSelect(id, values) {
+    const el = document.getElementById(id); if (!el) return;
+    const cur = el.value || 'all';
+    el.innerHTML = '<option value="all">Alle</option>' +
+      values.map(v => `<option${v===cur?' selected':''}>${v}</option>`).join('');
+  }
+  const cocodes = [...new Set(loans.map(l => l.cocode).filter(Boolean))].sort();
+  const currs   = [...new Set(loans.map(l => l.curr).filter(Boolean))].sort();
+  const nrs     = [...new Set(loans.map(l => l.nr).filter(Boolean))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+  fillSelect('duFilterCocode', cocodes);
+  fillSelect('duFilterCurr', currs);
+  fillSelect('duFilterNr', nrs);
+}
+
+function duResetFilters() {
+  const s = document.getElementById('duSearch'); if (s) s.value = '';
+  ['duFilterCocode','duFilterCurr','duFilterStatus','duFilterNr'].forEach(id => {
+    const el = document.getElementById(id); if (el) el.value = 'all';
+  });
+  renderDarlehenUebersicht();
+}
+
 function renderDarlehenUebersicht() {
+  duPopulateFilters();
   const tbody = document.getElementById('duBody');
   if (!tbody) return;
-  const q          = (document.getElementById('duSearch')?.value || '').toLowerCase();
-  const showClosed = document.getElementById('duShowClosed')?.checked;
-  const loans      = getAllLoans();
+  const q      = (document.getElementById('duSearch')?.value || '').toLowerCase();
+  const fcc    = document.getElementById('duFilterCocode')?.value || 'all';
+  const fcu    = document.getElementById('duFilterCurr')?.value || 'all';
+  const fst    = document.getElementById('duFilterStatus')?.value || 'all';
+  const fnr    = document.getElementById('duFilterNr')?.value || 'all';
+  const loans  = getAllLoans();
 
   const BUKRS_NAME = {
     '0435':'Catensys Germany', 'VV9':'Catensys Holding', 'VV6':'Catensys Holding',
@@ -5608,21 +6508,51 @@ function renderDarlehenUebersicht() {
     : `<span style="background:rgba(22,163,74,.15);color:#16a34a;border-radius:4px;padding:2px 7px;font-size:11px;">${T('Aktiv')}</span>`;
 
   const filtered = loans.filter(l => {
-    if (!showClosed && l.status === 'closed') return false;
+    if (fcc !== 'all' && l.cocode !== fcc) return false;
+    if (fcu !== 'all' && (l.curr||'EUR') !== fcu) return false;
+    if (fst === 'active' && l.status === 'closed') return false;
+    if (fst === 'closed' && l.status !== 'closed') return false;
+    if (fnr !== 'all' && l.nr !== fnr) return false;
     const str = [l.nr, l.cocode, l.company, l.curr, l.ic?.partner].filter(Boolean).join(' ').toLowerCase();
-    return !q || str.includes(q);
+    if (q && !str.includes(q)) return false;
+    return true;
   }).sort((a,b) => (a.nr||'').localeCompare(b.nr||'', undefined, {numeric:true}));
 
+  // Summenkarten pro Währung (Basis: Darlehensbetrag - dieses Datenmodell kennt keine Restschuld)
+  const sums = {};
+  filtered.forEach(l => {
+    const c = l.curr || 'EUR';
+    if (!sums[c]) sums[c] = {count:0, amount:0};
+    sums[c].count++;
+    sums[c].amount += (Number(l.amount) || 0);
+  });
+  const sumEl = document.getElementById('duSummary');
+  if (sumEl) {
+    const keys = Object.keys(sums).sort();
+    sumEl.innerHTML = keys.length ? keys.map(c => {
+      const s = sums[c];
+      return `<div style="background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:10px 14px;min-width:130px;">
+        <div style="color:var(--muted);font-size:11px;">${c}</div>
+        <div style="font-size:18px;font-weight:700;color:var(--accent);">${fmt(s.amount)}</div>
+        <div style="font-size:11px;color:var(--muted);">${s.count} ${T('Darlehen')}</div>
+      </div>`;
+    }).join('') : '';
+  }
+
+  const cntEl = document.getElementById('duFilterCount');
+  if (cntEl) cntEl.textContent = `${filtered.length} ${T('von')} ${loans.length} ${T('Darlehen')}`;
+
   if (!filtered.length) {
-    tbody.innerHTML = `<tr><td colspan="10" style="padding:20px;color:var(--muted);text-align:center;">${T('Keine Darlehen gefunden.')}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="10" style="padding:20px;color:var(--muted);text-align:center;">${T('Keine Darlehen für diesen Filter gefunden.')}</td></tr>`;
     return;
   }
 
   tbody.innerHTML = filtered.map(l => {
-    const partner = l.ic?.partner || l.ic?.mirror?.partner || '–';
-    const rate    = l.rate != null ? l.rate.toFixed(2) + ' %' : (l.flatFrom ? 'Z-5-F' : '–');
-    const lz      = (l.start || '?') + ' – ' + (l.end || '∞');
-    const rowBg   = l.status === 'closed' ? 'opacity:.55;' : '';
+    const partner   = l.ic?.partner || l.ic?.mirror?.partner || '–';
+    const rate      = l.rate != null ? l.rate.toFixed(2) + ' %' : (l.flatFrom ? 'Z-5-F' : '–');
+    const lz        = (l.start || '?') + ' – ' + (l.end || '∞');
+    const rowBg     = l.status === 'closed' ? 'opacity:.55;' : '';
+    const isBuiltIn = LOANS.some(x => x.nr === l.nr);
     return `<tr style="border-bottom:1px solid var(--border);${rowBg}">
       <td style="padding:7px 10px;font-weight:600;color:var(--accent);">${l.nr}</td>
       <td style="padding:7px 10px;">${l.cocode}</td>
@@ -5633,11 +6563,25 @@ function renderDarlehenUebersicht() {
       <td style="padding:7px 10px;text-align:right;">${rate}</td>
       <td style="padding:7px 10px;text-align:center;font-size:11px;color:var(--muted);">${lz}</td>
       <td style="padding:7px 10px;text-align:center;">${statusBadge(l.status)}</td>
-      <td style="padding:7px 10px;text-align:center;">
+      <td style="padding:7px 10px;text-align:center;white-space:nowrap;">
         <button onclick="switchTab('darlehenStammdaten');setTimeout(()=>{const s=document.getElementById('dlsdSearch');if(s){s.value='${l.nr}';renderLoanStammdaten();}},100);"
-          style="background:var(--bg3);border:1px solid var(--border);color:var(--text);border-radius:4px;padding:3px 8px;font-size:11px;cursor:pointer;">
-          ✏️ ${T('Bearbeiten')}
+          title="${T('Bearbeiten')}"
+          style="background:var(--bg3);border:1px solid var(--border);color:var(--text);border-radius:4px;padding:3px 8px;font-size:11px;cursor:pointer;margin-right:4px;">
+          ✏️
         </button>
+        <!-- G-236 (2026-11-25): direkter Export der Zins-Kalkulation je Darlehen -->
+        <button onclick="duExportCalcXlsx('${l.nr}')" title="${T('Zins-Kalkulation als Excel exportieren')}"
+          style="background:rgba(16,185,129,.12);border:1px solid rgba(16,185,129,.3);color:#10b981;border-radius:4px;padding:3px 8px;font-size:11px;cursor:pointer;margin-right:4px;">
+          📊
+        </button>
+        <button onclick="duExportCalcPdf('${l.nr}')" title="${T('Zins-Kalkulation als PDF exportieren (Drucken)')}"
+          style="background:rgba(96,165,250,.12);border:1px solid rgba(96,165,250,.3);color:#60a5fa;border-radius:4px;padding:3px 8px;font-size:11px;cursor:pointer;margin-right:4px;">
+          📄
+        </button>
+        ${!isBuiltIn ? `<button onclick="dlDelete('${l.nr}');renderDarlehenUebersicht();" title="${T('Löschen')}"
+          style="background:rgba(220,38,38,.12);border:1px solid rgba(220,38,38,.3);color:#dc2626;border-radius:4px;padding:3px 8px;font-size:11px;cursor:pointer;">
+          🗑
+        </button>` : ''}
       </td>
     </tr>`;
   }).join('');

@@ -325,7 +325,7 @@ select, input[type=text], input[type=password], input[type=date]{padding:7px 10p
       </div>
       <div class="panel-body tbl-wrap">
         <table>
-          <thead><tr><th>HTSUS-Code</th><th>Zollsatz</th><th>Erstattungsfähig</th><th>Erstattung an</th><th>Kommentar</th><th>Gültigkeit (Erstattung)</th></tr></thead>
+          <thead><tr><th>HTSUS-Code</th><th>Zollsatz</th><th>Erstattungsfähig</th><th>Erstattung von</th><th>Kommentar</th><th>Gültigkeit (Erstattung)</th></tr></thead>
           <tbody id="stdaten-htsus-body"><tr><td colspan="6" style="text-align:center;color:var(--muted)">Lädt…</td></tr></tbody>
         </table>
       </div>
@@ -1599,15 +1599,19 @@ async function uploadStammdatenMatLiefExcel(input) {
 }
 
 // G-200 (2026-11-19, Nutzer-Wunsch "neue Spalte...ob die Erstattung von
-// CBP oder Kunden [ist] und ermoegliche direkt entsprechenden Kunde"):
-// Kundenliste fuer das "Erstattung an"-Dropdown - dieselbe Quelle wie auf
-// der Verrechnung-Seite (/us-tariff/stammdaten/kunden-liste), einmalig
-// geladen und zwischengespeichert.
+// CBP oder Kunden [ist] und ermoegliche direkt entsprechenden Kunde"; noch
+// am selben Tag per Nutzer-Korrektur: Spalte heisst "Erstattung von" (nicht
+// "an"), mehrere Kunden statt nur einem waehlbar, und bei einem NICHT
+// erstattungsfaehigen HTS-Code (erstattungsfaehig != 'ja') ist die
+// Zuordnung komplett deaktiviert): Kundenliste fuer das Mehrfach-Auswahl-
+// feld - dieselbe Quelle wie auf der Verrechnung-Seite
+// (/us-tariff/stammdaten/kunden-liste), einmalig geladen und
+// zwischengespeichert.
 var _htsusKundenListe = null;
 async function loadHtsusKundenListeOnce() {
   if (_htsusKundenListe) return _htsusKundenListe;
   try {
-    var r = await fetch(_ORCH + '/us-tariff/stammdaten/kunden-liste');
+    var r = await fetch(_ORCH + '/us-tariff/stammdaten/kunden-liste?bukrs=0440');
     var rows = await r.json();
     _htsusKundenListe = Array.isArray(rows) ? rows : [];
   } catch (e) {
@@ -1616,10 +1620,12 @@ async function loadHtsusKundenListeOnce() {
   return _htsusKundenListe;
 }
 
-function htsusKundenOptionsHtml(selectedKundenNr) {
-  var opts = '<option value="">– Kunde wählen –</option>';
+function htsusKundenOptionsHtml(selectedKundenNrs) {
+  var selSet = {};
+  (selectedKundenNrs || []).forEach(function(nr) { selSet[nr] = true; });
+  var opts = '';
   (_htsusKundenListe || []).forEach(function(k) {
-    var sel = k.kunden_nr === selectedKundenNr ? ' selected' : '';
+    var sel = selSet[k.kunden_nr] ? ' selected' : '';
     opts += '<option value="' + esc(k.kunden_nr) + '" data-name="' + esc(k.kundenname || '') + '"' + sel + '>'
       + esc(k.kundenname ? (k.kundenname + ' (' + k.kunden_nr + ')') : k.kunden_nr) + '</option>';
   });
@@ -1627,26 +1633,48 @@ function htsusKundenOptionsHtml(selectedKundenNr) {
 }
 
 function htsusErstattungCellHtml(x) {
+  var eligible = x.erstattungsfaehig === 'ja';
   var partei = x.erstattung_partei || 'cbp';
-  var kundenNr = x.erstattung_kunden_nr || '';
-  var kundeDisabled = partei === 'kunde' ? '' : ' disabled';
-  var kundeDisplay = partei === 'kunde' ? '' : 'display:none;';
-  return '<div data-htsus-no="' + esc(x.htsus_no || '') + '" style="display:flex;flex-direction:column;gap:3px;min-width:150px">'
-    + '<select class="htsus-partei-select" onchange="onHtsusErstattungPareiChange(this)" style="font-size:11px;padding:3px 5px">'
+  var kunden = Array.isArray(x.erstattung_kunden) ? x.erstattung_kunden : [];
+  var kundenNrs = kunden.map(function(k) { return k.kunden_nr; });
+  var parteiDisabled = eligible ? '' : ' disabled';
+  var kundeShown = eligible && partei === 'kunde';
+  var kundeDisabled = kundeShown ? '' : ' disabled';
+  var kundeDisplay = kundeShown ? '' : 'display:none;';
+  var title = eligible ? '' : ' title="Nicht erstattungsfähig – keine Zuordnung möglich"';
+  return '<div data-htsus-no="' + esc(x.htsus_no || '') + '" style="display:flex;flex-direction:column;gap:3px;min-width:150px"' + title + '>'
+    + '<select class="htsus-partei-select" onchange="onHtsusErstattungPareiChange(this)" style="font-size:11px;padding:3px 5px"' + parteiDisabled + '>'
     + '<option value="cbp"' + (partei === 'cbp' ? ' selected' : '') + '>CBP</option>'
     + '<option value="kunde"' + (partei === 'kunde' ? ' selected' : '') + '>Kunde</option>'
     + '</select>'
-    + '<select class="htsus-kunde-select" onchange="onHtsusErstattungKundeChange(this)" style="font-size:11px;padding:3px 5px;' + kundeDisplay + '"' + kundeDisabled + '>'
-    + htsusKundenOptionsHtml(kundenNr)
+    + '<input type="text" class="htsus-kunde-search" placeholder="Kunde suchen…" oninput="filterHtsusKundenOptions(this)" style="font-size:11px;padding:3px 5px;' + kundeDisplay + '">'
+    + '<select class="htsus-kunde-select" onchange="onHtsusErstattungKundeChange(this)" multiple size="3" style="font-size:11px;padding:3px 5px;' + kundeDisplay + '"' + kundeDisabled + '>'
+    + htsusKundenOptionsHtml(kundenNrs)
     + '</select>'
+    + (kundeShown ? '<span class="htsus-kunde-hint" style="font-size:10px;color:var(--muted)">Strg/Cmd+Klick für mehrere</span>' : '')
     + '</div>';
 }
 
-async function saveHtsusErstattung(htsusNo, partei, kundenNr, kundenname) {
+// G-204 (2026-11-19, Nutzer-Wunsch "Eingabe-Funktion bei der Suche für
+// Kunden"): filtert die Optionen des Kunden-Mehrfachauswahlfelds live nach
+// Eingabetext. Bereits ausgewählte, aber gerade ausgeblendete Optionen
+// bleiben ausgewählt (nur "hidden", nicht entfernt) - beim Leeren des
+// Suchfelds erscheinen sie wieder, weiterhin markiert.
+function filterHtsusKundenOptions(inputEl) {
+  var wrap = inputEl.closest('[data-htsus-no]');
+  var select = wrap.querySelector('.htsus-kunde-select');
+  var q = (inputEl.value || '').trim().toLowerCase();
+  Array.from(select.options).forEach(function(opt) {
+    var text = (opt.textContent || '').toLowerCase();
+    opt.hidden = q.length > 0 && text.indexOf(q) === -1;
+  });
+}
+
+async function saveHtsusErstattung(htsusNo, partei, kunden) {
   try {
     var r = await fetch(_ORCH + '/us-tariff/stammdaten/htsus-config/erstattung', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ htsus_no: htsusNo, erstattung_partei: partei, kunden_nr: kundenNr || '', kundenname: kundenname || '' })
+      body: JSON.stringify({ htsus_no: htsusNo, erstattung_partei: partei, kunden: kunden || [] })
     });
     var data = await r.json().catch(function() { return {}; });
     if (!r.ok) throw new Error(data.detail || ('HTTP ' + r.status));
@@ -1657,34 +1685,42 @@ async function saveHtsusErstattung(htsusNo, partei, kundenNr, kundenname) {
   }
 }
 
+function _htsusSelectedKunden(kundeSelect) {
+  return Array.from(kundeSelect.selectedOptions || []).map(function(opt) {
+    return { kunden_nr: opt.value, kundenname: opt.getAttribute('data-name') || '' };
+  });
+}
+
 function onHtsusErstattungPareiChange(selectEl) {
   var wrap = selectEl.closest('[data-htsus-no]');
   var htsusNo = wrap.getAttribute('data-htsus-no');
   var kundeSelect = wrap.querySelector('.htsus-kunde-select');
+  var kundeSearch = wrap.querySelector('.htsus-kunde-search');
+  var hint = wrap.querySelector('.htsus-kunde-hint');
   var partei = selectEl.value;
   if (partei === 'kunde') {
     kundeSelect.style.display = '';
     kundeSelect.disabled = false;
-    // Noch kein Kunde gewaehlt -> erst speichern, sobald der Nutzer einen auswaehlt.
-    if (!kundeSelect.value) return;
+    if (kundeSearch) kundeSearch.style.display = '';
+    if (hint) hint.style.display = '';
+    // Noch keine Kunden gewaehlt -> erst speichern, sobald welche ausgewaehlt werden.
+    if (!kundeSelect.selectedOptions.length) return;
   } else {
     kundeSelect.style.display = 'none';
     kundeSelect.disabled = true;
-    kundeSelect.value = '';
+    if (kundeSearch) { kundeSearch.style.display = 'none'; kundeSearch.value = ''; filterHtsusKundenOptions(kundeSearch); }
+    if (hint) hint.style.display = 'none';
+    Array.from(kundeSelect.options).forEach(function(o) { o.selected = false; });
   }
-  var opt = kundeSelect.options[kundeSelect.selectedIndex];
-  var kundenNr = partei === 'kunde' ? kundeSelect.value : '';
-  var kundenname = partei === 'kunde' && opt ? (opt.getAttribute('data-name') || '') : '';
-  saveHtsusErstattung(htsusNo, partei, kundenNr, kundenname);
+  var kunden = partei === 'kunde' ? _htsusSelectedKunden(kundeSelect) : [];
+  saveHtsusErstattung(htsusNo, partei, kunden);
 }
 
 function onHtsusErstattungKundeChange(selectEl) {
   var wrap = selectEl.closest('[data-htsus-no]');
   var htsusNo = wrap.getAttribute('data-htsus-no');
   var parteiSelect = wrap.querySelector('.htsus-partei-select');
-  var opt = selectEl.options[selectEl.selectedIndex];
-  var kundenname = opt ? (opt.getAttribute('data-name') || '') : '';
-  saveHtsusErstattung(htsusNo, parteiSelect.value, selectEl.value, kundenname);
+  saveHtsusErstattung(htsusNo, parteiSelect.value, _htsusSelectedKunden(selectEl));
 }
 
 async function loadStammdatenHtsus() {
@@ -1731,13 +1767,14 @@ async function exportStammdatenHtsusExcel() {
     var r = await fetch(url);
     var rows = await r.json();
     if (!Array.isArray(rows) || !rows.length) { alert('Keine Daten zum Exportieren vorhanden.'); return; }
-    var data = [['HTSUS-Code', 'Zollsatz', 'Erstattungsfähig', 'Erstattung an', 'Kommentar', 'Gültigkeit (Erstattung)']];
+    var data = [['HTSUS-Code', 'Zollsatz', 'Erstattungsfähig', 'Erstattung von', 'Kommentar', 'Gültigkeit (Erstattung)']];
     rows.forEach(function(x) {
       var comments = [x.comment_1, x.comment_2, x.comment_3].filter(Boolean).join(' · ');
-      var erstattungAn = (x.erstattung_partei || 'cbp') === 'kunde'
-        ? ('Kunde' + (x.erstattung_kundenname || x.erstattung_kunden_nr ? ' (' + (x.erstattung_kundenname || x.erstattung_kunden_nr) + ')' : ''))
+      var kunden = Array.isArray(x.erstattung_kunden) ? x.erstattung_kunden : [];
+      var erstattungVon = (x.erstattung_partei || 'cbp') === 'kunde'
+        ? ('Kunde: ' + kunden.map(function(k) { return k.kundenname || k.kunden_nr; }).join('; '))
         : 'CBP';
-      data.push([x.htsus_no || '', x.htsus_rate || '', x.erstattungsfaehig || '', erstattungAn, comments, x.gueltigkeit || '']);
+      data.push([x.htsus_no || '', x.htsus_rate || '', x.erstattungsfaehig || '', erstattungVon, comments, x.gueltigkeit || '']);
     });
     var ws = XLSX.utils.aoa_to_sheet(data);
     var wb = XLSX.utils.book_new();

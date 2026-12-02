@@ -266,7 +266,7 @@ tbody td { padding: 10px 14px; vertical-align: middle; }
 
     <!-- Zeitplan (G-184, 2026-11-16, Nutzer-Wunsch: "Synchronisation
          Zeitplan neue zu erstellen und veraendern/löschen") - vorher waren
-         12:00/14:00 fest im HTML eingetragen; jetzt ueber /sftp/schedule
+         12:00/14:00 fest im HTML eingetragen; jetzt ueber /filesync/schedule
          dynamisch verwaltbar (erstellen, Uhrzeit/Bezeichnung/aktiv aendern,
          löschen). -->
     <div class="card" style="margin-top:16px;">
@@ -298,7 +298,14 @@ tbody td { padding: 10px 14px; vertical-align: middle; }
 
 <script src="auth.js" defer></script>
 <script>
-const API = 'http://localhost:8000';
+// G-226 (2026-11-24, Nutzer-Fund 'Modul SFTP-Sync nicht mehr vorhanden'):
+// der Orchestrator laeuft inzwischen nur noch ueber HTTPS (--ssl-keyfile/
+// --ssl-certfile, siehe Start-Skripte) - eine hartcodierte http://-URL
+// schlaegt dann fuer JEDEN fetch() fehl (TLS-Port lehnt Klartext-HTTP ab).
+// window.location.origin passt sich automatisch an http ODER https an,
+// genau wie es die anderen Cockpit-Seiten (z.B. us-tariff-verrechnung.html)
+// bereits richtig machen.
+const API = window.location.origin;
 let _configs  = [];
 let _activeId = null;  // null = neue Verbindung
 let _pollErrors = 0;
@@ -341,7 +348,7 @@ function setFilter(f) {
 // ── Load connection list ──────────────────────────────────────────────────────
 async function loadConfigs() {
   try {
-    _configs = await fetchJSON(`${API}/sftp/configs`);
+    _configs = await fetchJSON(`${API}/filesync/configs`);
     renderConnList();
   } catch(e) {
     console.warn('Configs laden:', e.message);
@@ -378,7 +385,7 @@ function escHtml(s) {
 // ─────────────────────────────────────────────────────────────────────────────
 async function loadSchedule() {
   try {
-    _schedules = await fetchJSON(`${API}/sftp/schedule`);
+    _schedules = await fetchJSON(`${API}/filesync/schedule`);
     renderSchedule();
   } catch(e) {
     console.warn('Zeitplan laden:', e.message);
@@ -450,11 +457,11 @@ async function saveScheduleTime(key) {
   };
   try {
     if (key === 'new') {
-      await fetchJSON(`${API}/sftp/schedule`, 'POST', body);
+      await fetchJSON(`${API}/filesync/schedule`, 'POST', body);
       _draftSchedule = null;
       toast('Zeit hinzugefügt', 'ok');
     } else {
-      await fetchJSON(`${API}/sftp/schedule/${key}`, 'PUT', body);
+      await fetchJSON(`${API}/filesync/schedule/${key}`, 'PUT', body);
       toast('Zeitplan gespeichert', 'ok');
     }
     await loadSchedule();
@@ -483,7 +490,7 @@ function deleteScheduleTime(key) {
 
 async function confirmedDeleteScheduleTime(id) {
   try {
-    await fetchJSON(`${API}/sftp/schedule/${id}`, 'DELETE');
+    await fetchJSON(`${API}/filesync/schedule/${id}`, 'DELETE');
     toast('Zeit gelöscht', 'ok');
     await loadSchedule();
   } catch(e) {
@@ -720,10 +727,10 @@ async function saveConn(id) {
   try {
     let result;
     if (id === null) {
-      result = await fetchJSON(`${API}/sftp/configs`, 'POST', body);
+      result = await fetchJSON(`${API}/filesync/configs`, 'POST', body);
       _activeId = result.id;
     } else {
-      result = await fetchJSON(`${API}/sftp/configs/${id}`, 'PUT', body);
+      result = await fetchJSON(`${API}/filesync/configs/${id}`, 'PUT', body);
     }
     toast('Gespeichert', 'ok');
     showCfgStatus('✓ Gespeichert – Zeitplan wurde neu geladen.', 'ok');
@@ -750,7 +757,7 @@ async function testConn(id) {
   if (sp)  sp.style.display = 'inline-block';
   showCfgStatus('🔍 Verbindung wird getestet…', 'info');
   try {
-    const r = await fetchJSON(`${API}/sftp/test/${id}`, 'POST');
+    const r = await fetchJSON(`${API}/filesync/test/${id}`, 'POST');
     toast(r.message || 'Verbindung OK', 'ok');
     showCfgStatus('✓ ' + (r.message || 'Verbindung erfolgreich'), 'ok');
   } catch(e) {
@@ -773,7 +780,7 @@ async function runSync(id) {
   if (sp)  sp.style.display = 'inline-block';
   if (st)  { st.textContent = 'Sync läuft…'; st.style.color = 'var(--sftp)'; }
   try {
-    const r = await fetchJSON(`${API}/sftp/sync/${id}`, 'POST');
+    const r = await fetchJSON(`${API}/filesync/sync/${id}`, 'POST');
     const msg = r.status === 'ok'
       ? `✓ ${r.files_synced} Dateien kopiert · ${r.files_skipped} übersprungen`
       : `✗ Fehler: ${r.error_msg || 'Unbekannt'}`;
@@ -797,7 +804,7 @@ function hideDelete()    { const el = document.getElementById('delConfirm'); if 
 
 async function deleteConn(id) {
   try {
-    await fetchJSON(`${API}/sftp/configs/${id}`, 'DELETE');
+    await fetchJSON(`${API}/filesync/configs/${id}`, 'DELETE');
     toast('Verbindung gelöscht', 'ok');
     _activeId = null;
     await loadConfigs();
@@ -828,7 +835,7 @@ async function loadRuns(configId) {
   const tbody = document.getElementById('runsBody');
   if (!tbody) return;
   try {
-    const runs = await fetchJSON(`${API}/sftp/runs?config_id=${configId}&limit=30`);
+    const runs = await fetchJSON(`${API}/filesync/runs?config_id=${configId}&limit=30`);
     if (!runs.length) {
       tbody.innerHTML = '<tr><td colspan="8" class="empty-msg">Noch keine Synchronisationsläufe</td></tr>';
       return;

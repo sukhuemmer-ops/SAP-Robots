@@ -635,7 +635,13 @@
 ══════════════════════════════════════════════════ -->
 <div class="tab-pane" id="pane-slb">
   <div class="card">
-    <div class="card-title">💱 Sales-und-Leaseback — Buchungsmaske</div>
+    <div class="card-title" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">
+      <span>💱 Sales-und-Leaseback — Buchungsmaske</span>
+      <div style="display:flex;align-items:center;gap:8px">
+        <span style="font-size:11px;color:var(--muted)">Erledigungsstatus <span id="slbStatusYear"></span>:</span>
+        <div id="slbMonthStatus" style="display:flex;gap:4px"></div>
+      </div>
+    </div>
     <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:12px;margin-bottom:16px">
       <div>
         <label>Buchungskreis</label>
@@ -690,6 +696,9 @@
     <div style="display:flex;gap:10px;margin-top:14px;align-items:center">
       <button class="btn btn-primary" id="slbBookBtn" onclick="slbBook()">📒 Buchen (SAP)</button>
       <button class="btn btn-outline" onclick="slbReset()">↺ Zurücksetzen</button>
+      <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);cursor:pointer;margin-left:8px">
+        <input type="checkbox" id="slbDryRun"> Testlauf (zeigt die Buchung, bucht aber nicht in SAP)
+      </label>
       <span id="slbSpinner" style="display:none;color:var(--muted);font-size:13px">⏳ Buchung läuft…</span>
     </div>
   </div>
@@ -2189,7 +2198,8 @@ function _buildBfItems(c, pMap) {
     glCredit: c.gl_lease_liability  || '489001',
     costCenter: '',
     status: initDb?.status   || 'open',
-    belnr:  initDb?.sap_belnr || ''
+    belnr:  initDb?.sap_belnr || '',
+    msg:    initDb?.sap_msg   || ''
   });
 
   // Period rows
@@ -2203,7 +2213,8 @@ function _buildBfItems(c, pMap) {
       glCredit: c.gl_lease_liability  || '489001',
       costCenter: c.cost_center || '',
       status: intDb?.status    || 'open',
-      belnr:  intDb?.sap_belnr || ''
+      belnr:  intDb?.sap_belnr || '',
+      msg:    intDb?.sap_msg   || ''
     });
     const repDb = pMap[`${c.id}__repayment__${row.period}`];
     items.push({
@@ -2214,7 +2225,8 @@ function _buildBfItems(c, pMap) {
       glCredit: c.gl_repayment        || '670050',
       costCenter: c.cost_center || '',
       status: repDb?.status    || 'open',
-      belnr:  repDb?.sap_belnr || ''
+      belnr:  repDb?.sap_belnr || '',
+      msg:    repDb?.sap_msg   || ''
     });
   });
 
@@ -2407,6 +2419,7 @@ function buildBfSapDetailHtml(item) {
     : item.status==='error'
     ? `<div style="background:rgba(231,76,60,.12);border:1px solid rgba(231,76,60,.3);border-radius:6px;padding:8px 14px;margin-bottom:12px">
         <span style="color:var(--red);font-weight:700">✗ Buchungsfehler – SAP hat eine Fehlermeldung zurückgegeben</span>
+        ${item.msg ? `<div style="margin-top:6px;font-size:11px;color:var(--text)">${sapFriendlyMsg(item.msg)}</div>` : ''}
       </div>`
     : '';
 
@@ -2734,6 +2747,26 @@ function toggleRouDetail(rowId) {
   }
 }
 
+// G-260 (2026-11-30, Nutzer-Fund: Zugangsbuchung "Firmenwagen-Racine VW-Multi van" schlug fehl,
+// Fehlertext nur im Worker-Log sichtbar, nicht in der App): bekannte, kryptische SAP-Fehler-
+// codes in eine klare, verstaendliche Meldung uebersetzen - analog zinsen.html (G-230).
+function sapFriendlyMsg(rawMsg) {
+  if (!rawMsg) return rawMsg;
+  var mPeriod = rawMsg.match(/Posting period\s+(\d+)\s+(\d+)\s+is not open for variant\s+(\S+)/);
+  if (mPeriod) {
+    var per = parseInt(mPeriod[1], 10);
+    var yr2 = mPeriod[2];
+    var bk  = mPeriod[3];
+    return 'Buchungsperiode ' + per + '/' + yr2 + ' ist in SAP für Buchungskreis ' + bk +
+           ' bereits geschlossen (Periode nicht offen). Diese Buchung ist nicht mehr möglich - ' +
+           'bitte Periode in SAP (OB52) öffnen oder das Buchungsdatum oben auf einen offenen Zeitraum ändern.';
+  }
+  if (rawMsg.includes('RFC_NO_AUTHORITY') && rawMsg.includes('RFCPING')) {
+    return 'SAP-Berechtigung fehlt: S_RFC für RFCPING nicht vergeben. Bitte SAP-Administrator informieren.';
+  }
+  return rawMsg;
+}
+
 function _rouCurrentItem(rowId) {
   const m = rowId.match(/^rou_(\d+)$/);
   if(!m) return null;
@@ -2748,7 +2781,7 @@ function _rouCurrentItem(rowId) {
     anlage: c.sap_asset_no||'—', anlage_sub: c.sap_asset_sub||'0',
     dateIso: c.lease_start||'', amount:pv, currency:c.currency||'EUR',
     costCenter: c.cost_center||'',
-    status: initDb?.status||'open', belnr: initDb?.sap_belnr||''
+    status: initDb?.status||'open', belnr: initDb?.sap_belnr||'', msg: initDb?.sap_msg||''
   };
 }
 
@@ -2791,11 +2824,14 @@ function buildRouSapDetailHtml(item) {
   const dispDate = item.dateIso ? new Date(item.dateIso+'T00:00:00').toLocaleDateString('de-DE') : '—';
   const amtFmt   = item.amount.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2});
   const amtFixed = item.amount.toFixed(4);
-  const _today   = new Date();
-  // Default = erster Tag des VORMONATS (IFRS16-Buchungen werden für abgelaufenen Monat erfasst)
-  const _prevM   = new Date(_today.getFullYear(), _today.getMonth() - 1, 1);
-  const _budatDefault = `${_prevM.getFullYear()}-${String(_prevM.getMonth()+1).padStart(2,'0')}-01`;
-  const _monatDefault = String(_prevM.getMonth()+1).padStart(2,'0');
+  // G-261 (2026-11-30, Nutzer-Fund: Aktivierung 04.11.2026 wurde faelschlich auf Periode
+  // 10/2026 statt 11/2026 vorbelegt): Die Buchungsperiode MUSS aus dem tatsaechlichen
+  // Aktivierungs-/Leasingbeginn-Datum (item.dateIso = BZDAT) abgeleitet werden, NICHT aus
+  // "heute minus 1 Monat" - der alte Default lag bei einer Aktivierung im laufenden Monat
+  // (noch vor Monatsende verbucht) grundsaetzlich einen Monat zu frueh.
+  const _actDate = item.dateIso ? new Date(item.dateIso+'T00:00:00') : new Date();
+  const _budatDefault = `${_actDate.getFullYear()}-${String(_actDate.getMonth()+1).padStart(2,'0')}-01`;
+  const _monatDefault = String(_actDate.getMonth()+1).padStart(2,'0');
 
   // ── Verbindungs-Badge ──────────────────────────────────────────────────────
   const connBadge = loggedIn
@@ -2816,6 +2852,7 @@ function buildRouSapDetailHtml(item) {
     ? `<div style="background:rgba(231,76,60,.12);border:1px solid rgba(231,76,60,.3);
         border-radius:6px;padding:10px 14px;margin-bottom:14px">
         <span style="color:var(--red);font-weight:700">✗ Buchungsfehler — bitte prüfen und erneut buchen.</span>
+        ${item.msg ? `<div style="margin-top:6px;font-size:11px;color:var(--text)">${sapFriendlyMsg(item.msg)}</div>` : ''}
       </div>` : '';
 
   // ── Validierungsprüfung ────────────────────────────────────────────────────
@@ -3180,9 +3217,10 @@ async function bookInitial() {
     // in UTC um und schiebt bei UTC+-Zeitzonen (z.B. CEST) den 1. eines Monats faelschlich
     // auf den letzten Tag des VORHERIGEN Monats zurueck (bestaetigt 2026-09-21: lieferte
     // '2026-07-31' statt '2026-08-01' -> SAP-Fehler "Posting period 007 2026 is not open").
-    const _d0 = new Date();
-    const _prevM0 = new Date(_d0.getFullYear(), _d0.getMonth() - 1, 1);
-    const _bud0 = `${_prevM0.getFullYear()}-${String(_prevM0.getMonth()+1).padStart(2,'0')}-01`;
+    // G-261 (2026-11-30): Buchungsperiode aus dem tatsaechlichen Leasingbeginn ableiten,
+    // nicht aus "heute minus 1 Monat" (siehe buildBfSapDetailHtml).
+    const _actDate0 = c.lease_start ? new Date(c.lease_start+'T00:00:00') : new Date();
+    const _bud0 = `${_actDate0.getFullYear()}-${String(_actDate0.getMonth()+1).padStart(2,'0')}-01`;
     const {belnr,status,msg} = await _sapPost({
       method:'BAPI', tcode:'AB01L_IFRS16_ROU',
       payload:{
@@ -3216,9 +3254,10 @@ async function bookInitialFromRou(cid) {
   const glCr  = c.gl_lease_liability || '489001';
 
   // Buchungsparameter aus den Eingabefeldern lesen
-  const _d1 = new Date();
-  const _prevM1 = new Date(_d1.getFullYear(), _d1.getMonth() - 1, 1);
-  const _defaultBudat = `${_prevM1.getFullYear()}-${String(_prevM1.getMonth()+1).padStart(2,'0')}-01`;
+  // G-261 (2026-11-30): Buchungsperiode aus dem tatsaechlichen Leasingbeginn ableiten,
+  // nicht aus "heute minus 1 Monat" (siehe buildBfSapDetailHtml).
+  const _actDate1 = c.lease_start ? new Date(c.lease_start+'T00:00:00') : new Date();
+  const _defaultBudat = `${_actDate1.getFullYear()}-${String(_actDate1.getMonth()+1).padStart(2,'0')}-01`;
   const bukrs       = document.getElementById(`rou_bukrs_${cid}`)?.value?.trim() || c.entity || '0435';
   const period_date = document.getElementById(`rou_budat_${cid}`)?.value || _defaultBudat;
   const monat       = document.getElementById(`rou_monat_${cid}`)?.value
@@ -3758,11 +3797,14 @@ function _slbGetSapAuth() {
 }
 
 // ── Sales-und-Leaseback Tab ────────────────────────────────
+// G-248 (2026-11-26): Default-Betraege auf den zuletzt gebuchten Stand
+// (22.10.2026, Beleg 2300014957) aktualisiert - diese Werte sind seit Monaten
+// nahezu stabil, der Nutzer passt sie bei Bedarf vor dem Buchen manuell an.
 const SLB_DEFAULT_LINES = [
   { sh: '50', account: '540000',  text: 'Fees S-L-B GER-FR',          amount: 333.71   },
-  { sh: '50', account: '570200',  text: 'Interest S-L-B GER-FR',      amount: 13087.74 },
+  { sh: '50', account: '570200',  text: 'Interest S-L-B GER-FR',      amount: 13087.75 },
   { sh: '40', account: '502050',  text: 'Korrektur Rent S-L-B GER-FR',amount: 41326.93 },
-  { sh: '50', account: '250020',  text: 'Abgrenzung S-L-B GER-FR',    amount: 27905.48 },
+  { sh: '50', account: '250020',  text: 'Abgrenzung S-L-B GER-FR',    amount: 27905.47 },
   { sh: '50', account: '502050',  text: 'Rent S-L-B GER-FR',          amount: 41326.93 },
   { sh: '40', account: '489001',  text: 'Rent S-L-B GER-FR',          amount: 41326.93 },
 ];
@@ -3859,20 +3901,36 @@ function slbRenderPreview() {
   // ── 2. DOCUMENTHEADER ──
   const hdrRows = [
     ['BUS_ACT','RFBU'],['COMP_CODE',bukrs],['DOC_TYPE','SA'],
-    ['LDGRP','IFRS'],['CURRENCY','EUR'],['OBJ_TYPE','BKPF'],
+    // G-248: ACC_PRINCIPLE='IFRS' ist das tatsaechlich gesendete Feld - LDGRP
+    // existiert nicht in BAPIACHE09 auf diesem System (RFC_INVALID_PARAMETER).
+    // G-250: CURRENCY steht NICHT im DOCUMENTHEADER - existiert dort nicht auf
+    // diesem System; die Waehrung kommt ausschliesslich ueber CURRENCYAMOUNT
+    // (siehe Tabelle weiter unten).
+    ['ACC_PRINCIPLE','IFRS'],
     ['DOC_DATE', sapDate||'—'],['PSTNG_DATE',sapDate||'—'],
-    ['REFERENCE',reference||'—'],
+    // G-250: REFERENCE existiert ebenfalls nicht in BAPIACHE09 auf diesem
+    // System - das tatsaechlich gesendete Feld heisst REF_DOC_NO.
+    ['REF_DOC_NO',(reference||'').slice(0,16)||'—'],
   ];
+  // G-250: eine Zeile direkt aus hdrRows gerendert, statt wie bisher eine
+  // zweite, fest verdrahtete Zeile mit teils veralteten Feldnamen daneben
+  // (DOC_DATE/PSTNG_DATE erschienen dadurch doppelt, REFERENCE gar nicht mehr
+  // passend zu REF_DOC_NO) - so zeigt die Vorschau immer exakt die Felder aus
+  // hdrRows, in der Reihenfolge, in der sie tatsaechlich gesendet werden.
   html += `<div style="${SEC}">
   <p style="${SH}">📄 DOCUMENTHEADER</p>
   <table style="border-collapse:collapse;width:100%">
-    <tr>${hdrRows.slice(0,6).map(([k,v])=>`<th style="${TH}">${k}</th><td style="${TDM}">${v}</td>`).join('')}</tr>
-    <tr><th style="${TH}">DOC_DATE</th><td style="${TDM}">${sapDate||'—'}</td>
-        <th style="${TH}">PSTNG_DATE</th><td style="${TDM}">${sapDate||'—'}</td>
-        <th style="${TH}" colspan="2">REFERENCE</th><td style="${TDM}" colspan="6">${reference||'—'}</td></tr>
+    <tr>${hdrRows.map(([k,v])=>`<th style="${TH}">${k}</th><td style="${TDM}">${v}</td>`).join('')}</tr>
   </table></div>`;
 
   // ── 3. ACCOUNTGL ──
+  // G-251: CO-Objekt-Zuordnung je Sachkonto - muss exakt dem Backend
+  // (worker/handlers.py, fb01_ifrs16_slb -> SLB_CO_OBJECT_BY_ACCOUNT) entsprechen,
+  // sonst zeigt die Vorschau etwas anderes als tatsaechlich gebucht wird.
+  const SLB_CO_OBJECT_BY_ACCOUNT = {
+    '0000540000': 'Kostenstelle 0435-5013',
+    '0000502050': 'Profitcenter A-0100-000',
+  };
   let totalSoll = 0, totalHaben = 0;
   const glRows = lines.map((l,i) => {
     const amt  = Math.abs(parseFloat(l.amount)||0);
@@ -3883,12 +3941,14 @@ function slbRenderPreview() {
       : `<td style="${TD};color:#98c379;font-weight:600">50 · Haben</td>`;
     const acc = String(l.account||'').padStart(10,'0');
     const prctr = partner.padStart(10,'0');
+    const coObj = SLB_CO_OBJECT_BY_ACCOUNT[acc] || '—';
     return `<tr>
       <td style="${TDM};color:var(--muted);text-align:center">${i+1}</td>
       <td style="${TDM};text-align:center">${i+1}</td>
       ${dcCell}
       <td style="${TDM};font-weight:600;color:var(--accent)">${acc}</td>
       <td style="${TDM};color:var(--muted)">${prctr}</td>
+      <td style="${TDM};color:var(--muted)">${coObj}</td>
       <td style="${TD}">${l.text}</td>
     </tr>`;
   }).join('');
@@ -3901,7 +3961,8 @@ function slbRenderPreview() {
       <th style="${TH}">ITEMNO_ACC</th>
       <th style="${TH}">DEBIT_CRED</th>
       <th style="${TH}">GL_ACCOUNT</th>
-      <th style="${TH}">PART_PRCTR</th>
+      <th style="${TH}">TRADE_ID</th>
+      <th style="${TH}">CO-Objekt (G-251)</th>
       <th style="${TH};width:100%">ITEM_TEXT</th>
     </tr></thead>
     <tbody>${glRows}</tbody>
@@ -3989,7 +4050,12 @@ async function slbBook() {
   }
 
   if(!period_date) { alertEl.innerHTML = '<div class="alert alert-error">Buchungsdatum fehlt.</div>'; return; }
-  if(!confirm(`Sales-und-Leaseback buchen?\nBuKrs ${bukrs} / Partner ${partner}\nPeriode ${period_date} · Ref ${reference}\n${lines.length} Zeilen`)) return;
+
+  // G-248 (2026-11-26): Testlauf-Option - bucht NICHTS in SAP, zeigt nur, was
+  // gesendet wuerde (inkl. ACC_PRINCIPLE='IFRS' / TRADE_ID), bevor echtes Geld bewegt wird.
+  const dryRun = document.getElementById('slbDryRun')?.checked || false;
+
+  if(!dryRun && !confirm(`Sales-und-Leaseback buchen?\nBuKrs ${bukrs} / Partner ${partner}\nPeriode ${period_date} · Ref ${reference}\n${lines.length} Zeilen`)) return;
 
   bookBtn.disabled = true;
   spinner.style.display = 'inline';
@@ -4005,18 +4071,23 @@ async function slbBook() {
         bukrs, partner, period_date, reference,
         currency: 'EUR', lines,
         username: sapAuth.sap_username,
-        _sap_auth: sapAuth
+        _sap_auth: sapAuth,
+        dry_run: dryRun
       })
     });
     const res = await r.json();
-    const doc = res.doc_number || res.belnr || res.BELNR || '';
-    const isOk = res.ok || doc || res.status === 'ok' || res.status === 'success';
-    if(isOk) {
-      alertEl.innerHTML = `<div class="alert alert-success">✓ Gebucht — SAP-Beleg: <b>${doc||'(Belegnr. ausstehend)'}</b></div>`;
-      await slbLoadHistory();
+    if(res.dry_run) {
+      alertEl.innerHTML = `<div class="alert alert-success">✓ Testlauf OK (kein Beleg erzeugt) — ACC_PRINCIPLE: <b>${res.DOCUMENTHEADER?.ACC_PRINCIPLE||'?'}</b>, TRADE_ID: <b>${res.TRADE_ID||'?'}</b>, ${(res.ACCOUNTGL||[]).length} Positionen. Checkbox abwaehlen, um wirklich zu buchen.</div>`;
     } else {
-      const errMsg = res.error || res.message || res.detail || JSON.stringify(res).substring(0, 300);
-      alertEl.innerHTML = `<div class="alert alert-error">SAP-Fehler: ${errMsg}</div>`;
+      const doc = res.doc_number || res.belnr || res.BELNR || '';
+      const isOk = res.ok || doc || res.status === 'ok' || res.status === 'success';
+      if(isOk) {
+        alertEl.innerHTML = `<div class="alert alert-success">✓ Gebucht — SAP-Beleg: <b>${doc||'(Belegnr. ausstehend)'}</b></div>`;
+        await slbLoadHistory();
+      } else {
+        const errMsg = res.error || res.message || res.detail || JSON.stringify(res).substring(0, 300);
+        alertEl.innerHTML = `<div class="alert alert-error">SAP-Fehler: ${errMsg}</div>`;
+      }
     }
   } catch(e) {
     alertEl.innerHTML = `<div class="alert alert-error">Netzwerkfehler: ${e.message}</div>`;
@@ -4030,6 +4101,7 @@ async function slbLoadHistory() {
   try {
     const r    = await fetch(`${ORC}/ifrs16/slb-runs`);
     const rows = await r.json();
+    slbRenderMonthStatus(rows);
     if(!rows.length) {
       tbody.innerHTML = '<tr><td colspan="8" style="padding:20px;text-align:center;color:var(--muted)">Keine Buchungen vorhanden</td></tr>';
       return;
@@ -4055,6 +4127,35 @@ async function slbLoadHistory() {
   } catch(e) {
     tbody.innerHTML = `<tr><td colspan="8" style="padding:20px;text-align:center;color:var(--red)">Fehler: ${e.message}</td></tr>`;
   }
+}
+
+// G-249 (2026-11-26, Nutzer-Wunsch "monatliche -gleiche Beträge- mit dem
+// Erledigungsstatus"): zeigt direkt auf dem SLB-Tab 12 Monats-Badges fuer das
+// laufende Jahr - Gruen/Haekchen = in diesem Monat bereits erfolgreich
+// gebucht (status 'ok' in slb_runs), sonst grau/offen. Nutzt dieselben Daten,
+// die slbLoadHistory() ohnehin schon laedt - kein zusaetzlicher Request.
+function slbRenderMonthStatus(rows) {
+  const elWrap = document.getElementById('slbMonthStatus');
+  const elYear = document.getElementById('slbStatusYear');
+  if(!elWrap) return;
+  const year = new Date().getFullYear();
+  if(elYear) elYear.textContent = year;
+  const doneMonths = new Set(
+    rows.filter(r => r.status === 'ok' && (r.period_date||'').startsWith(String(year)))
+        .map(r => parseInt((r.period_date||'').slice(5,7), 10))
+  );
+  const monthLbl = ['J','F','M','A','M','J','J','A','S','O','N','D'];
+  const curMonth = new Date().getMonth() + 1;
+  elWrap.innerHTML = monthLbl.map((lbl, idx) => {
+    const m    = idx + 1;
+    const done = doneMonths.has(m);
+    const isCur = m === curMonth;
+    const bg   = done ? 'var(--green)' : 'var(--surface-2)';
+    const fg   = done ? '#fff' : 'var(--muted)';
+    const bd   = isCur ? '1px solid var(--accent)' : '1px solid var(--border)';
+    const title = `${String(m).padStart(2,'0')}/${year}: ${done ? 'erledigt' : 'offen'}`;
+    return `<span title="${title}" style="width:20px;height:20px;border-radius:4px;background:${bg};color:${fg};border:${bd};font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center">${done?'✓':lbl}</span>`;
+  }).join('');
 }
 
 async function slbDeleteRun(id) {
@@ -4305,6 +4406,8 @@ async function init() {
   // SLB tab init
   slbRenderLines();
   slbLoadHistory();
+  const slbDateEl = document.getElementById('slb_period_date');
+  if (slbDateEl) slbDateEl.value = new Date().toISOString().slice(0,10);
 }
 
 document.addEventListener('DOMContentLoaded', init);

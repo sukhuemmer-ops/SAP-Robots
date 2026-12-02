@@ -136,6 +136,32 @@ select, input[type=text], input[type=password]{padding:7px 10px;border:1px solid
       jede Zeile einzeln, nicht nur je Entry-Nr. zusammengefasst wie unter „Finance-Report".
     </p>
 
+    <!-- G-210 (2026-11-20, Nutzer-Wunsch "Excel-Datei in Details-CBP inkl.
+    Status importieren - beantragte CBP-Vorgaenge, die vom CBP-Portal
+    erstattet werden"): separater Import fuer den CBP-Portal-Export "ES-003
+    Entry Summary Line Tariff Details with Liquidation" - setzt nur
+    Liquidation Status/Date auf bereits vorhandenen Positionen, siehe
+    uploadDetailsCbpLiquidationExcel(). -->
+    <div class="panel">
+      <div class="panel-head">
+        <h2>🛃 Liquidation-Status importieren</h2>
+        <div style="display:flex;gap:8px;align-items:center">
+          <button class="btn secondary xs" onclick="document.getElementById('dcbp-liq-excel-input').click()">📤 Excel hochladen</button>
+          <input type="file" id="dcbp-liq-excel-input" accept=".xlsx,.xlsm" style="display:none" onchange="uploadDetailsCbpLiquidationExcel(this)">
+        </div>
+      </div>
+      <div class="panel-body">
+        <p style="font-size:12px;color:var(--muted);margin:0 0 10px">
+          Export „ES-003 Entry Summary Line Tariff Details with Liquidation" aus dem CBP-Portal,
+          unverändert als .xlsx. Trägt nur „Liquidation Status" und „Liquidation Date" bei den
+          passenden, bereits importierten CBP-Report-Positionen nach (Abgleich über Entry-Nr./
+          Line-Nr./Ordinal-Nr.) – bestehende Daten anderer Felder bleiben unverändert.
+        </p>
+        <div id="dcbp-liq-import-result" style="display:none;padding:10px 12px;border-radius:8px;font-size:12px;font-weight:600;margin-bottom:10px"></div>
+        <div id="dcbp-liq-imports-body" style="font-size:12px;color:var(--muted)"></div>
+      </div>
+    </div>
+
     <div class="panel">
       <div class="panel-head">
         <h2>📥 CBP-Report importieren</h2>
@@ -204,6 +230,10 @@ select, input[type=text], input[type=password]{padding:7px 10px;border:1px solid
             <th>PSC Reason</th><th>PSC Reason Code</th><th>Protest Number</th><th>Protest Status</th>
             <th>Continuous Bond Number</th><th>Port of Entry Code</th><th>Port of Entry Name</th>
             <th>Master BOL Number</th><th>House BOL Number</th><th>Manufacturer ID</th><th>Manufacturer Name</th>
+            <!-- G-210: zwei zusaetzliche Spalten aus dem separaten
+            Liquidation-Import (siehe Panel oben) - nicht Teil des
+            urspruenglichen 36-Spalten-CBP-Report-Excel-Exports. -->
+            <th>Liquidation Status</th><th>Liquidation Date</th>
           </tr>
           <tr class="dcbp-filter-row">
             <th>
@@ -229,9 +259,10 @@ select, input[type=text], input[type=password]{padding:7px 10px;border:1px solid
             <th><span style="font-weight:400;color:var(--muted)">Σ</span> <span id="dcbpf-sum">0,00</span></th>
             <th></th><th></th><th></th><th></th><th></th><th></th><th></th><th></th><th></th>
             <th></th><th></th><th></th><th></th><th></th><th></th><th></th><th></th>
+            <th></th><th></th>
           </tr>
           </thead>
-          <tbody id="dcbp-body"><tr><td colspan="36" style="text-align:center;color:var(--muted)">Lädt…</td></tr></tbody>
+          <tbody id="dcbp-body"><tr><td colspan="38" style="text-align:center;color:var(--muted)">Lädt…</td></tr></tbody>
         </table>
       </div>
       <div class="panel-body" style="padding-top:0;display:flex;justify-content:space-between;align-items:center">
@@ -321,6 +352,56 @@ async function loadDetailsCbpImports() {
     var rows = await r.json();
     if (!Array.isArray(rows) || !rows.length) {
       box.innerHTML = 'Noch kein CBP-Report importiert.';
+      return;
+    }
+    box.innerHTML = '<b>Letzte Importe:</b><br>' + rows.map(function(x) {
+      return esc(x.file_name) + ' — ' + fmtDate(x.imported_at) + ' — ' + esc(x.detail || '');
+    }).join('<br>');
+  } catch (e) {
+    box.innerHTML = '';
+  }
+}
+
+// G-210: Liquidation-Status-Import (separate Datei/Endpunkt, siehe
+// Panel-Kommentar oben) - gleiches Upload-Muster wie
+// uploadDetailsCbpExcel()/loadDetailsCbpImports().
+async function uploadDetailsCbpLiquidationExcel(input) {
+  const file = (input.files || [])[0];
+  if (!file) return;
+  const resultBox = document.getElementById('dcbp-liq-import-result');
+  resultBox.style.display = 'block';
+  resultBox.style.background = '#FFF7EA';
+  resultBox.style.color = 'var(--navy)';
+  resultBox.innerHTML = '<span class="spin"></span> "' + esc(file.name) + '" wird eingelesen …';
+
+  const fd = new FormData();
+  fd.append('file', file);
+  try {
+    const r = await fetch(_ORCH + '/us-tariff/cbp-report/import-liquidation-excel', { method: 'POST', body: fd });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.detail || ('HTTP ' + r.status));
+    resultBox.style.background = '#E8F8EE';
+    resultBox.style.color = '#1a7a3c';
+    resultBox.textContent = `✓ "${file.name}" (Blatt "${data.sheet}"): ${data.rows_matched} von ${data.rows_total} Zeilen `
+      + `zugeordnet${data.rows_not_found ? ', ' + data.rows_not_found + ' ohne passende CBP-Report-Position' : ''}.`;
+    loadDetailsCbpLiquidationImports();
+    loadDetailsCbp();
+  } catch (e) {
+    resultBox.style.background = '#FDE8E8';
+    resultBox.style.color = 'var(--err)';
+    resultBox.textContent = '⚠ Import fehlgeschlagen: ' + e.message;
+  } finally {
+    input.value = '';
+  }
+}
+
+async function loadDetailsCbpLiquidationImports() {
+  var box = document.getElementById('dcbp-liq-imports-body');
+  try {
+    var r = await fetch(_ORCH + '/us-tariff/cbp-report/liquidation-imports?limit=5');
+    var rows = await r.json();
+    if (!Array.isArray(rows) || !rows.length) {
+      box.innerHTML = 'Noch kein Liquidation-Status importiert.';
       return;
     }
     box.innerHTML = '<b>Letzte Importe:</b><br>' + rows.map(function(x) {
@@ -493,7 +574,7 @@ async function loadDetailsCbp() {
     + (htsCode ? '&hts_code=' + encodeURIComponent(htsCode) : '')
     + (status ? '&status=' + encodeURIComponent(status) : '');
   loadDetailsCbpMonthly(_filterParams.replace(/^&/, ''));
-  body.innerHTML = '<tr><td colspan="36" style="text-align:center;color:var(--muted)">Lädt…</td></tr>';
+  body.innerHTML = '<tr><td colspan="38" style="text-align:center;color:var(--muted)">Lädt…</td></tr>';
   try {
     var url = _ORCH + '/us-tariff/details/cbp?limit=' + _dcbpLimit + '&offset=' + _dcbpOffset
       + (search ? '&search=' + encodeURIComponent(search) : '')
@@ -511,7 +592,7 @@ async function loadDetailsCbp() {
     document.getElementById('dcbpf-sum').textContent = fmtAmount(data.duty_sum || 0);
     document.getElementById('dcbpf-sum-value').textContent = fmtAmount(data.goods_value_sum || 0);
     if (!rows.length) {
-      body.innerHTML = '<tr><td colspan="36" style="text-align:center;color:var(--muted)">Keine Treffer</td></tr>';
+      body.innerHTML = '<tr><td colspan="38" style="text-align:center;color:var(--muted)">Keine Treffer</td></tr>';
       return;
     }
     // G-182: eine Spalte je Excel-Originalspalte (siehe thead oben, gleiche
@@ -532,6 +613,7 @@ async function loadDetailsCbp() {
       ["port_of_entry_code", "txt"], ["port_of_entry_name", "txt"],
       ["master_bol_number", "txt"], ["house_bol_number", "txt"],
       ["manufacturer_id", "txt"], ["manufacturer_name", "txt"],
+      ["liquidation_status", "txt"], ["liquidation_date", "date"],
     ];
     body.innerHTML = rows.map(function(l) {
       return '<tr>' + _DCBP_COLS.map(function(c, i) {
@@ -543,12 +625,13 @@ async function loadDetailsCbp() {
       }).join('') + '</tr>';
     }).join('');
   } catch (e) {
-    body.innerHTML = '<tr><td colspan="36" style="text-align:center;color:#ef4444">Fehler: ' + esc(e.message) + '</td></tr>';
+    body.innerHTML = '<tr><td colspan="38" style="text-align:center;color:#ef4444">Fehler: ' + esc(e.message) + '</td></tr>';
   }
 }
 
 (function init() {
   loadDetailsCbpImports();
+  loadDetailsCbpLiquidationImports();
   loadDetailsCbp();
 })();
 </script>

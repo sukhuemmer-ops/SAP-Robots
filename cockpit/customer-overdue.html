@@ -301,6 +301,23 @@ tbody td { padding:8px 12px; font-size:12px; vertical-align:middle; }
         <button class="btn btn-outline btn-sm" onclick="deleteRun()">🗑 Delete</button>
       </div>
     </div>
+
+    <!-- G-247 (2026-11-26, Nutzer-Wunsch): Export-Verzeichnis fuer den
+         automatischen Excel-Export je Buchungskreis, der nach jedem SAP
+         Import ohne weiteren Klick laeuft. Pro Lauf wird darin ein Ordner
+         "Overdue_JJJJ-MM-TT" angelegt, mit je einer Datei pro Buchungskreis. -->
+    <div style="margin-top:18px; border-top:1px solid var(--border); padding-top:16px;">
+      <div class="form-label" style="margin-bottom:8px;">Automatischer Export je Buchungskreis</div>
+      <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+        <input type="text" class="form-input" id="autoExportPath"
+               placeholder="z.B. C:\Daten\CustomerOverdue-Export" style="min-width:360px;">
+        <button class="btn btn-outline btn-sm" onclick="saveAutoExportPath()">💾 Pfad speichern</button>
+      </div>
+      <div style="margin-top:6px;font-size:11px;color:var(--muted);" id="autoExportHint">
+        Nach jedem SAP Import wird hier automatisch je Buchungskreis eine Excel-Datei abgelegt,
+        in einem Unterordner „Overdue_JJJJ-MM-TT“.
+      </div>
+    </div>
   </div>
 </div>
 
@@ -631,7 +648,13 @@ tbody td { padding:8px 12px; font-size:12px; vertical-align:middle; }
 </div><!-- /wrap -->
 
 <script>
-const API = 'http://localhost:8000';
+// G-243 (2026-11-26, Live-Test-Fund): fest auf 'http://localhost:8000' verdrahtet -
+// seit der Orchestrator per TLS nur noch https bedient, blockierte der Browser jeden
+// fetch() von dieser https-Seite aus als Mixed Content ("Failed to fetch", OHNE dass
+// ueberhaupt ein Request beim Server ankam - daher auch kein Log-Eintrag). Jetzt wie
+// in den anderen Cockpit-Modulen dynamisch aus window.location.origin abgeleitet, so
+// bleibt es unter http:// UND https:// korrekt.
+const API = window.location.origin;
 
 // ── State ──────────────────────────────────────────────────────────────────
 let currentItems = [];      // raw open items from current run
@@ -644,6 +667,7 @@ let currentRunId = 0;
 let currentBukrsFilter = ''; // '' = alle Buchungskreise anzeigen
 let icExcluded = false; // IC-Kunden (Catensys-Konzern) ausgeschlossen? Default: aus
 let currentTrendData = []; // zuletzt geladene Trend-Datenpunkte (für Excel-Export)
+let arOverdueExportPath = ''; // G-247: konfiguriertes Export-Verzeichnis (automatischer Export je Buchungskreis)
 
 const BUKRS_MAP = {
   '0435':'DE', '0334':'FR', '0436':'CN', '0437':'SK',
@@ -730,7 +754,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('keyDateInput').value = new Date().toISOString().slice(0,10);
   // Buchungskreis filter chips
   buildBukrsFilterChips();
-  await Promise.all([loadRuns(), loadKam()]);
+  await Promise.all([loadRuns(), loadKam(), loadAutoExportPath()]);
   await loadTrend();
 });
 
@@ -905,11 +929,104 @@ async function startImport() {
     await loadRuns();
     document.getElementById('runSelect').value = result.id;
     await loadRun(result.id);
+    // G-247 (2026-11-26, Nutzer-Wunsch): nach jedem erfolgreichen Import ohne
+    // weiteren Klick je Buchungskreis automatisch nach Excel exportieren.
+    await runAutoExportPerBukrs();
   } catch(e) {
     toast('Import failed: ' + e.message, 'err');
     statusEl.textContent = 'Failed: ' + e.message;
   } finally {
     btn.disabled = false; sp.style.display = 'none';
+  }
+}
+
+// ── G-247: Automatischer Export je Buchungskreis ──────────────────────────
+// Nutzer-Wunsch (woertlich): "Exportieren in Excel mir bitte die Auswertung
+// 'CustomerOverdue' nach Erstellung je Buchungskreis einzelnen" + "bitte
+// ermoegliche mir den Pfad, wo der Export automatisch stattfinden" + "bitte
+// erstelle mir in diesem Verzeichnis einen Ordner heisst 'Overdue_JJJJ-MM-TT'".
+// Nach jedem SAP Import wird fuer JEDEN im Import enthaltenen Buchungskreis
+// (unabhaengig vom aktuell oben gewaehlten Filter) automatisch derselbe
+// 5-Tabs-Report wie beim manuellen "Export"-Button erzeugt (buildFullExcelBuffer(),
+// siehe dort) und in <Export-Verzeichnis>\Overdue_<Datum>\ gespeichert - ein
+// Browser-Download findet dabei NICHT statt, die Datei wird direkt vom Worker
+// auf die Festplatte geschrieben (Base64-Uebertragung).
+
+async function loadAutoExportPath() {
+  try {
+    const data = await fetchJSON(`${API}/ar-overdue/export-settings`);
+    arOverdueExportPath = data.export_path || '';
+    const el = document.getElementById('autoExportPath');
+    if (el) el.value = arOverdueExportPath;
+  } catch(e) { console.warn('Export-Pfad laden:', e.message); }
+}
+
+async function saveAutoExportPath() {
+  const val = (document.getElementById('autoExportPath').value || '').trim();
+  if (val.startsWith('http://') || val.startsWith('https://')) {
+    toast('Bitte einen Windows-Pfad angeben, keine URL.', 'err');
+    return;
+  }
+  try {
+    await fetchJSON(`${API}/ar-overdue/export-settings`, 'POST', { export_path: val });
+    arOverdueExportPath = val;
+    toast(val ? 'Export-Verzeichnis gespeichert.' : 'Export-Verzeichnis geleert – automatischer Export ist pausiert.', 'ok');
+  } catch(e) { toast('Speichern fehlgeschlagen: ' + e.message, 'err'); }
+}
+
+// ArrayBuffer → Base64, in Chunks (vermeidet Stack-Probleme bei grossen Dateien).
+function _arrayBufferToBase64(buf) {
+  let binary = '';
+  const bytes = new Uint8Array(buf);
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
+async function runAutoExportPerBukrs() {
+  if (!arOverdueExportPath) {
+    toast('Automatischer Export übersprungen: kein Export-Verzeichnis konfiguriert (siehe unten im Import-Bereich).', 'warn');
+    return;
+  }
+  if (typeof ExcelJS === 'undefined') {
+    toast('Automatischer Export übersprungen: ExcelJS nicht geladen.', 'warn');
+    return;
+  }
+  const bukrsPresent = BUKRS_LIST.filter(bk => currentItems.some(it => it.bukrs === bk));
+  if (!bukrsPresent.length) return;
+
+  const folder = `Overdue_${new Date().toISOString().slice(0,10)}`;
+  const savedFilter = currentBukrsFilter;
+  let okCount = 0;
+  const failed = [];
+
+  for (const bk of bukrsPresent) {
+    currentBukrsFilter = bk; // bewusst direkte Zuweisung statt setBukrsFilter() –
+                             // so werden keine UI-Rerenders/Netz-Nachladungen
+                             // ausgeloest, buildFullExcelBuffer() liest nur den
+                             // aktuellen Wert dieser Variable (siehe dort).
+    try {
+      const buf = await buildFullExcelBuffer();
+      if (!buf) { failed.push(bk); continue; }
+      const filename = `Customer_Overdue_${bk}_${new Date().toISOString().slice(0,10)}.xlsx`;
+      const content_base64 = _arrayBufferToBase64(buf);
+      await fetchJSON(`${API}/ar-overdue/export-save`, 'POST', {
+        base_path: arOverdueExportPath, folder, filename, content_base64,
+      });
+      okCount++;
+    } catch(e) {
+      console.error('Auto-Export Buchungskreis', bk, e);
+      failed.push(bk);
+    }
+  }
+  currentBukrsFilter = savedFilter;
+
+  if (failed.length) {
+    toast(`Automatischer Export: ${okCount} von ${bukrsPresent.length} Dateien gespeichert (fehlgeschlagen: ${failed.join(', ')}).`, 'err');
+  } else {
+    toast(`Automatischer Export: ${okCount} Datei(en) gespeichert nach „${arOverdueExportPath}\\${folder}“.`, 'ok');
   }
 }
 
@@ -1046,7 +1163,7 @@ function renderItems() {
       <td>${fmtDate(it.faedt)}</td>
       <td class="num" style="color:${bucket.color}">${it.days > 0 ? it.days : '—'}</td>
       <td class="text-muted">${it.belnr}/${it.gjahr}</td>
-      <td class="text-muted">${esc(it.blart)}</td>
+      <td class="text-muted">${esc(it.blart)}${it.spgl ? ` <span title="Sonder-GL-Posten (Kennzeichen: ${esc(it.spgl)})" style="display:inline-block;padding:1px 5px;border-radius:4px;font-size:9px;font-weight:700;background:rgba(245,158,11,.18);color:#f59e0b;vertical-align:middle">SpGL</span>` : ''}</td>
       <td>${esc(it.xblnr)}</td>
       <td class="text-muted">${esc(it.rebzg)}</td>
       <td class="num eur">${fmt(it.wrbtr)}</td>
@@ -1758,6 +1875,35 @@ async function exportFullExcel() {
   }
 
   try {
+    const buf = await buildFullExcelBuffer();
+    const blob = new Blob([buf], { type: 'application/octet-stream' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `Customer_Overdue_Report_${new Date().toISOString().slice(0,10)}.xlsx`;
+    a.click();
+    URL.revokeObjectURL(url);
+  } catch (e) {
+    console.error('Excel export failed:', e);
+    exportSummaryCSV();
+    toast('Excel export failed – exported Summary as CSV only: ' + e.message, 'err');
+  }
+}
+
+
+// G-247 (2026-11-26, Nutzer-Wunsch "automatischer Export je Buchungskreis nach
+// SAP Import"): der eigentliche Workbook-Aufbau wurde aus exportFullExcel()
+// in diese Funktion ausgelagert, die NUR den ArrayBuffer liefert (kein
+// Browser-Download). So erzeugt sowohl der manuelle "Export"-Button
+// (exportFullExcel(), loest wie bisher einen Download aus) als auch der
+// automatische Export je Buchungskreis (runAutoExportPerBukrs(), schreibt
+// stattdessen direkt auf die Festplatte) exakt denselben, 1:1 identischen
+// Report - je nachdem, welcher Wert gerade in currentBukrsFilter steht, wenn
+// diese Funktion aufgerufen wird.
+async function buildFullExcelBuffer() {
+  if (!currentItems.length && !currentSummary.length) return null;
+  if (typeof ExcelJS === 'undefined') return null;
+
     // G-144: logoBase64 is passed straight into reportHeader() now, which
     // registers its own fresh wb.addImage() per sheet rather than sharing
     // one id across all of them - see reportHeader()'s comment.
@@ -1807,135 +1953,46 @@ async function exportFullExcel() {
       : 'Total, All Company Codes';
 
     // ══ Sheet 1: Overdue Trend ══════════════════════════════════════════════
+    // G-246 (2026-11-26, Nutzer-Wunsch): die bisherige "Table A" (Verlauf je
+    // Stichtag/Buchungskreis ueber mehrere Laeufe hinweg) entfaellt komplett
+    // auf Nutzer-Wunsch (Screenshot mit rotem "Loeschen"-Vermerk ueber genau
+    // dieser Tabelle). Stattdessen zuerst eine neue "Currency Summary"-
+    // Tabelle (Waehrung als Zeile, Faelligkeits-Buckets als Spalten, plus
+    // Gesamt-Zeile) - der Nutzer hatte sich das bereits selbst als Pivot
+    // zusammengebaut (Screenshot zeigte "?"-Fehlerzellen, weil sein Pivot auf
+    // die alte Tabellenstruktur verwies und nach deren Umbau in G-245 nicht
+    // mehr passte) - jetzt direkt fest generiert statt als fragiles Pivot.
+    // Danach unveraendert die "Overdue by Customer"-Tabelle aus G-245.
     {
-      const nCols = 1 + BUKRS_LIST.length + 1; // Stichtag + je Buchungskreis + Gesamt
+      // Beide Tabellen auf dieser Seite sind Momentaufnahmen des AKTUELLEN
+      // (gefilterten) Laufs, kein Verlauf ueber mehrere Stichtage mehr -
+      // daher vorab berechnet, damit reportHeader() unten eine zutreffende
+      // Kopfzeile bekommt (vorher stand hier "Runs: N" aus scopedTrendData).
+      const custBucketRows = currentSummary.filter(passesBaseFilter);
+      const nCols = 9; // breiteste der beiden Tabellen (Customer-Tabelle) ist massgeblich fuers Kopfband
       // G-141 (2026-11-05): colored sheet tabs requested by the user
       // ("Tabelle farbig anpassen", screenshot with "Farbig" arrows pointing
       // at the tab bar) — one distinct color per sheet, drawn from the
       // cockpit's own brand palette, so the tabs are visually distinguishable
       // at a glance.
       const ws = wb.addWorksheet('Overdue Trend', { views: [{ state: 'frozen', ySplit: 6 }], properties: { tabColor: { argb: 'FF14B8A6' } } });
-      ws.columns = [{width:14}, ...BUKRS_LIST.map(() => ({width:12})), {width:16}];
+      ws.columns = Array.from({ length: nCols }, () => ({ width: 14 }));
       ws.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
       reportHeader(wb, ws, nCols, logoBase64,
         'Customer Overdue — Trend',
-        'Overdue amounts by key date' +
-          (currentBukrsFilter ? ` · Company Code ${trendScopeTxt}` : ' · by company code and total') +
-          ' · latest runs',
+        'Overdue by currency and by customer, by age bucket' +
+          (currentBukrsFilter ? ` · Company Code ${trendScopeTxt}` : ' · all company codes'),
         companyCodeLine,
-        genTxt + '   ·   Runs: ' + scopedTrendData.length);
+        genTxt + '   ·   Customers: ' + custBucketRows.length);
 
-      // ── Table A: by company code and total (NOTE: each company-code/total
-      // cell still blends all original currencies of that company code's
-      // items, same as before G-127 — see Table B below for the
-      // currency-correct breakdown). G-133: with a single company code
-      // selected above the cockpit, only that one column is shown instead of
-      // every company code. ──
-      const bukrsHeaders = currentBukrsFilter
-        ? ['Key Date', trendScopeTxt]
-        : ['Key Date', ...BUKRS_LIST.map(bk => `${bk} (${BUKRS_MAP[bk]})`), 'Total'];
-      styleHeaderRow(ws, 6, bukrsHeaders, bukrsHeaders.length);
-      if (currentBukrsFilter) {
-        scopedTrendData.forEach((d, idx) => {
-          const row = ws.addRow([ d.stichtag_fmt || d.stichtag, d.total_overdue || 0 ]);
-          styleZebraRow(row, idx);
-          row.getCell(2).numFmt = '#,##0.00';
-          row.getCell(2).alignment = { indent: 1, horizontal: 'right' };
-          row.getCell(2).font = { size: 10, bold: true };
-        });
-      } else {
-        const perBkMaps = {};
-        BUKRS_LIST.forEach(bk => {
-          perBkMaps[bk] = new Map(perBukrsTrend[bk].map(d => [d.run_id, d.total_overdue || 0]));
-        });
-        totalTrendData.forEach((d, idx) => {
-          const vals = BUKRS_LIST.map(bk => perBkMaps[bk].get(d.run_id) || 0);
-          const gesamt = d.total_overdue || 0;
-          const row = ws.addRow([ d.stichtag_fmt || d.stichtag, ...vals, gesamt ]);
-          styleZebraRow(row, idx);
-          for (let c = 2; c <= nCols; c++) {
-            row.getCell(c).numFmt = '#,##0.00';
-            row.getCell(c).alignment = { indent: 1, horizontal: 'right' };
-          }
-          row.getCell(nCols).font = { size: 10, bold: true };
-        });
-      }
-
-      // ── Table B: Trend by Age Bucket, by Currency ──
-      // G-131 (2026-11-05): Previously one blended row per run, summing
-      // d30..d180p across ALL original currencies (EUR, USD, INR, ...) into
-      // a single meaningless "Gesamt überfällig" figure. The backend's
-      // /ar-overdue/trend now also returns a "by_currency" breakdown per
-      // run; this table uses it to render one block of rows per currency
-      // (sorted by magnitude), each with its own age-bucket columns and its
-      // own "Total Overdue" column — no cross-currency total is shown,
-      // consistent with the KPI tiles and Table C below.
-      // G-133 (2026-11-05): now sourced from scopedTrendData, so with a
-      // company-code filter active this only lists THAT company's
-      // currencies instead of every currency across all company codes.
-      let r = 6 + scopedTrendData.length + 2;
-      ws.mergeCells(r, 1, r, 4);
-      ws.getCell(r, 1).value = `Trend by Age Bucket, by Currency (${trendScopeTxt})`;
-      ws.getCell(r, 1).font = { bold: true, size: 11, color: { argb: 'FF24344D' } };
-      r += 1;
-      const trendBucketHeaderRow = ws.getRow(r);
-      const trendBucketHeaders = ['Key Date', 'Currency', '< 30 Days', '30–59 Days', '60–89 Days', '90–179 Days', '≥ 180 Days', 'Total Overdue'];
-      trendBucketHeaders.forEach((h, i) => { trendBucketHeaderRow.getCell(i + 1).value = h; });
-      trendBucketHeaderRow.eachCell(cell => {
-        cell.font = { bold: true, color: { argb: 'FFFFFFFF' }, size: 10 };
-        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF24344D' } };
-        cell.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
-      });
-      r += 1;
-      const trendCurrencies = [...new Set(scopedTrendData.flatMap(d => Object.keys(d.by_currency || {})))]
-        .sort((a, b) => {
-          const totA = scopedTrendData.reduce((s, d) => s + Math.abs((d.by_currency?.[a]?.total_overdue) || 0), 0);
-          const totB = scopedTrendData.reduce((s, d) => s + Math.abs((d.by_currency?.[b]?.total_overdue) || 0), 0);
-          return totB - totA;
-        });
-      let bucketRowIdx = 0;
-      trendCurrencies.forEach(cur => {
-        scopedTrendData.forEach(d => {
-          const b = (d.by_currency && d.by_currency[cur]) || { d30:0, d60:0, d90:0, d180:0, d180p:0, total_overdue:0 };
-          const row = ws.getRow(r);
-          const vals = [d.stichtag_fmt || d.stichtag, cur, b.d30||0, b.d60||0, b.d90||0, b.d180||0, b.d180p||0, b.total_overdue||0];
-          vals.forEach((v, i) => { row.getCell(i + 1).value = v; });
-          row.eachCell((cell, colNum) => {
-            cell.border = { top: THIN_GREY, left: THIN_GREY, right: THIN_GREY, bottom: THIN_GREY };
-            cell.font = { size: 10 };
-            if (colNum >= 3) {
-              cell.numFmt = '#,##0.00';
-              cell.alignment = { indent: 1, horizontal: 'right' };
-            }
-            if (bucketRowIdx % 2 === 1) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF6F8FA' } };
-          });
-          row.getCell(8).font = { size: 10, bold: true };
-          r += 1;
-          bucketRowIdx += 1;
-        });
-      });
-      r += 1;
-
-      // ── Table C: Current Age Bucket Distribution (Filtered Run) ──
-      // G-130 (2026-11-04): Amounts are in different original currencies
-      // (EUR, USD, INR, ...) - the previous "Betrag (EUR)" column blindly
-      // summed all currencies together even though they weren't actually in
-      // EUR. Now: one bucket table with its own subtotal per currency,
-      // matching the multi-currency breakdown of the KPI tiles in the
-      // cockpit.
-      ws.mergeCells(r, 1, r, 4);
-      ws.getCell(r, 1).value = 'Current Age Bucket Distribution (Filtered Run)';
-      ws.getCell(r, 1).font = { bold: true, size: 11, color: { argb: 'FF24344D' } };
-      r += 1;
-      const miniHeaderRow = ws.getRow(r);
-      ['Age Bucket', 'Currency', 'Amount', '% of Currency Total'].forEach((h, i) => { miniHeaderRow.getCell(i + 1).value = h; });
-      miniHeaderRow.eachCell(cell => {
-        cell.font = { bold: true, color: { argb: 'FFFFFFFF' }, size: 10 };
-        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF24344D' } };
-        cell.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
-      });
-      r += 1;
-
+      // ── Table A: Overdue by Currency, by Age Bucket (current run) ──
+      // Betraege je Waehrung aus den aktuell gefilterten Posten summiert
+      // (gleiche Quelle/Filterung wie Table B unten und wie die KPI-Kacheln
+      // im Cockpit). Die "Total"-Zeile summiert ueber alle Waehrungen OHNE
+      // FX-Umrechnung (wie bei den anderen Pivot-Tabellen dieser Mappe,
+      // z.B. "OverDue pro Year") - bewusst gewuenschte Gesamtzeile, auch
+      // wenn sie Waehrungen blendet; das ist in der letzten Spalte als
+      // Fussnote vermerkt.
       const bucketItems = currentItems.filter(passesBaseFilter);
       const byCurBucket = {};
       bucketItems.forEach(it => {
@@ -1949,44 +2006,81 @@ async function exportFullExcel() {
         const totB = Object.values(byCurBucket[b]).reduce((s, v) => s + Math.abs(v), 0);
         return totB - totA;
       });
-      const bucketDefs = [
-        ['< 30 Days', 'd30'], ['30–59 Days', 'd60'], ['60–89 Days', 'd90'],
-        ['90–179 Days', 'd180'], ['≥ 180 Days', 'd180p'],
-      ];
-      curList.forEach(cur => {
+      const curSummaryHeaders = ['Currency', '< 30 Days', '30–59 Days', '60–89 Days', '90–179 Days', '≥ 180 Days', 'Total Overdue'];
+      styleHeaderRow(ws, 6, curSummaryHeaders, curSummaryHeaders.length);
+      const curTotals = { d30:0, d60:0, d90:0, d180:0, d180p:0 };
+      curList.forEach((cur, idx) => {
         const b = byCurBucket[cur];
         const curTotal = b.d30 + b.d60 + b.d90 + b.d180 + b.d180p;
-        bucketDefs.forEach(([label, key]) => {
-          const val = b[key];
-          const row = ws.getRow(r);
-          row.getCell(1).value = label;
-          row.getCell(2).value = cur;
-          row.getCell(3).value = val;
-          row.getCell(3).numFmt = '#,##0.00';
-          row.getCell(4).value = curTotal !== 0 ? (val / curTotal) : 0;
-          row.getCell(4).numFmt = '0.0%';
-          row.eachCell(cell => {
-            cell.border = { top: THIN_GREY, left: THIN_GREY, right: THIN_GREY, bottom: THIN_GREY };
-            cell.font = { size: 10, color: { argb: STATUS_STYLE[key].font } };
-            cell.alignment = { indent: 1 };
-          });
-          r += 1;
-        });
-        const totalRow = ws.getRow(r);
-        totalRow.getCell(1).value = `Total Overdue (${cur})`;
-        totalRow.getCell(2).value = cur;
-        totalRow.getCell(3).value = curTotal;
-        totalRow.getCell(3).numFmt = '#,##0.00';
-        totalRow.getCell(4).value = curTotal !== 0 ? 1 : 0;
-        totalRow.getCell(4).numFmt = '0.0%';
-        totalRow.eachCell(cell => {
+        curTotals.d30 += b.d30; curTotals.d60 += b.d60; curTotals.d90 += b.d90;
+        curTotals.d180 += b.d180; curTotals.d180p += b.d180p;
+        const row = ws.addRow([cur, b.d30, b.d60, b.d90, b.d180, b.d180p, curTotal]);
+        styleZebraRow(row, idx);
+        for (let c = 2; c <= 7; c++) {
+          row.getCell(c).numFmt = '#,##0.00';
+          row.getCell(c).alignment = { indent: 1, horizontal: 'right' };
+        }
+        row.getCell(7).font = { size: 10, bold: true };
+      });
+      const grandTotal = curTotals.d30 + curTotals.d60 + curTotals.d90 + curTotals.d180 + curTotals.d180p;
+      const totalRow = ws.addRow(['Total', curTotals.d30, curTotals.d60, curTotals.d90, curTotals.d180, curTotals.d180p, grandTotal]);
+      totalRow.eachCell(cell => {
+        cell.border = { top: { style: 'medium', color: { argb: 'FF8B949E' } }, left: THIN_GREY, right: THIN_GREY, bottom: THIN_GREY };
+        cell.font = { size: 10, bold: true };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEFF2F6' } };
+      });
+      for (let c = 2; c <= 7; c++) {
+        totalRow.getCell(c).numFmt = '#,##0.00';
+        totalRow.getCell(c).alignment = { indent: 1, horizontal: 'right' };
+      }
+      let r = 6 + curList.length + 1 + 1;
+      ws.mergeCells(r, 1, r, nCols);
+      ws.getCell(r, 1).value = 'Note: the "Total" row above sums across currencies without FX conversion.';
+      ws.getCell(r, 1).font = { italic: true, size: 9, color: { argb: 'FF8B949E' } };
+      r += 2;
+
+      // ── Table B: Overdue by Customer, by Age Bucket ──
+      // G-245 (2026-11-26, Nutzer-Wunsch): Nutzer-Screenshot (handschriftliche
+      // Markierung "Kunden" + "Filter") - die bisherige Aufschluesselung nach
+      // Key Date + Currency (Trend ueber mehrere Laeufe) war fuer die taeglich
+      // genutzte Uebersicht nicht das Gesuchte: stattdessen soll links der
+      // KUNDE stehen und rechts die Faelligkeits-Buckets, je fuer den
+      // aktuellen (gefilterten) Lauf - exakt die gleiche Aggregation wie in
+      // "currentSummary" (Sheet 5 "Summary & Actions"), hier nur ohne die
+      // Kommentar-/Owner-/Deadline-Spalten, damit die Tabelle als reiner
+      // Aging-Ueberblick lesbar bleibt.
+      ws.mergeCells(r, 1, r, 4);
+      ws.getCell(r, 1).value = `Overdue by Customer, by Age Bucket (${trendScopeTxt})`;
+      ws.getCell(r, 1).font = { bold: true, size: 11, color: { argb: 'FF24344D' } };
+      r += 1;
+      const custBucketHeaderRow = ws.getRow(r);
+      const custBucketHeaders = ['Customer No.', 'Customer Name', 'Currency', '< 30 Days', '30–59 Days', '60–89 Days', '90–179 Days', '≥ 180 Days', 'Total Overdue'];
+      custBucketHeaders.forEach((h, i) => { custBucketHeaderRow.getCell(i + 1).value = h; });
+      custBucketHeaderRow.eachCell(cell => {
+        cell.font = { bold: true, color: { argb: 'FFFFFFFF' }, size: 10 };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF24344D' } };
+        cell.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+      });
+      r += 1;
+      custBucketRows.forEach((it, idx) => {
+        const row = ws.getRow(r);
+        const vals = [it.kunnr, it.customer_name, it.waers || '', it.d30||0, it.d60||0, it.d90||0, it.d180||0, it.d180p||0, it.total||0];
+        vals.forEach((v, i) => { row.getCell(i + 1).value = v; });
+        // G-175: Kundennummer immer als Text (fuehrende Nullen erhalten)
+        row.getCell(1).value = String(it.kunnr || ''); row.getCell(1).numFmt = '@';
+        row.eachCell((cell, colNum) => {
           cell.border = { top: THIN_GREY, left: THIN_GREY, right: THIN_GREY, bottom: THIN_GREY };
-          cell.font = { size: 10, bold: true };
-          cell.alignment = { indent: 1 };
-          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF6F8FA' } };
+          cell.font = { size: 10 };
+          if (colNum >= 4) {
+            cell.numFmt = '#,##0.00';
+            cell.alignment = { indent: 1, horizontal: 'right' };
+          }
+          if (idx % 2 === 1) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF6F8FA' } };
         });
+        row.getCell(9).font = { size: 10, bold: true };
         r += 1;
       });
+      r += 1;
 
       // G-143 (2026-11-05): auto-fit column widths from the actual data
       // just written, so large numbers never render as unreadable "####"
@@ -2223,7 +2317,7 @@ async function exportFullExcel() {
           it.bukrs, it.kunnr, it.customer_name, it.kam || '–',
           fmtDate(it.bldat), fmtDate(it.faedt),
           it.days > 0 ? it.days : 0,
-          `${it.belnr}/${it.gjahr}`, it.blart || '', it.xblnr || '', it.rebzg || '',
+          `${it.belnr}/${it.gjahr}`, (it.blart || '') + _spglSuffix(it), it.xblnr || '', it.rebzg || '',
           it.wrbtr || 0, it.waers || '', bucket.label,
           it.comment || '', it.responsibility || '', it.deadline || '', it.action_items || '',
         ]);
@@ -2307,19 +2401,7 @@ async function exportFullExcel() {
       autosizeColumns(ws);
     }
 
-    const buf = await wb.xlsx.writeBuffer();
-    const blob = new Blob([buf], { type: 'application/octet-stream' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `Customer_Overdue_Report_${new Date().toISOString().slice(0,10)}.xlsx`;
-    a.click();
-    URL.revokeObjectURL(url);
-  } catch (e) {
-    console.error('Excel export failed:', e);
-    exportSummaryCSV();
-    toast('Excel export failed – exported Summary as CSV only: ' + e.message, 'err');
-  }
+  return await wb.xlsx.writeBuffer();
 }
 
 // G-126 (2026-11-04): Einzel-Sheet-Export nur für den Tab "Customer Open Items",
@@ -2334,7 +2416,7 @@ function itemsExportCSVFallback() {
     return [
       it.bukrs, it.kunnr, it.customer_name, it.kam||'',
       fmtDate(it.bldat), fmtDate(it.faedt), it.days>0?it.days:0,
-      `${it.belnr}/${it.gjahr}`, it.blart||'', it.xblnr||'', it.rebzg||'',
+      `${it.belnr}/${it.gjahr}`, (it.blart||'') + _spglSuffix(it), it.xblnr||'', it.rebzg||'',
       it.wrbtr||0, it.waers||'', bucket.label,
       it.comment||'', it.responsibility||'', it.deadline||'', it.action_items||'',
     ];
@@ -2427,7 +2509,7 @@ async function exportItemsExcel() {
         it.bukrs, it.kunnr, it.customer_name, it.kam || '–',
         fmtDate(it.bldat), fmtDate(it.faedt),
         it.days > 0 ? it.days : 0,
-        `${it.belnr}/${it.gjahr}`, it.blart || '', it.xblnr || '', it.rebzg || '',
+        `${it.belnr}/${it.gjahr}`, (it.blart || '') + _spglSuffix(it), it.xblnr || '', it.rebzg || '',
         it.wrbtr || 0, it.waers || '', bucket.label,
         it.comment || '', it.responsibility || '', it.deadline || '', it.action_items || '',
       ]);
@@ -2756,6 +2838,10 @@ function fmtDate(s) {
   return s;
 }
 function esc(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+// G-244 (2026-11-26, Nutzer-Wunsch): macht Sonder-GL-Posten (SP_GL_IND, siehe
+// worker/handlers.py batch_fbl5n_ar_aging) auch im Excel-/CSV-Export sichtbar,
+// analog zum 'SpGL'-Badge in der Live-Tabelle.
+function _spglSuffix(it) { return it && it.spgl ? ' (SpGL)' : ''; }
 function esc2(s){ return String(s||'').replace(/"/g,'&quot;'); }
 
 async function fetchJSON(url, method='GET', body) {

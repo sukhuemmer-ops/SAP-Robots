@@ -1002,7 +1002,7 @@ def ar_overdue_bsid_import():
 
 
 # ── SFTP / FTP – Datei-Synchronisation ───────────────────────────────────────
-@app.post("/sftp/sync")
+@app.post("/filesync/sync")
 def sftp_sync_route():
     """SFTP/FTP-Sync: wird vom Orchestrator aufgerufen (manuell + Scheduler)."""
     data = request.get_json(silent=True) or {}
@@ -1012,7 +1012,7 @@ def sftp_sync_route():
         return jsonify({"status": "ok", **result})
     except Exception as exc:
         tb = traceback.format_exc()
-        log.error("/sftp/sync Fehler: %s\n%s", exc, tb)
+        log.error("/filesync/sync Fehler: %s\n%s", exc, tb)
         return jsonify({"status": "error", "message": str(exc)}), 500
 
 
@@ -1039,6 +1039,34 @@ def ar_overdue_calc_due():
     except Exception as exc:
         tb = traceback.format_exc()
         log.error("/ar-overdue/calc-due Fehler: %s\n%s", exc, tb)
+        return jsonify({"status": "error", "message": str(exc)}), 500
+
+
+# ── AR-Overdue / Automatischer Export je Buchungskreis (G-247) ───────────────
+@app.post("/ar-overdue/export-save")
+def ar_overdue_export_save_route():
+    """
+    Speichert eine im Browser erzeugte Customer-Overdue-Export-Datei lokal auf
+    der Festplatte. Wird vom Orchestrator-Endpoint /ar-overdue/export-save
+    aufgerufen (einmal je Buchungskreis, direkt nach jedem SAP Import).
+    """
+    data = request.get_json(silent=True) or {}
+
+    task    = {"method": "BAPI", "tcode": "AR_OVERDUE_EXPORT_SAVE"}
+    payload = {
+        "base_path":       data.get("base_path", ""),
+        "folder":          data.get("folder", ""),
+        "filename":        data.get("filename", ""),
+        "content_base64":  data.get("content_base64", ""),
+    }
+
+    try:
+        from handlers import ar_overdue_export_save
+        result = ar_overdue_export_save(task, payload)
+        return jsonify({"status": "ok", **result})
+    except Exception as exc:
+        tb = traceback.format_exc()
+        log.error("/ar-overdue/export-save Fehler: %s\n%s", exc, tb)
         return jsonify({"status": "error", "message": str(exc)}), 500
 
 
@@ -1103,6 +1131,35 @@ def purchasing_mm_import():
     except Exception as exc:
         tb = traceback.format_exc()
         log.error("/purchasing/mm-import Fehler: %s\n%s", exc, tb)
+        return jsonify({"status": "error", "message": str(exc)}), 500
+
+
+# ── IC-Konsolidierung (G-240, 2026-11-25, Nutzer-Wunsch) ──────────────────────
+@app.post("/ic-konsolidierung/pull")
+def ic_konsolidierung_pull_route():
+    """
+    Automatischer IC-Konsolidierungs-Abgleich (Loan/AEKO/Working Capital) via
+    Bridge (hat pyrfc). Ersetzt die bisherige manuelle Excel-Pivot-Abstimmung.
+    Wird vom Orchestrator-Endpoint /ic-konsolidierung/pull aufgerufen.
+    """
+    data = request.get_json(silent=True) or {}
+
+    task    = {"method": "BAPI", "tcode": "IC_KONSOLIDIERUNG_PULL"}
+    payload = {
+        "gjahr":       data.get("gjahr", ""),
+        "period_bis":  data.get("period_bis", ""),
+        "comp_codes":  data.get("comp_codes", ""),
+        "maxrows":     int(data.get("maxrows", 20000)),
+        "_sap_auth":   data.get("_sap_auth"),
+    }
+
+    try:
+        from handlers import ic_konsolidierung_pull
+        result = ic_konsolidierung_pull(task, payload)
+        return jsonify({"status": "ok", **result})
+    except Exception as exc:
+        tb = traceback.format_exc()
+        log.error("/ic-konsolidierung/pull Fehler: %s\n%s", exc, tb)
         return jsonify({"status": "error", "message": str(exc)}), 500
 
 

@@ -1,0 +1,93 @@
+{
+  "version": 11,
+  "backups": [
+    {
+      "version": 1,
+      "filename": "YCONN_Backup_v001_20260710_094622.zip",
+      "date": "10.07.2026 09:46",
+      "files": 147,
+      "size_mb": 5.8,
+      "note": "Erster Backup - nach EN-Sprache + Delete-Fix + Druckdialog-Fix"
+    },
+    {
+      "version": 2,
+      "filename": "YCONN_Backup_v002_20260710_095300.zip",
+      "date": "10.07.2026 09:53",
+      "files": 147,
+      "size_mb": 5.8,
+      "note": ""
+    },
+    {
+      "version": 3,
+      "filename": "YCONN_Backup_v003_20260723_095318.zip",
+      "date": "23.07.2026 09:53",
+      "files": 158,
+      "size_mb": 6.7,
+      "note": ""
+    },
+    {
+      "version": 4,
+      "filename": "YCONN_Backup_v004_20260730_075530.zip",
+      "date": "30.07.2026 07:55",
+      "files": 351,
+      "size_mb": 820.3,
+      "note": "30.07.2027"
+    },
+    {
+      "version": 5,
+      "filename": "YCONN_Backup_v005_20260730_171816.zip",
+      "date": "30.07.2026 17:18",
+      "files": 358,
+      "size_mb": 823.1,
+      "note": ""
+    },
+    {
+      "version": 6,
+      "filename": "YCONN_Backup_v006_20260820_083303.zip",
+      "date": "20.08.2026 08:33",
+      "files": 387,
+      "size_mb": 858.1,
+      "note": "20-08-2026"
+    },
+    {
+      "version": 7,
+      "filename": "YCONN_Backup_v007_20260831_131551.zip",
+      "date": "31.08.2026 13:15",
+      "files": 437,
+      "size_mb": 976.6,
+      "note": "31-08-2026"
+    },
+    {
+      "version": 8,
+      "filename": "YCONN_Backup_v008_20260921_171647.zip",
+      "date": "21.09.2026 17:16",
+      "files": 454,
+      "size_mb": 977.0,
+      "note": "21-09-2026"
+    },
+    {
+      "version": 9,
+      "filename": "YCONN_Backup_v009_20261006_090757.zip",
+      "date": "06.10.2026 09:07",
+      "files": 492,
+      "size_mb": 977.6,
+      "note": "06-10-2026"
+    },
+    {
+      "version": 10,
+      "filename": "YCONN_Backup_v010_20261019_084538.zip",
+      "date": "19.10.2026 08:45",
+      "files": 1013,
+      "size_mb": 1728.5,
+      "note": "19-10-2026"
+    },
+    {
+      "version": 11,
+      "filename": "YCONN_Backup_v011_20261119_130118.zip",
+      "date": "19.11.2026 13:01",
+      "files": 1350,
+      "size_mb": 1788.0,
+      "note": "19-11-2026"
+    }
+  ]
+}

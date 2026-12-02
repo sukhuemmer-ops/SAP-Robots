@@ -10,6 +10,11 @@ if(location.protocol==='file:'){
 </script>
 <title>YCONN | U.S. Tariff – Erstattung Kunden/CBP</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- G-224 (2026-11-23, Nutzer-Wunsch "ganz professionelles Layout/Design von
+     Excel Export bei Report 'Erstattung Kunden/CBP'"): ExcelJS statt SheetJS
+     (G-222) - selbes Navy/Logo-Report-Design wie lieferanten.html/
+     customer-overdue.html/personal-kalkulation.html. -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{--navy:#17365D;--blue:#2F75B5;--teal:#b45309;--teal-l:#f59e0b;
@@ -107,13 +112,9 @@ input[type=text]::-webkit-calendar-picker-indicator{display:none !important;}
 
   <div id="status-bar"></div>
 
-  <p style="font-size:12px;color:var(--muted);margin-bottom:16px;max-width:900px">
-    Jede Zeile ist eine Kombination aus Monat, Zoll-Tarif-Code und Kunde (dieselbe Granularität wie im
-    Konfiguration-Tab). „CBP beantragt" wird automatisch aus dem bestehenden Claim-Status der Tariff-Datenbank
-    abgeleitet. Die Kunden-Verrechnung und die IFRS-Felder (Vertrag unterschrieben / CBP-Portal-Zusage) werden hier
-    manuell gepflegt. Ziel: jede bezahlte Zoll-Position ist am Ende entweder an CBP beantragt oder an den Kunden
-    verrechnet – „Offen" zeigt die Lücke dazwischen.
-  </p>
+  <!-- G-209 (2026-11-20, Nutzer-Wunsch "Text loeschen"): die bisherige
+       Erklaer-/Hinweis-Box hier entfernt. -->
+  <div id="va-gaps-banner"></div>
 
   <div class="kpi-row" id="va-kpi-row">
     <div class="kpi"><div class="kpi-label">Bezahlt gesamt (seit 01/2025)</div><div class="kpi-value" id="kpi-bezahlt">–</div></div>
@@ -138,13 +139,56 @@ input[type=text]::-webkit-calendar-picker-indicator{display:none !important;}
       </div>
     </div>
     <div class="kpi"><div class="kpi-label">Positionen</div><div class="kpi-value" id="kpi-counts" style="font-size:15px">–</div>
-      <div class="kpi-sub">offen / teilweise / vollständig</div></div>
+      <div class="kpi-sub" id="kpi-counts-detail">offen / teilweise / vollständig / nicht erstattb. / unkonfiguriert</div></div>
+  </div>
+
+  <!-- G-207 (2026-11-20, Nutzer-Wunsch "Uebersicht genauso wie 'Monatliche
+       Zusammenfassung' in Report-Gesamt, mit Filter-Funktion"): ersetzt die
+       bisherigen zwei getrennten Jahr-/Monat-Tabellen (G-205) durch EINE
+       nach Jahr gruppierte, auf-/zuklappbare Tabelle - identisches Muster
+       wie "Monatliche Zusammenfassung" in Report-Gesamt/Details-CBP
+       (_rgGroupByYear()/renderRgMonthlyGrouped() dort). Rein clientseitig
+       aus den (ggf. gefilterten) Zeilen berechnet, siehe
+       renderVaZeitSummaryGrouped(), daher automatisch konsistent mit ALLEN
+       aktiven Filtern (Zeitraum-Filter oben, Spalten-Filter der Tabelle
+       unten, "nur offene/teilweise Posten", ...). -->
+  <div class="panel">
+    <div class="panel-head">
+      <h2>📅 Monats- und Jahresübersicht</h2>
+      <span style="font-size:11px;color:var(--muted)">folgt denselben Filtern wie die Tabelle unten (inkl. Zeitraum-Filter oben) — Zeile anklicken zum Auf-/Zuklappen</span>
+    </div>
+    <div class="panel-body tbl-wrap">
+      <table>
+        <thead>
+        <!-- G-214 (2026-11-20, Nutzer-Wunsch "Status Liquidation statt
+             Erstattung CBP/Kunde in der Monats-/Jahresuebersicht"): ersetzt
+             die G-212-Spalten "Erstattung Kunde"/"Erstattung CBP" (nach
+             HTSUS-Konfiguration aufgeteilter Bezahlt-Betrag) durch eine
+             einzige Spalte "Liquidiert" - Summe des bezahlten Zolls bei
+             Positionen, deren CBP-Status (siehe cbpStatusLabelText() in
+             der Detail-Tabelle, inkl. Liquidation-Daten seit G-213)
+             "erhalten" ist.
+             G-215 (2026-11-23, Nutzer-Wunsch "drei zusaetzliche Spalten
+             Erstattungsfaehig/zu zahlen Kunden/zu zahlen CBP"):
+             "Erstattungsfaehig" = Bezahlt-Summe ohne die als "nicht
+             erstattungsfaehig" eingestuften Positionen (die addressierbare
+             Basis). "zu zahlen Kunden"/"zu zahlen CBP" = noch offener
+             Betrag (Offen-Spalte), aufgeteilt nach Partei
+             (vaErstattungBucket() - dieselbe Partei-Logik wie
+             erstattungBadge(), inkl. G-213-Liquidation-Ueberschreibung). -->
+        <tr><th>Jahr / Monat</th><th>Positionen</th><th style="text-align:right">Erstattungsfähig</th><th style="text-align:right">zu zahlen Kunden</th><th style="text-align:right">zu zahlen CBP</th><th style="text-align:right">Liquidiert</th><th style="text-align:right">Bezahlt</th><th style="text-align:right">Offen</th></tr>
+        </thead>
+        <tbody id="va-zeit-body"></tbody>
+        <tfoot id="va-zeit-foot"></tfoot>
+      </table>
+    </div>
   </div>
 
   <div class="panel">
     <div class="panel-head">
       <h2>📋 Monatsabgleich je Tarif &amp; Kunde</h2>
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+        <button class="btn secondary xs" id="va-export-btn" onclick="exportVaExcel()">⬇ Excel-Export</button>
         <input type="text" id="va-kunde-filter" list="va-kunde-filter-list" placeholder="Alle Kunden (suchen…)"
           autocomplete="off" style="min-width:220px" onchange="loadVerrechnung()">
         <datalist id="va-kunde-filter-list"></datalist>
@@ -157,28 +201,54 @@ input[type=text]::-webkit-calendar-picker-indicator{display:none !important;}
       <table>
         <thead>
           <tr>
-            <th rowspan="2">Monat</th>
-            <th rowspan="2">Tarif</th>
-            <th rowspan="2">Kunde</th>
-            <th rowspan="2">Bezahlt</th>
-            <th rowspan="2">Zuordnung</th>
-            <th rowspan="2">CBP beantragt</th>
-            <th colspan="3" style="text-align:center">Kunden-Verrechnung</th>
-            <th colspan="4" style="text-align:center">IFRS-Erlösabgrenzung</th>
-            <th rowspan="2">Offen</th>
-            <th rowspan="2">Status</th>
-            <th rowspan="2">Kommentar</th>
-            <th rowspan="2"></th>
-          </tr>
-          <tr>
-            <th class="va-group-start">Status</th><th>Betrag</th><th>Datum</th>
-            <th class="va-group-start">Vertrag?</th><th>CBP-Zusage?</th><th>Zusage-Betrag</th><th>Accrual</th>
+            <th>Monat</th>
+            <th>Tarif</th>
+            <th>Kunde</th>
+            <th>Material</th>
+            <th>Lieferant</th>
+            <th>Entry-Nr.</th>
+            <th>Bezahlt</th>
+            <th>Erstattbar von</th>
+            <th>CBP beantragt</th>
+            <th>CBP erhalten</th>
+            <!-- G-212 (2026-11-20, Nutzer-Wunsch "zusaetzlich den Status
+            Erstattungs-Antrag bzw. Liquiditaet durch CBP"): automatisch
+            abgeleiteter Status (nicht beantragt/beantragt/erhalten),
+            analog zur bestehenden Kunde-Status-Spalte aber nicht
+            editierbar - siehe cbpStatusBadge(). -->
+            <th>CBP-Status</th>
+            <!-- G-211 (2026-11-20, Nutzer-Wunsch "Liquidation Status/Date
+            auch im Menü Erstattung Kunden/CBP"): aus dem separaten
+            Liquidation-Import (siehe Details-CBP) - eine Report-Zeile
+            fasst ggf. mehrere CBP-Positionen zusammen, daher wie Material/
+            Lieferant/Entry-Nr. als (ggf. mehrwertige) Liste dargestellt. -->
+            <th>Liquidation</th>
+            <th>Liquidation-Datum</th>
+            <th>Kunde-Status</th>
+            <th>Kunde-Datum</th>
+            <th>Offen</th>
+            <th>Status</th>
+            <th>Kommentar</th>
+            <th></th>
           </tr>
           <tr class="va-filter-row">
             <!-- G-163: Jahr-Filter aus dieser Zelle entfernt - lebt jetzt
-                 (zusammen mit Monat) im "Zeitraum-Filter" oben im KPI-
-                 Bereich, siehe hdr-jahr-filter/hdr-monat-filter. -->
-            <th></th>
+                 (zusammen mit Monat) zusaetzlich im "Zeitraum-Filter" oben
+                 im KPI-Bereich (exakte Auswahl), siehe hdr-jahr-filter/
+                 hdr-monat-filter. G-209 (2026-11-20, Nutzer-Wunsch "Filtern
+                 bei Monat ergaenzen"): zusaetzliche Freitext-Spaltensuche
+                 hier in der Tabelle selbst, wie bei den anderen Spalten.
+                 G-206 (2026-11-19, Nutzer-Wunsch "6 konkrete Fragen
+                 beantworten"): "Zuordnung" -> "Erstattbar von" (jetzt aus
+                 der HTSUS-Konfiguration, siehe erstattungBadge()); neue
+                 Spalten CBP erhalten + Kunde-Status/-Datum (kompakte,
+                 wiederhergestellte manuelle Nachverfolgung, nur editierbar
+                 wenn der Kunde laut HTSUS-Konfiguration auch zugeordnet
+                 ist, siehe renderVaTable()/saveVaRow()). -->
+            <th>
+              <input type="text" id="vaf-monat" list="vaf-monat-list" placeholder="Alle (suchen…)" autocomplete="off" oninput="onVaColumnFilterChange()">
+              <datalist id="vaf-monat-list"></datalist>
+            </th>
             <th>
               <input type="text" id="vaf-tarif" list="vaf-tarif-list" placeholder="Alle (suchen…)" autocomplete="off" oninput="onVaColumnFilterChange()">
               <datalist id="vaf-tarif-list"></datalist>
@@ -187,20 +257,50 @@ input[type=text]::-webkit-calendar-picker-indicator{display:none !important;}
               <input type="text" id="vaf-kunde" list="vaf-kunde-list" placeholder="Alle (suchen…)" autocomplete="off" oninput="onVaColumnFilterChange()">
               <datalist id="vaf-kunde-list"></datalist>
             </th>
+            <th>
+              <input type="text" id="vaf-material" list="vaf-material-list" placeholder="Alle (suchen…)" autocomplete="off" oninput="onVaColumnFilterChange()">
+              <datalist id="vaf-material-list"></datalist>
+            </th>
+            <th>
+              <input type="text" id="vaf-lieferant" list="vaf-lieferant-list" placeholder="Alle (suchen…)" autocomplete="off" oninput="onVaColumnFilterChange()">
+              <datalist id="vaf-lieferant-list"></datalist>
+            </th>
+            <th>
+              <input type="text" id="vaf-entry" list="vaf-entry-list" placeholder="Alle (suchen…)" autocomplete="off" oninput="onVaColumnFilterChange()">
+              <datalist id="vaf-entry-list"></datalist>
+            </th>
             <th></th>
             <th>
               <input type="text" id="vaf-zuordnung" list="vaf-zuordnung-list" placeholder="Alle" autocomplete="off" oninput="onVaColumnFilterChange()">
               <datalist id="vaf-zuordnung-list">
                 <option value="CBP"></option>
                 <option value="Kunde"></option>
-                <option value="Beide"></option>
+                <option value="nicht konfiguriert"></option>
+                <option value="nicht erstattungsfähig"></option>
               </datalist>
             </th>
             <th style="text-align:right">
               <span style="font-weight:400;color:var(--muted)">Σ</span> <span id="vaf-cbp-sum">0,00</span>
             </th>
-            <th class="va-group-start"></th><th></th><th></th>
-            <th class="va-group-start"></th><th></th><th></th><th></th>
+            <th></th>
+            <th>
+              <input type="text" id="vaf-cbp-status" list="vaf-cbp-status-list" placeholder="Alle" autocomplete="off" oninput="onVaColumnFilterChange()">
+              <datalist id="vaf-cbp-status-list">
+                <option value="nicht beantragt"></option>
+                <option value="beantragt"></option>
+                <option value="erhalten"></option>
+              </datalist>
+            </th>
+            <th>
+              <input type="text" id="vaf-liq-status" list="vaf-liq-status-list" placeholder="Alle (suchen…)" autocomplete="off" oninput="onVaColumnFilterChange()">
+              <datalist id="vaf-liq-status-list"></datalist>
+            </th>
+            <th>
+              <input type="text" id="vaf-liq-datum" list="vaf-liq-datum-list" placeholder="Alle (suchen…)" autocomplete="off" oninput="onVaColumnFilterChange()">
+              <datalist id="vaf-liq-datum-list"></datalist>
+            </th>
+            <th></th>
+            <th></th>
             <th></th>
             <th>
               <input type="text" id="vaf-status" list="vaf-status-list" placeholder="Alle" autocomplete="off" oninput="onVaColumnFilterChange()">
@@ -208,13 +308,15 @@ input[type=text]::-webkit-calendar-picker-indicator{display:none !important;}
                 <option value="offen"></option>
                 <option value="teilweise"></option>
                 <option value="vollständig"></option>
+                <option value="nicht erstattungsfähig"></option>
+                <option value="nicht konfiguriert"></option>
               </datalist>
             </th>
             <th></th>
             <th><button class="btn secondary xs vaf-reset" onclick="resetVaColumnFilters()" title="Spalten-Filter zurücksetzen">↺</button></th>
           </tr>
         </thead>
-        <tbody id="va-body"><tr><td colspan="17" style="text-align:center;color:var(--muted)">Lädt…</td></tr></tbody>
+        <tbody id="va-body"><tr><td colspan="19" style="text-align:center;color:var(--muted)">Lädt…</td></tr></tbody>
       </table>
     </div>
   </div>
@@ -243,11 +345,14 @@ function showStatus(msg, type) {
 
 var _vaRows = [];
 var _vaByKey = {};
+// G-207: letzte gefilterte Zeilenliste, fuer toggleVaYear() (Auf-/Zuklappen
+// loest kein neues Filtern aus, nur ein Re-Rendern derselben Zeilen).
+var _vaLastFilteredRows = [];
 var _vaKundenLoaded = false;
 // G-163: "monat" (Freitext-/Jahr-Filter in der MONAT-Spalte) ersetzt durch
 // "jahr"/"monatNum" - gesteuert ueber den neuen Zeitraum-Filter im KPI-
 // Bereich (hdr-jahr-filter/hdr-monat-filter), siehe getFilteredVaRows().
-var _vaFilters = { jahr: '', monatNum: '', tarif: '', kunde: '', zuordnung: '', status: '' };
+var _vaFilters = { jahr: '', monatNum: '', monat: '', tarif: '', kunde: '', material: '', lieferant: '', entryNr: '', cbpStatus: '', liqStatus: '', liqDatum: '', zuordnung: '', status: '' };
 
 function vaKey(r) {
   return (r.year_month || '').replace(/\//g, '-') + '__' + r.duty_code_idx + '__' + r.kunden_nr;
@@ -256,6 +361,19 @@ function vaKey(r) {
 function fillVaDatalist(id, values) {
   var dl = document.getElementById(id);
   dl.innerHTML = values.map(function(v) { return '<option value="' + esc(v) + '"></option>'; }).join('');
+}
+
+// G-205 (2026-11-19, Nutzer-Wunsch "anhand Entry-Nummer Material/
+// Lieferant feststellen"): rendert eine (ggf. mehrere Werte enthaltende)
+// Liste kompakt - erste zwei Werte, Rest per "…" angedeutet, voller Inhalt
+// im title-Attribut (Tooltip) sichtbar.
+function joinListShort(arr) {
+  arr = arr || [];
+  if (!arr.length) return '';
+  var full = arr.join('; ');
+  var short = arr.slice(0, 2).join('; ');
+  if (arr.length > 2) short += ' …';
+  return '<span title="' + esc(full) + '">' + esc(short) + '</span>';
 }
 
 // G-162/G-163: generische Dropdown-Befuellung mit "Alle ..."-Option, die
@@ -284,18 +402,106 @@ function populateVaColumnFilters() {
   });
   fillVaSelect('hdr-jahr-filter', 'Alle Jahre', jahre);
   fillVaSelect('hdr-monat-filter', 'Alle Monate', monate);
+  // G-209: Freitext-Spaltensuche "Monat" in der Tabelle selbst - eigene
+  // Datalist mit den tatsaechlich vorkommenden year_month-Werten.
+  var alleMonate = Array.from(new Set(_vaRows.map(function(r) { return r.year_month; })
+    .filter(Boolean))).sort().reverse();
+  fillVaDatalist('vaf-monat-list', alleMonate);
   fillVaDatalist('vaf-tarif-list', tarife);
   fillVaDatalist('vaf-kunde-list', kundenSet);
+  // G-205: Material/Lieferant/Entry-Nr. sind je Zeile ggf. mehrere Werte
+  // (Array) - fuer die Datalists auf eindeutige Einzelwerte abflachen.
+  var flatten = function(key) {
+    var out = new Set();
+    _vaRows.forEach(function(r) { (r[key] || []).forEach(function(v) { if (v) out.add(v); }); });
+    return Array.from(out).sort(function(a, b) { return (a || '').localeCompare(b || '', 'de'); });
+  };
+  fillVaDatalist('vaf-material-list', flatten('materialien'));
+  fillVaDatalist('vaf-lieferant-list', flatten('lieferanten'));
+  fillVaDatalist('vaf-entry-list', flatten('entry_nummern'));
+  // G-211: Liquidation Status/Date sind ebenfalls Arrays (siehe oben).
+  fillVaDatalist('vaf-liq-status-list', flatten('liquidation_status'));
+  fillVaDatalist('vaf-liq-datum-list', flatten('liquidation_date'));
 }
 
-function ownerLabelText(owner) {
-  if (owner === 'kunde') return 'Kunde';
-  if (owner === 'beide') return 'Beide';
+// G-213 (2026-11-20, Nutzer-Wunsch "wenn Inhalt in der Liquidation-
+// Spalte, dann ist dies eine CBP-Erstattung"): Liquidation-Daten (G-210/
+// G-211) kommen direkt vom CBP-Portal und sind damit ein staerkeres
+// Signal als eine fehlende HTSUS-Konfiguration. Nutzer-Entscheidung auf
+// Rueckfrage: NUR "nicht konfiguriert" wird dadurch ueberschrieben (CBP) -
+// eine explizit hinterlegte "Kunde"-Zuordnung bleibt unangetastet.
+function vaIsLiquidationCbp(r) {
+  return (r.liquidation_status || []).length > 0;
+}
+
+// G-206 (2026-11-19, Nutzer-Wunsch "6 konkrete Fragen beantworten"):
+// ersetzt ownerLabelText()/ownerBadge() (alte tariff_cbp_kunde_config) -
+// "wer darf erstatten" kommt jetzt aus der HTSUS-Konfiguration
+// (erstattung_partei/erstattungsfaehig/erstattung_kunden/
+// kunde_in_konfiguration, siehe get_monatsabgleich_report()).
+function erstattungLabelText(r) {
+  if (r.status_gesamt === 'nicht_konfiguriert') {
+    return vaIsLiquidationCbp(r) ? 'CBP' : 'nicht konfiguriert';
+  }
+  if (r.status_gesamt === 'nicht_erstattungsfaehig') return 'nicht erstattungsfähig';
+  if (r.erstattung_partei === 'kunde') return 'Kunde';
   return 'CBP';
+}
+function erstattungBadge(r) {
+  if (r.status_gesamt === 'nicht_konfiguriert') {
+    // G-213: Liquidation-Daten vorhanden, obwohl keine HTSUS-Konfiguration
+    // existiert - als CBP anzeigen, aber per Tooltip kenntlich machen, dass
+    // dies aus den Liquidation-Daten abgeleitet ist (nicht konfiguriert).
+    if (vaIsLiquidationCbp(r)) {
+      return '<span class="badge ok" title="Aus Liquidation-Daten abgeleitet - keine HTSUS-Konfiguration fuer diesen Tarif-Code vorhanden">CBP ⓘ</span>';
+    }
+    return '<span class="badge muted">nicht konfiguriert</span>';
+  }
+  if (r.status_gesamt === 'nicht_erstattungsfaehig') return '<span class="badge muted">nicht erstattungsfähig</span>';
+  if (r.erstattung_partei === 'kunde') {
+    if (r.kunde_in_konfiguration) return '<span class="badge ok">Kunde</span>';
+    var konfig = (r.erstattung_kunden || []).map(function(k) { return k.kundenname || k.kunden_nr; }).join(', ');
+    return '<span class="badge warn" title="Laut HTSUS-Konfiguration erstattungsberechtigt: '
+      + esc(konfig || '(keine Kunden hinterlegt)') + '">⚠ Kunde (prüfen)</span>';
+  }
+  return '<span class="badge muted">CBP</span>';
+}
+// G-212 (2026-11-20, Nutzer-Wunsch "zusaetzlich den Status Erstattungs-
+// Antrag bzw. Liquiditaet durch CBP"): rein client-seitig aus bereits
+// vorhandenen Feldern abgeleitet (cbp_beantragt_betrag/cbp_bezahlt_betrag
+// kommen 1:1 aus _scan_cbp_report_lines_zellen() - siehe dortigen
+// Modul-Kommentar zu claim_status "CAPE Accepted"/"CAPE Rejected"), daher
+// kein Backend-Feld noetig - analog zu statusBadge()/erstattungBadge().
+//
+// G-213 (2026-11-20, Nutzer-Wunsch "CBP-Status entsprechend anpassen"):
+// zusaetzlich die Liquidation-Daten einbeziehen (Nutzer-Entscheidung auf
+// Rueckfrage) - "Liquidated"/"Re-liquidated" bedeutet erhalten, jeder
+// andere vorhandene Liquidation-Wert (Pending/Extended/Suspended/...)
+// bedeutet mindestens beantragt. Reines ODER mit der bisherigen, auf
+// claim_status basierenden Berechnung - ein Signal kann den Status nur
+// anheben, nie absenken.
+function cbpStatusLabelText(r) {
+  var bezahlt = r.bezahlt || 0;
+  var cbpBezahlt = r.cbp_bezahlt_betrag || 0;
+  var cbpBeantragt = r.cbp_beantragt_betrag || 0;
+  var liqList = r.liquidation_status || [];
+  var liqErhalten = liqList.some(function(s) { return /liquidat/i.test(s || ''); });
+  var liqBeantragt = liqList.length > 0;
+  if ((cbpBezahlt > 0 && cbpBezahlt >= bezahlt - 0.01) || liqErhalten) return 'erhalten';
+  if (cbpBezahlt > 0 || cbpBeantragt > 0 || liqBeantragt) return 'beantragt';
+  return 'nicht beantragt';
+}
+function cbpStatusBadge(r) {
+  var t = cbpStatusLabelText(r);
+  if (t === 'erhalten') return '<span class="badge ok">erhalten</span>';
+  if (t === 'beantragt') return '<span class="badge warn">beantragt</span>';
+  return '<span class="badge muted">nicht beantragt</span>';
 }
 function statusLabelText(status) {
   if (status === 'vollstaendig') return 'vollständig';
   if (status === 'teilweise') return 'teilweise';
+  if (status === 'nicht_erstattungsfaehig') return 'nicht erstattungsfähig';
+  if (status === 'nicht_konfiguriert') return 'nicht konfiguriert';
   return 'offen';
 }
 function norm(s) { return (s == null ? '' : String(s)).toLowerCase(); }
@@ -303,22 +509,37 @@ function norm(s) { return (s == null ? '' : String(s)).toLowerCase(); }
 function getFilteredVaRows() {
   var f = _vaFilters;
   var fTarif = norm(f.tarif), fKunde = norm(f.kunde), fZuordnung = norm(f.zuordnung), fStatus = norm(f.status);
+  var fMaterial = norm(f.material), fLieferant = norm(f.lieferant), fEntry = norm(f.entryNr);
+  var fCbpStatus = norm(f.cbpStatus);
+  var fLiqStatus = norm(f.liqStatus), fLiqDatum = norm(f.liqDatum);
   return _vaRows.filter(function(r) {
     // G-163: year_month hat das feste Format "YYYY/MM" (siehe vaKey()) -
     // exakter Jahr-/Monat-Abgleich statt Freitext-Teilstring-Suche.
     if (f.jahr && (r.year_month || '').slice(0, 4) !== f.jahr) return false;
     if (f.monatNum && (r.year_month || '').slice(5, 7) !== f.monatNum) return false;
+    if (f.monat && !norm(r.year_month).includes(norm(f.monat))) return false;
     if (fTarif && !norm(r.label).includes(fTarif)) return false;
     if (fKunde && !norm(r.kundenname || r.kunden_nr).includes(fKunde) && !norm(r.kunden_nr).includes(fKunde)) return false;
-    if (fZuordnung && !norm(ownerLabelText(r.owner_type)).includes(fZuordnung)) return false;
+    if (fZuordnung && !norm(erstattungLabelText(r)).includes(fZuordnung)) return false;
     if (fStatus && !norm(statusLabelText(r.status_gesamt)).includes(fStatus)) return false;
+    // G-205: Material/Lieferant/Entry-Nr. sind Arrays - gegen den
+    // zusammengefuegten Text pruefen.
+    if (fMaterial && !norm((r.materialien || []).join(' ')).includes(fMaterial)) return false;
+    if (fLieferant && !norm((r.lieferanten || []).join(' ')).includes(fLieferant)) return false;
+    if (fEntry && !norm((r.entry_nummern || []).join(' ')).includes(fEntry)) return false;
+    // G-212: CBP-Status ist client-seitig abgeleitet (siehe
+    // cbpStatusLabelText()), kein Array - einfache includes()-Pruefung.
+    if (fCbpStatus && !norm(cbpStatusLabelText(r)).includes(fCbpStatus)) return false;
+    // G-211: Liquidation Status/Date ebenfalls Arrays - gleiche Pruefung.
+    if (fLiqStatus && !norm((r.liquidation_status || []).join(' ')).includes(fLiqStatus)) return false;
+    if (fLiqDatum && !norm((r.liquidation_date || []).join(' ')).includes(fLiqDatum)) return false;
     return true;
   });
 }
 
 function computeVaSummary(rows) {
   var sumBezahlt = 0, sumOffen = 0, sumIfrs = 0, sumCbpBeantragt = 0;
-  var counts = { offen: 0, teilweise: 0, vollstaendig: 0 };
+  var counts = { offen: 0, teilweise: 0, vollstaendig: 0, nicht_erstattungsfaehig: 0, nicht_konfiguriert: 0 };
   rows.forEach(function(r) {
     sumBezahlt += r.bezahlt || 0;
     sumOffen += r.offen_betrag || 0;
@@ -332,20 +553,657 @@ function computeVaSummary(rows) {
     ifrs_accrual_gesamt: Math.round(sumIfrs * 100) / 100,
     cbp_beantragt_gesamt: Math.round(sumCbpBeantragt * 100) / 100,
     anzahl_offen: counts.offen, anzahl_teilweise: counts.teilweise, anzahl_vollstaendig: counts.vollstaendig,
+    anzahl_nicht_erstattungsfaehig: counts.nicht_erstattungsfaehig, anzahl_nicht_konfiguriert: counts.nicht_konfiguriert,
   };
 }
 
+// G-206 (2026-11-19, Nutzer-Wunsch "Falls Input-Daten fuer die Ermittlung
+// fehlen, Hinweis geben"): zwei konkrete, oft uebersehene Datenluecken
+// direkt sichtbar machen statt nur in der Tabelle zu verstecken - HTS-
+// Codes ganz ohne HTSUS-Konfiguration, und Zeilen, wo laut Konfiguration
+// "Kunde" erstattet, der tatsaechliche Kunde dieser Zeile aber NICHT in
+// der dafuer hinterlegten Kundenliste steht (Zuordnung vermutlich
+// unvollstaendig/fehlerhaft).
+function renderVaGapsBanner(rows) {
+  var banner = document.getElementById('va-gaps-banner');
+  var nichtKonfiguriert = rows.filter(function(r) { return r.status_gesamt === 'nicht_konfiguriert'; });
+  var kundeNichtZugeordnet = rows.filter(function(r) {
+    return r.erstattung_partei === 'kunde' && !r.kunde_in_konfiguration && r.status_gesamt !== 'nicht_konfiguriert';
+  });
+  var sum = function(list) { return list.reduce(function(a, r) { return a + (r.bezahlt || 0); }, 0); };
+  var parts = [];
+  if (nichtKonfiguriert.length) {
+    parts.push('<div>⚠ <strong>' + fmtAmount(sum(nichtKonfiguriert)) + '</strong> bei ' + nichtKonfiguriert.length
+      + ' Position(en) ohne HTSUS-Konfiguration (unbekannt, ob CBP oder Kunde erstattet) – in der HTSUS-Konfiguration ergänzen.</div>');
+  }
+  if (kundeNichtZugeordnet.length) {
+    parts.push('<div>⚠ <strong>' + fmtAmount(sum(kundeNichtZugeordnet)) + '</strong> bei ' + kundeNichtZugeordnet.length
+      + ' Position(en), bei denen laut HTSUS-Konfiguration ein Kunde erstattet, der tatsächliche Kunde dieser Position aber nicht in der hinterlegten Kundenliste steht – Zuordnung prüfen.</div>');
+  }
+  if (!parts.length) { banner.innerHTML = ''; return; }
+  banner.innerHTML = '<div style="background:#FFF3CD;color:var(--warn);border:1px solid #F3DD9C;border-radius:8px;'
+    + 'padding:10px 14px;font-size:12px;margin-bottom:16px;display:flex;flex-direction:column;gap:4px">' + parts.join('') + '</div>';
+}
+
+// G-205 (2026-11-19, Nutzer-Wunsch "bezahlte Zoll weder monatlich noch
+// jaehrlich zu sehen"): Monats-/Jahres-Summenzeilen ueber den (ggf.
+// gefilterten) Report-Zeilen - rein clientseitig, keine zusaetzliche
+// Server-Anfrage noetig, da alle Zeilen bereits geladen sind.
+// G-207: nach Jahr gruppiert, auf-/zuklappbar - identisches Muster wie
+// _rgGroupByYear()/renderRgMonthlyGrouped() in Report-Gesamt. year_month
+// liegt hier immer im Format "YYYY/MM" vor (siehe vaKey()), Jahr also
+// einfach die ersten 4 Zeichen.
+var _vaExpandedYears = null; // lazy: beim ersten Rendern wird nur das juengste Jahr aufgeklappt
+
+// G-215 (2026-11-23): welcher Partei (Kunde/CBP) eine Zeile fuer die
+// Monats-/Jahresuebersicht zugerechnet wird - dieselbe Logik wie
+// erstattungLabelText()/erstattungBadge() oben, inkl. der G-213-Regel
+// ("nicht konfiguriert" + vorhandene Liquidation-Daten zaehlt als CBP).
+// nicht_erstattungsfaehig zaehlt bewusst in keiner der beiden Spalten (da
+// generell nicht zu erstatten, offen_betrag ist dafuer ohnehin immer 0).
+function vaErstattungBucket(r) {
+  if (r.status_gesamt === 'nicht_erstattungsfaehig') return null;
+  if (r.status_gesamt === 'nicht_konfiguriert') {
+    return vaIsLiquidationCbp(r) ? 'cbp' : null;
+  }
+  return r.erstattung_partei === 'kunde' ? 'kunde' : 'cbp';
+}
+
+function _vaGroupByYear(rows) {
+  var order = [];
+  var map = {};
+  rows.forEach(function(r) {
+    var ym = r.year_month || '';
+    var year = ym.slice(0, 4) || '–';
+    if (!map[year]) {
+      map[year] = { year: year, months: {}, agg: { bezahlt: 0, offen: 0, n: 0, liquidiert: 0,
+                                                     erstattungsfaehig: 0, zuZahlenKunde: 0, zuZahlenCbp: 0 } };
+      order.push(year);
+    }
+    var g = map[year];
+    // G-214: "Liquidiert" = CBP-Status (inkl. Liquidation-Daten, siehe
+    // cbpStatusLabelText()) ist "erhalten" - ersetzt die bisherige
+    // Kunde/CBP-Aufteilung nach HTSUS-Konfiguration (G-212).
+    var liquidiert = cbpStatusLabelText(r) === 'erhalten' ? (r.bezahlt || 0) : 0;
+    // G-215: "Erstattungsfaehig" = Bezahlt-Betrag, wenn NICHT generell
+    // nicht erstattungsfaehig. "zu zahlen Kunden"/"zu zahlen CBP" = noch
+    // offener Betrag, aufgeteilt nach Partei (vaErstattungBucket()).
+    var erstattungsfaehig = r.status_gesamt === 'nicht_erstattungsfaehig' ? 0 : (r.bezahlt || 0);
+    var bucket = vaErstattungBucket(r);
+    var zuZahlenKunde = bucket === 'kunde' ? (r.offen_betrag || 0) : 0;
+    var zuZahlenCbp = bucket === 'cbp' ? (r.offen_betrag || 0) : 0;
+    g.agg.bezahlt += r.bezahlt || 0;
+    g.agg.offen += r.offen_betrag || 0;
+    g.agg.n += 1;
+    g.agg.liquidiert += liquidiert;
+    g.agg.erstattungsfaehig += erstattungsfaehig;
+    g.agg.zuZahlenKunde += zuZahlenKunde;
+    g.agg.zuZahlenCbp += zuZahlenCbp;
+    if (ym) {
+      var m = g.months[ym] || (g.months[ym] = { year_month: ym, bezahlt: 0, offen: 0, n: 0, liquidiert: 0,
+                                                  erstattungsfaehig: 0, zuZahlenKunde: 0, zuZahlenCbp: 0,
+                                                  kunden: {} });
+      m.bezahlt += r.bezahlt || 0;
+      m.offen += r.offen_betrag || 0;
+      m.n += 1;
+      m.liquidiert += liquidiert;
+      m.erstattungsfaehig += erstattungsfaehig;
+      m.zuZahlenKunde += zuZahlenKunde;
+      m.zuZahlenCbp += zuZahlenCbp;
+      // G-220 (2026-11-23, Nutzer-Skizze "Spalte Kunden-Name mit den
+      // Betraegen nach Kunden, die von denen erstattet werden koennen"):
+      // je Monat zusaetzlich nach Kunde aufgeschluesselt - gleiche
+      // Kunde-Anzeige wie in der Detail-Tabelle darunter (kundenname ||
+      // kunden_nr, siehe dort), dieselben Kennzahlen wie Jahr/Monat-Zeile.
+      var kKey = r.kunden_nr || '–';
+      var kName = r.kundenname || r.kunden_nr || 'Unbekannt';
+      var k = m.kunden[kKey] || (m.kunden[kKey] = { kunden_nr: r.kunden_nr, kundenname: kName,
+                                                      bezahlt: 0, offen: 0, n: 0, liquidiert: 0,
+                                                      erstattungsfaehig: 0, zuZahlenKunde: 0, zuZahlenCbp: 0 });
+      k.bezahlt += r.bezahlt || 0;
+      k.offen += r.offen_betrag || 0;
+      k.n += 1;
+      k.liquidiert += liquidiert;
+      k.erstattungsfaehig += erstattungsfaehig;
+      k.zuZahlenKunde += zuZahlenKunde;
+      k.zuZahlenCbp += zuZahlenCbp;
+    }
+  });
+  order.sort().reverse();
+  return order.map(function(y) {
+    var g = map[y];
+    g.monthsSorted = Object.keys(g.months).sort().reverse().map(function(k) {
+      var m = g.months[k];
+      // G-220: Kunden je Monat nach Erstattungsfaehig-Betrag absteigend
+      // sortiert (groesster Kunde zuerst, analog zur Haupttabelle).
+      m.kundenSorted = Object.keys(m.kunden).map(function(kk) { return m.kunden[kk]; })
+        .sort(function(a, b) { return (b.erstattungsfaehig || 0) - (a.erstattungsfaehig || 0); });
+      return m;
+    });
+    return g;
+  });
+}
+
+function toggleVaYear(year) {
+  if (_vaExpandedYears.has(year)) _vaExpandedYears.delete(year);
+  else _vaExpandedYears.add(year);
+  renderVaZeitSummaryGrouped(_vaLastFilteredRows);
+}
+
+// G-220: zweite Auf-/Zuklapp-Ebene je Monat - zeigt die Kunden-Aufschluesselung
+// dieses Monats (_vaGroupByYear() -> m.kundenSorted). Unabhaengig vom
+// Jahr-Expand-Zustand (_vaExpandedYears), eigenes Set schluesselt auf
+// "year_month".
+var _vaExpandedMonths = new Set();
+
+function toggleVaMonth(ym) {
+  if (_vaExpandedMonths.has(ym)) _vaExpandedMonths.delete(ym);
+  else _vaExpandedMonths.add(ym);
+  renderVaZeitSummaryGrouped(_vaLastFilteredRows);
+}
+
+function renderVaZeitSummaryGrouped(rows) {
+  _vaLastFilteredRows = rows;
+  var body = document.getElementById('va-zeit-body');
+  var foot = document.getElementById('va-zeit-foot');
+  var groups = _vaGroupByYear(rows);
+  if (_vaExpandedYears === null) {
+    _vaExpandedYears = new Set(groups.length ? [groups[0].year] : []);
+  }
+  if (!groups.length) {
+    body.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--muted)">Keine Daten</td></tr>';
+    foot.innerHTML = '';
+    return;
+  }
+  var offenColor = function(v) { return v > 0.004 ? 'var(--err)' : '#333'; };
+  body.innerHTML = groups.map(function(g) {
+    var expanded = _vaExpandedYears.has(g.year);
+    var arrow = expanded ? '▼' : '▶';
+    var yearRow = '<tr onclick="toggleVaYear(\'' + g.year + '\')" '
+      + 'style="cursor:pointer;background:var(--bg3);font-weight:700">'
+      + '<td>' + arrow + ' ' + esc(g.year) + '</td>'
+      + '<td>' + g.agg.n + '</td>'
+      + '<td style="text-align:right">' + fmtAmount(g.agg.erstattungsfaehig) + '</td>'
+      + '<td style="text-align:right">' + fmtAmount(g.agg.zuZahlenKunde) + '</td>'
+      + '<td style="text-align:right">' + fmtAmount(g.agg.zuZahlenCbp) + '</td>'
+      + '<td style="text-align:right">' + fmtAmount(g.agg.liquidiert) + '</td>'
+      + '<td style="text-align:right">' + fmtAmount(g.agg.bezahlt) + '</td>'
+      + '<td style="text-align:right;color:' + offenColor(g.agg.offen) + '">' + fmtAmount(g.agg.offen) + '</td>'
+      + '</tr>';
+    var monthRows = !expanded ? '' : g.monthsSorted.map(function(m) {
+      // G-220: Monats-Zeile ist jetzt ebenfalls anklickbar - klappt die
+      // Kunden-Aufschluesselung dieses Monats auf/zu (toggleVaMonth()),
+      // analog zur Jahr-Zeile darueber.
+      var mExpanded = _vaExpandedMonths.has(m.year_month);
+      var mArrow = mExpanded ? '▼' : '▶';
+      // G-222 (2026-11-23, Nutzer-Skizze): Monats-Summenzeile farblich als
+      // durchgehender horizontaler Balken hervorgehoben (background auf der
+      // ganzen <tr>, nicht nur der ersten Zelle) - unterscheidbar von der
+      // Jahres-Zeile (--bg3, fett) und den Kunden-Zeilen (--bg2) darunter.
+      var monthRow = '<tr onclick="toggleVaMonth(\'' + m.year_month + '\')" style="cursor:pointer;background:#FFF2CC">'
+        + '<td style="padding-left:28px;color:var(--muted)">' + mArrow + ' ' + esc(m.year_month) + '</td>'
+        + '<td>' + m.n + '</td>'
+        + '<td style="text-align:right">' + fmtAmount(m.erstattungsfaehig) + '</td>'
+        + '<td style="text-align:right">' + fmtAmount(m.zuZahlenKunde) + '</td>'
+        + '<td style="text-align:right">' + fmtAmount(m.zuZahlenCbp) + '</td>'
+        + '<td style="text-align:right">' + fmtAmount(m.liquidiert) + '</td>'
+        + '<td style="text-align:right">' + fmtAmount(m.bezahlt) + '</td>'
+        + '<td style="text-align:right;color:' + offenColor(m.offen) + '">' + fmtAmount(m.offen) + '</td>'
+        + '</tr>';
+      // G-220 (Nutzer-Skizze "Spalte Kunden-Name mit den Betraegen nach
+      // Kunden, die von denen erstattet werden koennen"): dritte Ebene -
+      // je Kunde dieselben Kennzahlen wie Jahr/Monat, Kunde-Name statt
+      // Jahr/Monat in der ersten Spalte (gleiche Anzeige wie in der
+      // Detail-Tabelle darunter: kundenname || kunden_nr).
+      var kundenRows = !mExpanded ? '' : m.kundenSorted.map(function(k) {
+        return '<tr>'
+          + '<td style="padding-left:48px;color:var(--muted)">' + esc(k.kundenname) + '</td>'
+          + '<td>' + k.n + '</td>'
+          + '<td style="text-align:right">' + fmtAmount(k.erstattungsfaehig) + '</td>'
+          + '<td style="text-align:right">' + fmtAmount(k.zuZahlenKunde) + '</td>'
+          + '<td style="text-align:right">' + fmtAmount(k.zuZahlenCbp) + '</td>'
+          + '<td style="text-align:right">' + fmtAmount(k.liquidiert) + '</td>'
+          + '<td style="text-align:right">' + fmtAmount(k.bezahlt) + '</td>'
+          + '<td style="text-align:right;color:' + offenColor(k.offen) + '">' + fmtAmount(k.offen) + '</td>'
+          + '</tr>';
+      }).join('');
+      return monthRow + kundenRows;
+    }).join('');
+    return yearRow + monthRows;
+  }).join('');
+
+  var tot = rows.reduce(function(acc, r) {
+    acc.bezahlt += r.bezahlt || 0; acc.offen += r.offen_betrag || 0; acc.n += 1;
+    if (cbpStatusLabelText(r) === 'erhalten') acc.liquidiert += r.bezahlt || 0;
+    if (r.status_gesamt !== 'nicht_erstattungsfaehig') acc.erstattungsfaehig += r.bezahlt || 0;
+    var bucket = vaErstattungBucket(r);
+    if (bucket === 'kunde') acc.zuZahlenKunde += r.offen_betrag || 0;
+    else if (bucket === 'cbp') acc.zuZahlenCbp += r.offen_betrag || 0;
+    return acc;
+  }, { bezahlt: 0, offen: 0, n: 0, liquidiert: 0, erstattungsfaehig: 0, zuZahlenKunde: 0, zuZahlenCbp: 0 });
+  foot.innerHTML = '<tr style="font-weight:700;background:#FFF7EA">'
+    + '<td>Gesamt</td><td>' + tot.n + '</td>'
+    + '<td style="text-align:right">' + fmtAmount(tot.erstattungsfaehig) + '</td>'
+    + '<td style="text-align:right">' + fmtAmount(tot.zuZahlenKunde) + '</td>'
+    + '<td style="text-align:right">' + fmtAmount(tot.zuZahlenCbp) + '</td>'
+    + '<td style="text-align:right">' + fmtAmount(tot.liquidiert) + '</td>'
+    + '<td style="text-align:right">' + fmtAmount(tot.bezahlt) + '</td>'
+    + '<td style="text-align:right;color:' + offenColor(tot.offen) + '">' + fmtAmount(tot.offen) + '</td></tr>';
+}
+
+// G-224 (2026-11-23, Nutzer-Wunsch "ganz professionelles Layout/Design von
+// Excel Export bei Report 'Erstattung Kunden/CBP'"): Abloesung des bisherigen
+// schlichten SheetJS-Exports (G-222) durch ExcelJS im selben YCONN-Report-
+// Design wie lieferanten.html/customer-overdue.html/personal-kalkulation.html
+// - Navy-Kopfband mit Logo, farbige Tab-Reiter, Status-Farbcodierung (an die
+// Bildschirm-Badges angelehnt), Zebra-Streifen, Spalten-Autofit. Die
+// Hilfsfunktionen (loadYconnLogoBase64/reportHeader/styleHeaderRow/
+// styleZebraRow/autosizeColumns/colLetterToNum/buildMetaRichText) sind 1:1
+// aus customer-overdue.html uebernommen, damit alle YCONN-Excel-Exporte
+// optisch identisch bleiben.
+
+async function loadYconnLogoBase64() {
+  try {
+    const resp = await fetch('yconn-logo-small.png');
+    if (!resp.ok) return null;
+    const blob = await resp.blob();
+    return await new Promise(function(resolve) {
+      var reader = new FileReader();
+      reader.onloadend = function() { resolve(reader.result); };
+      reader.onerror = function() { resolve(null); };
+      reader.readAsDataURL(blob);
+    });
+  } catch (e) { return null; }
+}
+
+var THIN_GREY = { style: 'thin', color: { argb: 'FFD0D7DE' } };
+
+function buildMetaRichText(fullText, baseColorArgb) {
+  var SEP = '   ·   ';
+  var baseFont = { size: 9, color: { argb: baseColorArgb } };
+  var emphasisFont = { size: 12, bold: true, color: { argb: baseColorArgb } };
+  var segments = fullText.split(SEP);
+  var runs = [];
+  segments.forEach(function(seg, i) {
+    if (i > 0) runs.push({ text: SEP, font: baseFont });
+    runs.push({ text: seg, font: seg.indexOf('Zeitraum:') === 0 ? emphasisFont : baseFont });
+  });
+  return { richText: runs };
+}
+
+function reportHeader(wb, ws, nCols, logoBase64, title, subtitle, filterLine, meta) {
+  ws.getRow(1).height = 56;
+  ws.getRow(2).height = 46;
+  ws.getRow(3).height = 42;
+
+  var LOGO_FOOTPRINT_PX = 184 + 8 + 19;
+  var PX_PER_INDENT_UNIT = 10;
+  var titleIndent = Math.round(LOGO_FOOTPRINT_PX / PX_PER_INDENT_UNIT);
+
+  ws.mergeCells(1, 1, 1, nCols);
+  var titleCell = ws.getCell(1, 1);
+  titleCell.value = title;
+  titleCell.font = { bold: true, size: 16, color: { argb: 'FFFFFFFF' } };
+  titleCell.alignment = { vertical: 'middle', horizontal: 'left', indent: titleIndent };
+
+  ws.mergeCells(2, 1, 2, nCols);
+  var filterCell = ws.getCell(2, 1);
+  filterCell.value = filterLine;
+  filterCell.font = { bold: true, size: 13, color: { argb: 'FFFFFFFF' } };
+  filterCell.alignment = { vertical: 'middle', horizontal: 'left', indent: titleIndent };
+
+  ws.mergeCells(3, 1, 3, nCols);
+  var subCell = ws.getCell(3, 1);
+  subCell.value = subtitle;
+  subCell.font = { italic: true, size: 10, color: { argb: 'FFD7E3EF' } };
+  subCell.alignment = { vertical: 'middle', horizontal: 'left', indent: titleIndent };
+
+  for (var tr = 1; tr <= 3; tr++) {
+    for (var tc = 1; tc <= nCols; tc++) {
+      ws.getCell(tr, tc).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1B4965' } };
+    }
+  }
+
+  if (logoBase64) {
+    var logoImgId = wb.addImage({ base64: logoBase64, extension: 'png' });
+    ws.addImage(logoImgId, {
+      tl: { col: 0, row: 0, colOff: 76200, rowOff: 76200 },
+      ext: { width: 184, height: 184 },
+      editAs: 'oneCell',
+    });
+  }
+
+  ws.mergeCells(4, 1, 4, nCols);
+  ws.getRow(4).height = 18;
+  var copyrightTxt = '© ' + new Date().getFullYear() + ' Catensys Germany GmbH';
+  ws.getCell(4, 1).value = buildMetaRichText(meta + '   ·   ' + copyrightTxt, 'FF7C3AED');
+  ws.getCell(4, 1).alignment = { indent: 1, vertical: 'middle' };
+  ws.getRow(5).height = 6;
+
+  ws.headerFooter = { oddFooter: '&L&K7C3AED' + copyrightTxt + '&R&P / &N' };
+}
+
+function styleHeaderRow(ws, rowIdx, headers, autoFilterCols) {
+  var headerRow = ws.getRow(rowIdx);
+  headers.forEach(function(h, i) { headerRow.getCell(i + 1).value = h; });
+  headerRow.eachCell(function(cell) {
+    cell.font = { bold: true, color: { argb: 'FFFFFFFF' }, size: 10 };
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF24344D' } };
+    cell.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+    cell.border = { bottom: { style: 'medium', color: { argb: 'FF8B949E' } } };
+  });
+  headerRow.height = 20;
+  if (autoFilterCols) {
+    ws.autoFilter = { from: { row: rowIdx, column: 1 }, to: { row: rowIdx, column: autoFilterCols } };
+  }
+}
+
+function styleZebraRow(row, idx) {
+  var zebra = (idx % 2 === 1);
+  row.eachCell(function(cell) {
+    cell.border = { top: THIN_GREY, left: THIN_GREY, right: THIN_GREY, bottom: THIN_GREY };
+    if (!cell.font) cell.font = { size: 10 };
+    cell.alignment = Object.assign({ indent: 1 }, cell.alignment || {});
+    if (zebra) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF6F8FA' } };
+  });
+}
+
+function colLetterToNum(letters) {
+  var n = 0;
+  for (var i = 0; i < letters.length; i++) n = n * 26 + (letters.charCodeAt(i) - 64);
+  return n;
+}
+
+function autosizeColumns(ws, opts) {
+  var maxWidth = (opts && opts.maxWidth) || 60;
+  var cols = ws.columns || [];
+  var lastRow = ws.rowCount;
+  var wideMergeMasters = {};
+  var mergeRanges = (ws.model && ws.model.merges) || [];
+  mergeRanges.forEach(function(rangeStr) {
+    var m = /^([A-Z]+)(\d+):([A-Z]+)(\d+)$/.exec(rangeStr);
+    if (!m) return;
+    var c1 = colLetterToNum(m[1]), c2 = colLetterToNum(m[3]);
+    if (c2 > c1) wideMergeMasters[m[2] + ',' + c1] = true;
+  });
+  for (var c = 1; c <= cols.length; c++) {
+    var maxLen = (cols[c - 1] && cols[c - 1].width) || 8;
+    for (var r = 6; r <= lastRow; r++) {
+      if (wideMergeMasters[r + ',' + c]) continue;
+      var cell = ws.getRow(r).getCell(c);
+      var v = cell.value;
+      if (v == null || v === '') continue;
+      if (typeof v === 'object' && Array.isArray(v.richText)) v = v.richText.map(function(x) { return x.text; }).join('');
+      var txt = typeof v === 'number'
+        ? v.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+        : String(v);
+      if (txt.length > maxLen) maxLen = txt.length;
+    }
+    ws.getColumn(c).width = Math.min(maxWidth, maxLen + 2);
+  }
+}
+
+// Farbcodierung passend zu den Bildschirm-Badges (.badge.ok/.warn/.err/.muted).
+var _VA_BADGE_COLORS = {
+  ok:    { font: 'FF1E7E34', fill: 'FFE6F4EA' },
+  warn:  { font: 'FF856404', fill: 'FFFFF3CD' },
+  err:   { font: 'FFC0392B', fill: 'FFFDECEA' },
+  muted: { font: 'FF6B7A99', fill: 'FFEEF1F6' },
+};
+function _vaApplyBadge(cell, kind) {
+  var c = _VA_BADGE_COLORS[kind] || _VA_BADGE_COLORS.muted;
+  cell.font = { size: 10, bold: true, color: { argb: c.font } };
+  cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: c.fill } };
+  cell.alignment = Object.assign({ indent: 1 }, cell.alignment || {});
+}
+// G-224: feiner als die reine Label-Text-Farbe - nutzt dieselben
+// zugrundeliegenden Felder wie erstattungBadge()/cbpStatusBadge() (HTML-
+// Variante), damit z.B. "Kunde (noch nicht in HTSUS-Konfiguration)" auch im
+// Excel-Export als Warnung (amber) statt neutral (gruen) erscheint.
+function _vaErstattungBadgeKind(r, label) {
+  if (label === 'Kunde') return r.kunde_in_konfiguration ? 'ok' : 'warn';
+  if (label === 'CBP') return vaIsLiquidationCbp(r) ? 'ok' : 'muted';
+  return 'muted'; // nicht konfiguriert / nicht erstattungsfaehig
+}
+function _vaCbpStatusBadgeKind(label) {
+  if (label === 'erhalten') return 'ok';
+  if (label === 'beantragt') return 'warn';
+  return 'muted';
+}
+function _vaStatusBadgeKind(label) {
+  if (label === 'vollständig') return 'ok';
+  if (label === 'teilweise') return 'warn';
+  if (label === 'offen') return 'err';
+  return 'muted'; // nicht erstattungsfaehig / nicht konfiguriert
+}
+
+function _vaFilterSummaryLine() {
+  var f = _vaFilters;
+  var parts = [];
+  parts.push('Zeitraum: ' + (f.jahr ? f.jahr : 'alle Jahre') + (f.monatNum ? ('/' + f.monatNum) : ''));
+  if (f.kunde) parts.push('Kunde: ' + f.kunde);
+  if (f.tarif) parts.push('Tarif: ' + f.tarif);
+  if (f.status) parts.push('Status: ' + f.status);
+  return parts.join('  ·  ');
+}
+
+var _VA_EXPORT_HEADERS = ['Monat', 'Tarif', 'Kunde', 'Material', 'Lieferant', 'Entry-Nr.', 'Bezahlt',
+  'Erstattbar von', 'CBP beantragt', 'CBP erhalten', 'CBP-Status', 'Liquidation', 'Liquidation-Datum',
+  'Kunde-Status', 'Kunde-Datum', 'Offen', 'Status', 'Kommentar'];
+
+function _vaJoinPlain(arr) {
+  return (arr || []).filter(Boolean).join('; ');
+}
+
+// Fallback, falls ExcelJS (CDN) nicht laedt - einfache CSV statt gar keinem
+// Export, analog zum Muster in customer-overdue.html.
+function _vaExportCsvFallback(rows) {
+  var csvRows = [_VA_EXPORT_HEADERS].concat(rows.map(function(r) {
+    return [
+      r.year_month, r.label, r.kundenname || r.kunden_nr,
+      _vaJoinPlain(r.materialien), _vaJoinPlain(r.lieferanten), _vaJoinPlain(r.entry_nummern),
+      r.bezahlt || 0, erstattungLabelText(r), r.cbp_beantragt_betrag || 0, r.cbp_bezahlt_betrag || 0,
+      cbpStatusLabelText(r), _vaJoinPlain(r.liquidation_status), _vaJoinPlain(r.liquidation_date),
+      r.kunde_status || '', r.kunde_datum || '', r.offen_betrag || 0,
+      statusLabelText(r.status_gesamt), r.comment || '',
+    ];
+  }));
+  var csv = csvRows.map(function(row) {
+    return row.map(function(c) { return '"' + String(c == null ? '' : c).replace(/"/g, '""') + '"'; }).join(';');
+  }).join('\n');
+  var blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8;' });
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement('a');
+  a.href = url;
+  a.download = 'Erstattung_Kunden_CBP_' + new Date().toISOString().slice(0, 10) + '.csv';
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+// Professioneller ExcelJS-Export (G-224) im YCONN-Report-Design: Navy-
+// Kopfband mit Logo, farbige Tab-Reiter, Status-Farbcodierung, Zebra-
+// Streifen, Spalten-Autofit - selbes Muster wie lieferanten.html/
+// customer-overdue.html/personal-kalkulation.html. Exportiert ALLE Zeilen,
+// die den aktuell gesetzten Filtern entsprechen (nicht nur die aktuelle
+// Seite), analog zum bestehenden Muster in Report-Gesamt/Details-CBP.
+async function exportVaExcel() {
+  var btn = document.getElementById('va-export-btn');
+  var origText = btn ? btn.textContent : null;
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Exportiere…'; }
+  try {
+    var rows = getFilteredVaRows();
+    if (!rows.length) { alert('Keine Daten zum Exportieren vorhanden (Filter pruefen).'); return; }
+
+    if (typeof ExcelJS === 'undefined') {
+      _vaExportCsvFallback(rows);
+      showStatus('ExcelJS nicht geladen – als CSV exportiert.', 'error');
+      return;
+    }
+
+    var logoBase64 = await loadYconnLogoBase64();
+    var wb = new ExcelJS.Workbook();
+    wb.creator = 'YCONN';
+    wb.created = new Date();
+
+    var filterLine = _vaFilterSummaryLine();
+    var summary = computeVaSummary(rows);
+    var genTxt = 'Erstellt: ' + new Date().toLocaleString('de-DE')
+      + '   ·   Positionen: ' + rows.length
+      + '   ·   Bezahlt gesamt: ' + fmtAmount(summary.bezahlt_gesamt)
+      + '   ·   Offen: ' + fmtAmount(summary.offen_gesamt);
+
+    // == Sheet 1: Monats-Jahresuebersicht ====================================
+    {
+      var nCols1 = 10;
+      var ws1 = wb.addWorksheet('Monats-Jahresübersicht', {
+        views: [{ state: 'frozen', ySplit: 6 }],
+        properties: { tabColor: { argb: 'FF2F75B5' } },
+      });
+      ws1.columns = [
+        { width: 8 }, { width: 10 }, { width: 28 }, { width: 11 }, { width: 16 },
+        { width: 16 }, { width: 14 }, { width: 14 }, { width: 14 }, { width: 14 },
+      ];
+      ws1.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
+      reportHeader(wb, ws1, nCols1, logoBase64,
+        'Erstattung Kunden/CBP — Monats- und Jahresübersicht',
+        'Monatliche Vollständigkeits-Prüfung seit 01.01.2025: an CBP beantragt oder an Kunde verrechnet',
+        filterLine, genTxt);
+
+      var headers1 = ['Jahr', 'Monat', 'Kunde', 'Positionen', 'Erstattungsfähig',
+        'zu zahlen Kunden', 'zu zahlen CBP', 'Liquidiert', 'Bezahlt', 'Offen'];
+      styleHeaderRow(ws1, 6, headers1, nCols1);
+
+      var groups = _vaGroupByYear(rows);
+      var amountCols1 = [4, 5, 6, 7, 8, 9, 10];
+      groups.forEach(function(g) {
+        var yRow = ws1.addRow([g.year, '', '', g.agg.n, g.agg.erstattungsfaehig, g.agg.zuZahlenKunde,
+          g.agg.zuZahlenCbp, g.agg.liquidiert, g.agg.bezahlt, g.agg.offen]);
+        yRow.eachCell(function(cell, colNum) {
+          cell.font = { bold: true, size: 11, color: { argb: 'FF17365D' } };
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFF7EA' } };
+          cell.border = { top: { style: 'thin', color: { argb: 'FFD9C98A' } }, bottom: { style: 'thin', color: { argb: 'FFD9C98A' } } };
+          if (amountCols1.indexOf(colNum) >= 0) { cell.numFmt = colNum === 4 ? '#,##0' : '#,##0.00'; cell.alignment = { horizontal: 'right', indent: 1 }; }
+        });
+        if (g.agg.offen > 0.004) yRow.getCell(10).font = { bold: true, size: 11, color: { argb: 'FFC0392B' } };
+
+        g.monthsSorted.forEach(function(m) {
+          var mRow = ws1.addRow([g.year, m.year_month, '', m.n, m.erstattungsfaehig, m.zuZahlenKunde,
+            m.zuZahlenCbp, m.liquidiert, m.bezahlt, m.offen]);
+          mRow.eachCell(function(cell, colNum) {
+            cell.font = { bold: true, size: 10, color: { argb: 'FF17365D' } };
+            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFF2CC' } };
+            if (amountCols1.indexOf(colNum) >= 0) { cell.numFmt = colNum === 4 ? '#,##0' : '#,##0.00'; cell.alignment = { horizontal: 'right', indent: 1 }; }
+          });
+          if (m.offen > 0.004) mRow.getCell(10).font = { bold: true, size: 10, color: { argb: 'FFC0392B' } };
+
+          m.kundenSorted.forEach(function(k) {
+            var kRow = ws1.addRow([g.year, m.year_month, k.kundenname, k.n, k.erstattungsfaehig,
+              k.zuZahlenKunde, k.zuZahlenCbp, k.liquidiert, k.bezahlt, k.offen]);
+            kRow.eachCell(function(cell, colNum) {
+              cell.border = { top: THIN_GREY, left: THIN_GREY, right: THIN_GREY, bottom: THIN_GREY };
+              cell.font = { size: 10 };
+              cell.alignment = colNum === 3 ? { indent: 3 } : { indent: 1 };
+              if (amountCols1.indexOf(colNum) >= 0) { cell.numFmt = colNum === 4 ? '#,##0' : '#,##0.00'; cell.alignment = { horizontal: 'right', indent: 1 }; }
+            });
+            if (k.offen > 0.004) kRow.getCell(10).font = { size: 10, color: { argb: 'FFC0392B' } };
+          });
+        });
+      });
+
+      var totRow = ws1.addRow(['Gesamt', '', '', rows.length,
+        groups.reduce(function(s, g) { return s + g.agg.erstattungsfaehig; }, 0),
+        groups.reduce(function(s, g) { return s + g.agg.zuZahlenKunde; }, 0),
+        groups.reduce(function(s, g) { return s + g.agg.zuZahlenCbp; }, 0),
+        groups.reduce(function(s, g) { return s + g.agg.liquidiert; }, 0),
+        summary.bezahlt_gesamt, summary.offen_gesamt]);
+      totRow.eachCell(function(cell, colNum) {
+        cell.font = { bold: true, size: 11, color: { argb: 'FFFFFFFF' } };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF17365D' } };
+        cell.border = { top: { style: 'medium', color: { argb: 'FF17365D' } } };
+        if (amountCols1.indexOf(colNum) >= 0) { cell.numFmt = colNum === 4 ? '#,##0' : '#,##0.00'; cell.alignment = { horizontal: 'right', indent: 1 }; }
+      });
+
+      autosizeColumns(ws1);
+    }
+
+    // == Sheet 2: Monatsabgleich je Tarif-Kunde ==============================
+    {
+      var nCols2 = _VA_EXPORT_HEADERS.length;
+      var ws2 = wb.addWorksheet('Monatsabgleich je Tarif-Kunde', {
+        views: [{ state: 'frozen', ySplit: 6 }],
+        properties: { tabColor: { argb: 'FFB45309' } },
+      });
+      ws2.columns = [
+        { width: 9 }, { width: 20 }, { width: 26 }, { width: 20 }, { width: 20 },
+        { width: 14 }, { width: 13 }, { width: 14 }, { width: 13 }, { width: 12 },
+        { width: 13 }, { width: 13 }, { width: 14 }, { width: 13 }, { width: 13 },
+        { width: 12 }, { width: 15 }, { width: 24 },
+      ];
+      ws2.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
+      reportHeader(wb, ws2, nCols2, logoBase64,
+        'Erstattung Kunden/CBP — Monatsabgleich je Tarif & Kunde',
+        'Alle Positionen gemäß aktueller Filterung, Vollständigkeits-Status je Zeile',
+        filterLine, genTxt);
+      styleHeaderRow(ws2, 6, _VA_EXPORT_HEADERS, nCols2);
+
+      rows.forEach(function(r, idx) {
+        var erstattbarVon = erstattungLabelText(r);
+        var cbpStatus = cbpStatusLabelText(r);
+        var status = statusLabelText(r.status_gesamt);
+        var row = ws2.addRow([
+          r.year_month, r.label, r.kundenname || r.kunden_nr,
+          _vaJoinPlain(r.materialien), _vaJoinPlain(r.lieferanten), _vaJoinPlain(r.entry_nummern),
+          r.bezahlt || 0, erstattbarVon, r.cbp_beantragt_betrag || 0, r.cbp_bezahlt_betrag || 0,
+          cbpStatus, _vaJoinPlain(r.liquidation_status), _vaJoinPlain(r.liquidation_date),
+          r.kunde_status || '', r.kunde_datum || '', r.offen_betrag || 0,
+          status, r.comment || '',
+        ]);
+        styleZebraRow(row, idx);
+        [7, 9, 10, 16].forEach(function(c) { row.getCell(c).numFmt = '#,##0.00'; row.getCell(c).alignment = { horizontal: 'right', indent: 1 }; });
+        _vaApplyBadge(row.getCell(8), _vaErstattungBadgeKind(r, erstattbarVon));
+        _vaApplyBadge(row.getCell(11), _vaCbpStatusBadgeKind(cbpStatus));
+        _vaApplyBadge(row.getCell(17), _vaStatusBadgeKind(status));
+        if ((r.offen_betrag || 0) > 0.004) row.getCell(16).font = { size: 10, bold: true, color: { argb: 'FFC0392B' } };
+      });
+
+      autosizeColumns(ws2, { maxWidth: 40 });
+    }
+
+    var buf = await wb.xlsx.writeBuffer();
+    var blob = new Blob([buf], { type: 'application/octet-stream' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = 'Erstattung_Kunden_CBP_' + new Date().toISOString().slice(0, 10) + '.xlsx';
+    a.click();
+    URL.revokeObjectURL(url);
+  } catch (e) {
+    console.error('Excel-Export fehlgeschlagen:', e);
+    alert('Export fehlgeschlagen: ' + e.message);
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = origText; }
+  }
+}
 function applyVaFilters() {
   var filtered = getFilteredVaRows();
   renderVaTable(filtered);
+  renderVaZeitSummaryGrouped(filtered);
+  renderVaGapsBanner(filtered);
   var summary = computeVaSummary(filtered);
   renderVaKpis(summary);
   document.getElementById('vaf-cbp-sum').textContent = fmtAmount(summary.cbp_beantragt_gesamt);
 }
 
 function onVaColumnFilterChange() {
+  _vaFilters.monat = document.getElementById('vaf-monat').value.trim();
   _vaFilters.tarif = document.getElementById('vaf-tarif').value.trim();
   _vaFilters.kunde = document.getElementById('vaf-kunde').value.trim();
+  _vaFilters.material = document.getElementById('vaf-material').value.trim();
+  _vaFilters.lieferant = document.getElementById('vaf-lieferant').value.trim();
+  _vaFilters.entryNr = document.getElementById('vaf-entry').value.trim();
+  _vaFilters.cbpStatus = document.getElementById('vaf-cbp-status').value.trim();
+  _vaFilters.liqStatus = document.getElementById('vaf-liq-status').value.trim();
+  _vaFilters.liqDatum = document.getElementById('vaf-liq-datum').value.trim();
   _vaFilters.zuordnung = document.getElementById('vaf-zuordnung').value.trim();
   _vaFilters.status = document.getElementById('vaf-status').value.trim();
   applyVaFilters();
@@ -360,8 +1218,8 @@ function onHdrZeitraumFilterChange() {
 }
 
 function resetVaColumnFilters() {
-  _vaFilters = { jahr: '', monatNum: '', tarif: '', kunde: '', zuordnung: '', status: '' };
-  ['vaf-tarif', 'vaf-kunde', 'vaf-zuordnung', 'vaf-status'].forEach(function(id) {
+  _vaFilters = { jahr: '', monatNum: '', monat: '', tarif: '', kunde: '', material: '', lieferant: '', entryNr: '', cbpStatus: '', liqStatus: '', liqDatum: '', zuordnung: '', status: '' };
+  ['vaf-monat', 'vaf-tarif', 'vaf-kunde', 'vaf-material', 'vaf-lieferant', 'vaf-entry', 'vaf-cbp-status', 'vaf-liq-status', 'vaf-liq-datum', 'vaf-zuordnung', 'vaf-status'].forEach(function(id) {
     document.getElementById(id).value = '';
   });
   ['hdr-jahr-filter', 'hdr-monat-filter'].forEach(function(id) {
@@ -388,21 +1246,20 @@ async function loadVaKundenFilter() {
   } catch (e) { /* Filter bleibt dann leer - kein Hartstopp */ }
 }
 
-function ownerBadge(owner) {
-  if (owner === 'kunde') return '<span class="badge ok">Kunde</span>';
-  if (owner === 'beide') return '<span class="badge warn">Beide</span>';
-  return '<span class="badge muted">CBP</span>';
-}
+// G-206: ownerBadge() entfernt (ersetzt durch erstattungBadge(), oben
+// definiert, direkt aus der HTSUS-Konfiguration).
 function statusBadge(status) {
   if (status === 'vollstaendig') return '<span class="badge ok">vollständig</span>';
   if (status === 'teilweise') return '<span class="badge warn">teilweise</span>';
+  if (status === 'nicht_erstattungsfaehig') return '<span class="badge muted">nicht erstattungsfähig</span>';
+  if (status === 'nicht_konfiguriert') return '<span class="badge muted">nicht konfiguriert</span>';
   return '<span class="badge err">offen</span>';
 }
 
 async function loadVerrechnung() {
   await loadVaKundenFilter();
   var body = document.getElementById('va-body');
-  body.innerHTML = '<tr><td colspan="17" style="text-align:center;color:var(--muted)">Lädt…</td></tr>';
+  body.innerHTML = '<tr><td colspan="19" style="text-align:center;color:var(--muted)">Lädt…</td></tr>';
   var kundenLabel = document.getElementById('va-kunde-filter').value.trim();
   var kundenNr = kundenLabel ? (_vaKundenLabelToNr[kundenLabel] || '') : '';
   var nurOffen = document.getElementById('va-nur-offen').checked;
@@ -418,7 +1275,7 @@ async function loadVerrechnung() {
     populateVaColumnFilters();
     applyVaFilters();
   } catch (e) {
-    body.innerHTML = '<tr><td colspan="17" style="text-align:center;color:#ef4444">Fehler: ' + esc(e.message) + '</td></tr>';
+    body.innerHTML = '<tr><td colspan="19" style="text-align:center;color:#ef4444">Fehler: ' + esc(e.message) + '</td></tr>';
   }
 }
 
@@ -428,65 +1285,98 @@ function renderVaKpis(s) {
   // G-163: kpi-ifrs-Kachel entfernt (ersetzt durch den Zeitraum-Filter) -
   // s.ifrs_accrual_gesamt wird zwar weiterhin in computeVaSummary()
   // berechnet, aber nirgends mehr angezeigt.
-  document.getElementById('kpi-counts').textContent =
-    (s.anzahl_offen || 0) + ' / ' + (s.anzahl_teilweise || 0) + ' / ' + (s.anzahl_vollstaendig || 0);
+  var total = (s.anzahl_offen || 0) + (s.anzahl_teilweise || 0) + (s.anzahl_vollstaendig || 0)
+    + (s.anzahl_nicht_erstattungsfaehig || 0) + (s.anzahl_nicht_konfiguriert || 0);
+  document.getElementById('kpi-counts').textContent = total;
+  document.getElementById('kpi-counts-detail').textContent =
+    'offen ' + (s.anzahl_offen || 0) + ' · teilweise ' + (s.anzahl_teilweise || 0)
+    + ' · vollständig ' + (s.anzahl_vollstaendig || 0) + ' · nicht erstattb. ' + (s.anzahl_nicht_erstattungsfaehig || 0)
+    + ' · unkonfiguriert ' + (s.anzahl_nicht_konfiguriert || 0);
 }
 
 function renderVaTable(rows) {
   var body = document.getElementById('va-body');
   if (!rows.length) {
-    body.innerHTML = '<tr><td colspan="17" style="text-align:center;color:var(--muted)">'
+    body.innerHTML = '<tr><td colspan="19" style="text-align:center;color:var(--muted)">'
       + (_vaRows.length ? 'Keine Positionen für die gewählten Filter.' : 'Keine Positionen seit 01/2025 gefunden.')
       + '</td></tr>';
     return;
   }
   body.innerHTML = rows.map(function(r) {
     var k = vaKey(r);
+    // G-206: Kunden-Status/-Datum nur editierbar, wenn laut HTSUS-
+    // Konfiguration tatsaechlich DIESER Kunde fuer diese Position
+    // erstattungsberechtigt ist - sonst waere ein Status ohne klaren
+    // Empfaenger irrefuehrend (siehe erstattungBadge()/Luecken-Banner).
+    var kundeEditable = r.erstattung_partei === 'kunde' && r.kunde_in_konfiguration;
+    var disAttr = kundeEditable ? '' : ' disabled title="Nur editierbar, wenn der Kunde laut HTSUS-Konfiguration zugeordnet ist"';
     return '<tr data-key="' + esc(k) + '">'
       + '<td>' + esc(r.year_month) + '</td>'
       + '<td title="' + esc(r.label) + '">' + esc((r.label || '').split(' ')[0]) + '</td>'
       + '<td>' + esc(r.kundenname || r.kunden_nr) + '</td>'
+      + '<td>' + joinListShort(r.materialien) + '</td>'
+      + '<td>' + joinListShort(r.lieferanten) + '</td>'
+      + '<td>' + joinListShort(r.entry_nummern) + '</td>'
       + '<td style="text-align:right">' + fmtAmount(r.bezahlt) + '</td>'
-      + '<td>' + ownerBadge(r.owner_type) + '</td>'
+      + '<td>' + erstattungBadge(r) + '</td>'
       + '<td style="text-align:right">' + fmtAmount(r.cbp_beantragt_betrag) + '</td>'
-      + '<td class="va-group-start"><select id="va-status-' + k + '">'
+      + '<td style="text-align:right">' + fmtAmount(r.cbp_bezahlt_betrag) + '</td>'
+      + '<td>' + cbpStatusBadge(r) + '</td>'
+      + '<td>' + joinListShort(r.liquidation_status) + '</td>'
+      + '<td>' + joinListShort(r.liquidation_date) + '</td>'
+      + '<td><select id="va-status-' + k + '"' + disAttr + '>'
         + '<option value="offen"' + (r.kunde_status === 'offen' ? ' selected' : '') + '>offen</option>'
         + '<option value="beantragt"' + (r.kunde_status === 'beantragt' ? ' selected' : '') + '>beantragt</option>'
-        + '<option value="verrechnet"' + (r.kunde_status === 'verrechnet' ? ' selected' : '') + '>verrechnet</option>'
+        + '<option value="verrechnet"' + (r.kunde_status === 'verrechnet' ? ' selected' : '') + '>erstattet</option>'
       + '</select></td>'
-      + '<td><input type="number" step="0.01" id="va-betrag-' + k + '" value="' + (r.kunde_betrag || '') + '"></td>'
-      + '<td><input type="date" id="va-datum-' + k + '" value="' + esc(r.kunde_datum || '') + '"></td>'
-      + '<td class="va-group-start" style="text-align:center"><input type="checkbox" id="va-vertrag-' + k + '"' + (r.vertrag_unterschrieben ? ' checked' : '') + '></td>'
-      + '<td style="text-align:center"><input type="checkbox" id="va-zusage-' + k + '"' + (r.cbp_portal_zusage ? ' checked' : '') + '></td>'
-      + '<td><input type="number" step="0.01" id="va-zbetrag-' + k + '" value="' + (r.cbp_zusage_betrag || '') + '"></td>'
-      + '<td style="text-align:right">' + fmtAmount(r.ifrs_accrual_betrag) + '</td>'
+      + '<td><input type="date" id="va-datum-' + k + '" value="' + esc(r.kunde_datum || '') + '"' + disAttr + '></td>'
       + '<td style="text-align:right;color:' + (r.offen_betrag > 0 ? 'var(--err)' : '#333') + '">' + fmtAmount(r.offen_betrag) + '</td>'
       + '<td>' + statusBadge(r.status_gesamt) + '</td>'
       + '<td><input type="text" id="va-comment-' + k + '" value="' + esc(r.comment || '') + '" style="min-width:140px"></td>'
-      + '<td><button class="btn primary xs" onclick="saveVaRow(' + JSON.stringify(k) + ')">💾</button></td>'
+            + '<td><button class="btn primary xs" onclick=\'saveVaRow(' + JSON.stringify(k) + ')\'>\ud83d\udcbe</button></td>'
       + '</tr>';
   }).join('');
 }
 
+// G-205 (2026-11-19, Nutzer-Wunsch "Spalte mit Kundenverrechnung und
+// IFRS-Erloesabgrenzung loeschen"): diese Felder sind aus der Tabelle
+// entfernt, bleiben aber serverseitig unveraendert gespeichert (kein
+// Datenverlust fuer bereits erfasste Werte) - saveVaRow() schickt dafuer
+// einfach die zuletzt geladenen Werte unveraendert mit und aendert nur
+// noch den Kommentar, den einzigen hier verbliebenen editierbaren Wert.
 async function saveVaRow(key) {
   var row = _vaByKey[key];
   if (!row) return;
-  var status = document.getElementById('va-status-' + key).value;
-  var betrag = document.getElementById('va-betrag-' + key).value;
-  var datum = document.getElementById('va-datum-' + key).value;
-  var vertrag = document.getElementById('va-vertrag-' + key).checked;
-  var zusage = document.getElementById('va-zusage-' + key).checked;
-  var zbetrag = document.getElementById('va-zbetrag-' + key).value;
   var comment = document.getElementById('va-comment-' + key).value;
+  // G-206: Status/Datum sind nur editierbar, wenn der Kunde dieser Zeile
+  // laut HTSUS-Konfiguration tatsaechlich erstattungsberechtigt ist (siehe
+  // renderVaTable() - disAttr). Sonst wuerden wir einen Status ohne klaren
+  // Empfaenger speichern; in diesem Fall den bisherigen Wert unveraendert
+  // zuruecksenden.
+  var kundeEditable = row.erstattung_partei === 'kunde' && row.kunde_in_konfiguration;
+  var kundeStatus = row.kunde_status;
+  var kundeDatum = row.kunde_datum;
+  if (kundeEditable) {
+    var statusEl = document.getElementById('va-status-' + key);
+    var datumEl = document.getElementById('va-datum-' + key);
+    if (statusEl) kundeStatus = statusEl.value;
+    if (datumEl) kundeDatum = datumEl.value || null;
+  }
+  // Vereinfachtes Modell (vom Nutzer so bestaetigt): kein separates
+  // Betrags-Feld - bei Status "erstattet" (verrechnet) gilt der volle
+  // bezahlte Betrag dieser Zeile als vom Kunden erstattet.
+  var kundeBetrag = (kundeStatus === 'verrechnet') ? row.bezahlt : null;
   try {
     var r = await fetch(_ORCH + '/us-tariff/verrechnung', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         year_month: row.year_month, duty_code_idx: row.duty_code_idx, kunden_nr: row.kunden_nr,
-        kunde_status: status, kunde_betrag: betrag === '' ? null : parseFloat(betrag),
-        kunde_datum: datum, vertrag_unterschrieben: vertrag, cbp_portal_zusage: zusage,
-        cbp_zusage_betrag: zbetrag === '' ? null : parseFloat(zbetrag), comment: comment,
+        kunde_status: kundeStatus, kunde_betrag: kundeBetrag,
+        kunde_datum: kundeDatum, vertrag_unterschrieben: row.vertrag_unterschrieben,
+        vertrag_datum: row.vertrag_datum, cbp_portal_zusage: row.cbp_portal_zusage,
+        cbp_zusage_betrag: row.cbp_zusage_betrag, cbp_zusage_datum: row.cbp_zusage_datum,
+        comment: comment,
       }),
     });
     var data = await r.json().catch(function(){ return {}; });

@@ -9277,6 +9277,87 @@ def ar_item_comment_upsert(body: ArOverdueItemCommentIn):
 
 
 # ─────────────────────────────────────────────────────────────────────────────
+# AR-Overdue / Automatischer Export je Buchungskreis (G-247, 2026-11-26,
+# Nutzer-Wunsch nach dem SAP Import: "Exportieren in Excel ... je
+# Buchungskreis einzeln" + "ermoegliche mir den Pfad, wo der Export
+# automatisch stattfindet" + "erstelle mir ... einen Ordner 'Overdue_JJJJ-MM-TT'")
+# ─────────────────────────────────────────────────────────────────────────────
+class ArOverdueExportSettings(Base):
+    """Globale Einstellung für den automatischen CustomerOverdue-Export (key→value)."""
+    __tablename__ = "ar_overdue_export_settings"
+    id:    Mapped[int] = mapped_column(primary_key=True)
+    key:   Mapped[str] = mapped_column(String(64), unique=True)
+    value: Mapped[str] = mapped_column(Text, default="")
+
+
+try:
+    import sqlite3 as _aoes_sq
+    _aoes_db  = DATABASE_URL.replace("sqlite:///", "")
+    _aoes_con = _aoes_sq.connect(_aoes_db, timeout=5)
+    _aoes_con.execute("""
+        CREATE TABLE IF NOT EXISTS ar_overdue_export_settings (
+            id    INTEGER PRIMARY KEY AUTOINCREMENT,
+            key   TEXT UNIQUE NOT NULL,
+            value TEXT DEFAULT ''
+        )
+    """)
+    # Standardwert eintragen falls noch nicht vorhanden (leer = noch nicht konfiguriert)
+    _aoes_con.execute(
+        "INSERT OR IGNORE INTO ar_overdue_export_settings (key, value) VALUES ('export_path', '')"
+    )
+    _aoes_con.commit()
+    _aoes_con.close()
+    log.info("ArOverdueExportSettings-Tabelle bereit.")
+except Exception as _aoes_ex:
+    log.warning("ArOverdueExportSettings-Migration fehlgeschlagen: %s", _aoes_ex)
+
+
+@app.get("/ar-overdue/export-settings", tags=["Reporting"])
+def get_ar_overdue_export_settings(db: Session = Depends(get_db)):
+    rows = db.query(ArOverdueExportSettings).all()
+    return {r.key: r.value for r in rows}
+
+
+@app.post("/ar-overdue/export-settings", tags=["Reporting"])
+def upsert_ar_overdue_export_settings(payload: dict, db: Session = Depends(get_db)):
+    for k, v in payload.items():
+        r = db.query(ArOverdueExportSettings).filter(ArOverdueExportSettings.key == k).first()
+        if r:
+            r.value = str(v)
+        else:
+            db.add(ArOverdueExportSettings(key=k, value=str(v)))
+    db.commit()
+    return {"ok": True}
+
+
+class ArOverdueExportSaveIn(BaseModel):
+    base_path:      str
+    folder:         str = ""
+    filename:       str
+    content_base64: str
+
+
+@app.post("/ar-overdue/export-save", tags=["Reporting"])
+def ar_overdue_export_save_route(body: ArOverdueExportSaveIn):
+    """
+    Speichert eine im Browser erzeugte Customer-Overdue-Export-Datei (ein
+    Workbook je Buchungskreis) lokal auf der Festplatte des Worker-Rechners -
+    der Browser selbst kann keinen beliebigen lokalen Pfad ansprechen.
+    """
+    payload = {
+        "base_path":      body.base_path,
+        "folder":         body.folder,
+        "filename":       body.filename,
+        "content_base64": body.content_base64,
+    }
+    result = _bridge_post("/ar-overdue/export-save", payload, timeout=60)
+    if result.get("status") == "error":
+        raise HTTPException(502, f"Export-Speichern fehlgeschlagen: {result.get('message','?')}")
+    return result
+
+
+
+# ─────────────────────────────────────────────────────────────────────────────
 # SFTP / FTP – Datei-Synchronisation (extern → lokal)
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -9393,7 +9474,7 @@ def trigger_sftp_sync(config_id: int = 1, triggered_by: str = "scheduler") -> No
         "only_workdays": bool(_only_workdays),
     }
     try:
-        result = _bridge_post("/sftp/sync", payload, timeout=300)
+        result = _bridge_post("/filesync/sync", payload, timeout=300)
         status        = "ok" if result.get("status") == "ok" else "error"
         files_synced  = result.get("files_synced", 0)
         files_skipped = result.get("files_skipped", 0)
@@ -9428,7 +9509,7 @@ class SftpConfigIn(BaseModel):
 
 # ── Multi-Config Endpoints ────────────────────────────────────────────────────
 
-@app.get("/sftp/configs", tags=["SFTP"])
+@app.get("/filesync/configs", tags=["SFTP"])
 def sftp_configs_list():
     """Alle SFTP-Verbindungen."""
     with SessionLocal() as db:
@@ -9445,7 +9526,7 @@ def sftp_configs_list():
         return result
 
 
-@app.post("/sftp/configs", tags=["SFTP"])
+@app.post("/filesync/configs", tags=["SFTP"])
 def sftp_config_create(body: SftpConfigIn):
     """Neue SFTP-Verbindung anlegen."""
     with SessionLocal() as db:
@@ -9464,7 +9545,7 @@ def sftp_config_create(body: SftpConfigIn):
     return {"status": "ok", "id": new_id}
 
 
-@app.put("/sftp/configs/{cfg_id}", tags=["SFTP"])
+@app.put("/filesync/configs/{cfg_id}", tags=["SFTP"])
 def sftp_config_update(cfg_id: int, body: SftpConfigIn):
     """SFTP-Verbindung aktualisieren."""
     with SessionLocal() as db:
@@ -9489,7 +9570,7 @@ def sftp_config_update(cfg_id: int, body: SftpConfigIn):
     return {"status": "ok"}
 
 
-@app.delete("/sftp/configs/{cfg_id}", tags=["SFTP"])
+@app.delete("/filesync/configs/{cfg_id}", tags=["SFTP"])
 def sftp_config_delete(cfg_id: int):
     """SFTP-Verbindung löschen."""
     with SessionLocal() as db:
@@ -9502,7 +9583,7 @@ def sftp_config_delete(cfg_id: int):
     return {"status": "ok"}
 
 
-@app.post("/sftp/test/{cfg_id}", tags=["SFTP"])
+@app.post("/filesync/test/{cfg_id}", tags=["SFTP"])
 def sftp_test_by_id(cfg_id: int):
     """Testet eine SFTP-Verbindung via Bridge."""
     with SessionLocal() as db:
@@ -9519,13 +9600,13 @@ def sftp_test_by_id(cfg_id: int):
             "local_path":  cfg.local_path,
             "test_only":   True,
         }
-    result = _bridge_post("/sftp/sync", payload, timeout=30)
+    result = _bridge_post("/filesync/sync", payload, timeout=30)
     if result.get("status") == "error":
         raise HTTPException(502, result.get("message", "Verbindung fehlgeschlagen"))
     return {"status": "ok", "message": result.get("message", "Verbindung OK")}
 
 
-@app.post("/sftp/sync/{cfg_id}", tags=["SFTP"])
+@app.post("/filesync/sync/{cfg_id}", tags=["SFTP"])
 def sftp_sync_by_id(cfg_id: int):
     """Manueller Sync für eine bestimmte SFTP-Verbindung."""
     trigger_sftp_sync(config_id=cfg_id, triggered_by="manual")
@@ -9541,7 +9622,7 @@ def sftp_sync_by_id(cfg_id: int):
             "files_skipped": r["files_skipped"], "error_msg": r["error_msg"]}
 
 
-@app.get("/sftp/runs", tags=["SFTP"])
+@app.get("/filesync/runs", tags=["SFTP"])
 def sftp_runs_list(config_id: Optional[int] = None, limit: int = 50):
     with SessionLocal() as db:
         if config_id:
@@ -9561,7 +9642,7 @@ def sftp_runs_list(config_id: Optional[int] = None, limit: int = 50):
 
 # ── Backward-compat: erste Verbindung ────────────────────────────────────────
 
-@app.get("/sftp/config", tags=["SFTP"])
+@app.get("/filesync/config", tags=["SFTP"])
 def sftp_config_get():
     with SessionLocal() as db:
         row = db.execute(text("SELECT * FROM sftp_config ORDER BY id LIMIT 1")).fetchone()
@@ -9574,7 +9655,7 @@ def sftp_config_get():
         return d
 
 
-@app.post("/sftp/test", tags=["SFTP"])
+@app.post("/filesync/test", tags=["SFTP"])
 def sftp_test():
     with SessionLocal() as db:
         row = db.execute(text("SELECT * FROM sftp_config ORDER BY id LIMIT 1")).fetchone()
@@ -9590,13 +9671,13 @@ def sftp_test():
             "local_path":  row.local_path,
             "test_only":   True,
         }
-    result = _bridge_post("/sftp/sync", payload, timeout=30)
+    result = _bridge_post("/filesync/sync", payload, timeout=30)
     if result.get("status") == "error":
         raise HTTPException(502, result.get("message", "Verbindung fehlgeschlagen"))
     return {"status": "ok", "message": result.get("message", "Verbindung OK")}
 
 
-@app.post("/sftp/sync", tags=["SFTP"])
+@app.post("/filesync/sync", tags=["SFTP"])
 def sftp_sync_manual():
     with SessionLocal() as db:
         row = db.execute(text("SELECT id FROM sftp_config ORDER BY id LIMIT 1")).fetchone()
@@ -10107,6 +10188,36 @@ def sales_import(body: SalesImportIn):
     result = _bridge_post("/sales/copa-import", payload, timeout=300)
     if result.get("status") == "error":
         raise HTTPException(502, f"SAP-Import fehlgeschlagen: {result.get('message','?')}")
+    return result
+
+
+class IcKonsolidierungPullIn(BaseModel):
+    gjahr       : str         = ""
+    period_bis  : str         = ""
+    comp_codes  : str         = ""
+    maxrows     : int         = 20000
+    sap_auth    : dict | None = None
+
+
+@app.post("/ic-konsolidierung/pull", tags=["Reporting"])
+def ic_konsolidierung_pull_route(body: IcKonsolidierungPullIn):
+    """
+    Automatischer IC-Konsolidierungs-Abgleich (G-240, 2026-11-25, Nutzer-
+    Wunsch): zieht die BSEG-Belegzeilen der IC-Konten live per RFC und
+    gleicht Loan/AEKO/Working Capital zwischen Buchungskreis und
+    Partnergesellschaft ab - ersetzt die bisherige manuelle Excel-Pivot-
+    Abstimmung ("Catensys Group IC Reconciliation.XLSX").
+    """
+    payload = {
+        "gjahr":      body.gjahr,
+        "period_bis": body.period_bis,
+        "comp_codes": body.comp_codes,
+        "maxrows":    body.maxrows,
+        "_sap_auth":  body.sap_auth,
+    }
+    result = _bridge_post("/ic-konsolidierung/pull", payload, timeout=300)
+    if result.get("status") == "error":
+        raise HTTPException(502, f"IC-Konsolidierung fehlgeschlagen: {result.get('message','?')}")
     return result
 
 
@@ -11051,7 +11162,12 @@ def slb_get_runs():
 
 @app.post("/ifrs16/slb-book", tags=["IFRS16"])
 def slb_book(body: dict):
-    """Bucht eine SLB-Korrektur via Bridge und speichert das Ergebnis."""
+    """Bucht eine SLB-Korrektur via Bridge und speichert das Ergebnis.
+
+    G-248 (2026-11-26): dry_run durchgereicht - bei einem Testlauf wird NICHTS
+    in SAP gebucht (siehe fb01_ifrs16_slb() im Worker) und auch kein Eintrag in
+    slb_runs gespeichert, da kein echter Beleg entstanden ist.
+    """
     import json as _json_
     sap_auth    = body.get("_sap_auth", {})
     lines       = body.get("lines",       [])
@@ -11061,6 +11177,7 @@ def slb_book(body: dict):
     reference   = body.get("reference",   "SLB-CAT-FRANCE")
     currency    = body.get("currency",    "EUR")
     username    = body.get("username",    sap_auth.get("sap_username", ""))
+    dry_run     = bool(body.get("dry_run", False))
 
     bridge_body = {
         "method": "BAPI",
@@ -11073,9 +11190,14 @@ def slb_book(body: dict):
             "reference":  reference,
             "currency":   currency,
             "lines":      lines,
+            "dry_run":    dry_run,
         }
     }
-    result     = _bridge_post("/run", bridge_body, timeout=120)
+    result = _bridge_post("/run", bridge_body, timeout=120)
+
+    if dry_run or result.get("dry_run"):
+        return result
+
     doc_number = result.get("doc_number") or result.get("belnr") or result.get("BELNR") or ""
     ok         = result.get("ok", False) or result.get("status") in ("ok", "success") or bool(doc_number)
     status     = "ok" if ok else "error"
@@ -11090,6 +11212,25 @@ def slb_book(body: dict):
             "cur": currency, "doc": doc_number, "lj": _json_.dumps(lines),
             "st": status, "by": username, "at": now})
         db.commit()
+
+    # G-249 (2026-11-26, Nutzer-Wunsch "mit dem Erledigungsstatus"): MAB Auto-Hook
+    # - nach erfolgreicher Buchung den Monat (abgeleitet aus period_date) im
+    # gemeinsamen Monatsabschluss-Checklisten-Modul als erledigt markieren,
+    # exakt wie bei AFA-Lauf/Reisekosten/Management-Service.
+    if status == "ok":
+        try:
+            _pd = (period_date or "").replace("-", "")
+            if len(_pd) == 8:
+                _mab_period = f"{_pd[4:6]}/{_pd[0:4]}"
+            else:
+                _now = datetime.utcnow()
+                _mab_period = f"{_now.month:02d}/{_now.year}"
+            _mark_monatsabschluss(bukrs, "Sales-und-Leaseback (France)", _mab_period,
+                                  "done", username or "system",
+                                  f"Auto: SLB-Beleg {doc_number}")
+        except Exception as _mab_exc:
+            log.warning("MAB-Hook Sales-und-Leaseback fehlgeschlagen: %s", _mab_exc)
+
     return result
 
 
@@ -11197,6 +11338,7 @@ MONATSABSCHLUSS_MODULES = [
     {"modul": "Payroll",                               "link": "payroll.html",       "icon": "👥", "auto": True},
     {"modul": "IC-Reconciliation",                     "link": "",                   "icon": "🔄", "auto": False},
     {"modul": "Fremdwährungsbewertung",                "link": "",                   "icon": "💱", "auto": False},
+    {"modul": "Sales-und-Leaseback (France)",          "link": "ifrs16.html",        "icon": "💱", "auto": True},
 ]
 
 MONATSABSCHLUSS_ENTITIES = [
@@ -13855,26 +13997,31 @@ def us_tariff_stammdaten_htsus_config(search: str = ""):
 
 # G-200 (2026-11-19, Nutzer-Wunsch "neue Spalte fuer erstattungsfaehige HTS
 # Code...ob die Erstattung von CBP oder Kunden [ist] und ermoegliche direkt
-# entsprechenden Kunde"): eigenstaendiges statisches Feld je HTS-Code,
+# entsprechenden Kunde"; noch am selben Tag per Nutzer-Korrektur auf MEHRERE
+# Kunden pro HTS-Code erweitert): eigenstaendiges statisches Feld je HTS-Code,
 # getrennt von der bereits bestehenden "Erstattung Kunden/CBP"-Konfiguration
 # (siehe UsTariffCbpKundeConfigIn oben) - siehe Schema-Kommentar bei
 # _migrate_htsus_claim_config_table() in us_tariff_extractor.py.
+class UsTariffHtsusErstattungKundeIn(BaseModel):
+    kunden_nr: str
+    kundenname: str = ""
+
+
 class UsTariffHtsusErstattungIn(BaseModel):
     htsus_no: str
     erstattung_partei: str
-    kunden_nr: str = ""
-    kundenname: str = ""
+    kunden: List[UsTariffHtsusErstattungKundeIn] = []
 
 
 @app.post("/us-tariff/stammdaten/htsus-config/erstattung", tags=["U.S. Tariff"])
 def us_tariff_stammdaten_htsus_config_erstattung_save(body: UsTariffHtsusErstattungIn):
     """Speichert, ob die Erstattung fuer EINEN HTS-Code an CBP oder einen
-    bestimmten Kunden geht (eine Zeile der HTSUS-Konfigurationstabelle)."""
+    oder mehrere Kunden geht (eine Zeile der HTSUS-Konfigurationstabelle)."""
     conn = _ustariff.get_connection()
     try:
         return _ustariff.save_htsus_claim_config_erstattung(
             conn, body.htsus_no, body.erstattung_partei,
-            kunden_nr=body.kunden_nr, kundenname=body.kundenname)
+            kunden=[{"kunden_nr": k.kunden_nr, "kundenname": k.kundenname} for k in body.kunden])
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     finally:
@@ -14027,13 +14174,19 @@ def us_tariff_stammdaten_cbp_kunde_config(kunden_nr: str):
 
 
 @app.get("/us-tariff/stammdaten/kunden-liste", tags=["U.S. Tariff"])
-def us_tariff_stammdaten_kunden_liste():
+def us_tariff_stammdaten_kunden_liste(bukrs: Optional[str] = None):
     """Alle bekannten Kunden (Kunden-Nr. + Name) fuer den Kunde-Auswahl-
     Dropdown der Konfiguration - Kundengruppen (G-151) erscheinen hier
-    bereits als EIN Eintrag, siehe list_distinct_kunden_fuer_tariff()."""
+    bereits als EIN Eintrag, siehe list_distinct_kunden_fuer_tariff().
+
+    bukrs: optional (G-204, 2026-11-19, Nutzer-Wunsch "nur Kunden im
+    Catensys US (0440)" fuer das "Erstattung von"-Dropdown) - schraenkt
+    auf einen SAP-Buchungskreis ein, z. B. ?bukrs=0440. Ohne Parameter
+    unveraendertes Verhalten (volle konzernweite Liste), damit andere
+    Aufrufer (z. B. die Verrechnung-Seite) nicht betroffen sind."""
     conn = _ustariff.get_connection()
     try:
-        return _ustariff.list_distinct_kunden_fuer_tariff(conn)
+        return _ustariff.list_distinct_kunden_fuer_tariff(conn, bukrs=bukrs)
     finally:
         conn.close()
 
@@ -14237,6 +14390,56 @@ def us_tariff_cbp_report_imports(limit: int = 50):
     conn = _ustariff.get_connection()
     try:
         return _ustariff.list_cbp_report_imports(conn, limit=limit)
+    finally:
+        conn.close()
+
+
+# G-210 (2026-11-20, Nutzer-Wunsch "Excel-Datei in Details-CBP inkl. Status
+# importieren - beantragte CBP-Vorgaenge, die vom CBP-Portal erstattet
+# werden"): separater Import fuer den CBP-Portal-Export "ES-003 Entry
+# Summary Line Tariff Details with Liquidation" - aktualisiert NUR
+# liquidation_status/liquidation_date auf bereits vorhandenen
+# cbp_report_lines-Zeilen (siehe Modul-Kommentar bei
+# import_cbp_liquidation_from_excel()), zerstoert also keine bereits
+# importierten CBP-Report-Daten.
+@app.post("/us-tariff/cbp-report/import-liquidation-excel", tags=["U.S. Tariff"])
+async def us_tariff_cbp_report_import_liquidation_excel(file: UploadFile = File(...)):
+    """Importiert Liquidation Status/Date aus einer hochgeladenen Excel-
+    Datei (Blatt mit den Spalten 'Entry Summary Number'/'Entry Summary Line
+    Number'/'Tariff Ordinal Number'/'Liquidation Status') und aktualisiert
+    nur diese beiden Felder auf den passenden, bereits vorhandenen
+    cbp_report_lines-Zeilen."""
+    if not (file.filename or "").lower().endswith((".xlsx", ".xlsm")):
+        raise HTTPException(400, "Bitte eine Excel-Datei (.xlsx) hochladen.")
+    xlsx_bytes = await file.read()
+
+    # G-45-Muster (siehe import-excel oben): Connection erst INNERHALB der
+    # per run_in_threadpool ausgefuehrten Funktion oeffnen.
+    def _do_import_cbp_liquidation():
+        conn = _ustariff.get_connection()
+        try:
+            return _ustariff.import_cbp_liquidation_from_excel(conn, xlsx_bytes, file.filename)
+        finally:
+            conn.close()
+
+    try:
+        result = await run_in_threadpool(_do_import_cbp_liquidation)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    except Exception as exc:
+        log.exception("CBP-Liquidation-Excel-Import fehlgeschlagen")
+        raise HTTPException(500, f"Excel konnte nicht verarbeitet werden: {exc}")
+    log.info("U.S.-Tariff: CBP-Liquidation aus Excel importiert (%s): %s von %s Zeile(n) zugeordnet.",
+              file.filename, result["rows_matched"], result["rows_total"])
+    return result
+
+
+@app.get("/us-tariff/cbp-report/liquidation-imports", tags=["U.S. Tariff"])
+def us_tariff_cbp_report_liquidation_imports(limit: int = 50):
+    """Import-Historie des Liquidation-Imports (analog zu .../cbp-report/imports)."""
+    conn = _ustariff.get_connection()
+    try:
+        return _ustariff.list_cbp_liquidation_imports(conn, limit=limit)
     finally:
         conn.close()
 

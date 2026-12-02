@@ -220,6 +220,7 @@ input[type=file] { display:none; }
       <tr>
         <th style="width:30px"></th>
         <th>Customer-Nr.</th>
+        <th>Datum</th>
         <th>Header-Text (BSTKD)</th>
         <th>Monat</th>
         <th style="text-align:center">Pos.</th>
@@ -279,6 +280,10 @@ input[type=file] { display:none; }
       <div>
         <label>Monat (MM/YYYY)</label>
         <input id="niMonth" type="text" placeholder="07/2026" value="07/2026">
+      </div>
+      <div>
+        <label>Rechnungsdatum</label>
+        <input id="niDate" type="date" title="Leer lassen = letzter Tag des Monats (Standard)">
       </div>
       <div style="grid-column:span 2">
         <label>Header-Text (BSTKD, max 30 Zeichen)</label>
@@ -451,6 +456,36 @@ function _lastDayOfMonth(mmyyyy){
   return `${d}.${mm}.${yyyy}`;
 }
 
+// G-256: Rechnungsdatum — vom Nutzer editierbar (statt immer fix letzter Tag des Monats).
+// g.invoice_date wird als ISO "YYYY-MM-DD" gehalten (natives Format von <input type="date">
+// und Konvention von sap_date in anderen Modulen, z.B. mgmt-invoice.html).
+function _isoLastDayOfMonth(mmyyyy){
+  const ddmmyyyy = _lastDayOfMonth(mmyyyy);
+  const m = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(ddmmyyyy||'');
+  if(!m) return '';
+  return `${m[3]}-${m[2]}-${m[1]}`;
+}
+function _ddmmyyyyFromIso(iso){
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso||'');
+  if(!m) return '';
+  return `${m[3]}.${m[2]}.${m[1]}`;
+}
+function _getInvoiceDateIso(g){
+  // Nutzer-gesetztes Datum hat Vorrang; sonst Fallback auf letzten Tag des Monats (altes Verhalten).
+  return g.invoice_date || _isoLastDayOfMonth(g.month);
+}
+function updateInvoiceDate(vi, iso){
+  const visibleGroups = _groups.filter(g=>{
+    if(_filter==='open') return g.status==='open';
+    if(_filter==='done') return g.status==='done';
+    return true;
+  });
+  const g = visibleGroups[vi];
+  if(!g) return;
+  g.invoice_date = iso || '';
+  if(g._isNew) _saveDraftToDb(g).catch(()=>{});
+}
+
 // ─────────────────────────────────────────────
 // File handling
 // ─────────────────────────────────────────────
@@ -537,6 +572,7 @@ function parseWorkbook(wb){
         invoice_nr:  invNr,
         status:      stat || 'open',
         zterm:       '0001',
+        invoice_date:'',  // G-256: Rechnungsdatum, vom Nutzer editierbar; '' = Fallback letzter Tag des Monats
         items:       [],
         _rowStart:   i,  // for export write-back
       };
@@ -623,6 +659,11 @@ function renderTable(){
     tr.innerHTML=`
       <td><span class="expand-arrow">▶</span></td>
       <td><strong>${esc(g.customer_nr)}</strong></td>
+      <td onclick="event.stopPropagation()">
+        <input type="date" value="${_getInvoiceDateIso(g)}" title="Rechnungsdatum — wird als Buchungsdatum/FKDAT an SAP übergeben (Standard: letzter Tag des Monats)"
+               style="width:128px;padding:4px 6px;border:1px solid var(--line,#334155);border-radius:4px;font-size:12px;background:var(--bg2,#1e293b);color:var(--fg,#e2e8f0)"
+               onchange="updateInvoiceDate(${vi}, this.value)">
+      </td>
       <td style="max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(g.header_text)}">${esc(g.header_text.substring(0,60))}</td>
       <td>${esc(g.month)}</td>
       <td style="text-align:center">${g.items.length}</td>
@@ -660,7 +701,7 @@ function renderTable(){
     itr.className='items-row';
     itr.id='ir_'+vi;
     itr.style.display='none';
-    itr.innerHTML=`<td colspan="10">
+    itr.innerHTML=`<td colspan="11">
       <div class="items-inner">
         <div style="font-size:11px;color:var(--muted);margin-bottom:6px">
           ZTERM: <span style="color:var(--ar);font-weight:600">${esc(g.zterm||'0001')}</span>
@@ -919,7 +960,7 @@ async function _doPost(g, auth){
   const payload = {
     customer:     g.customer_nr,
     header_text:  g.header_text,
-    posting_date: _lastDayOfMonth(g.month),
+    posting_date: _ddmmyyyyFromIso(_getInvoiceDateIso(g)) || _lastDayOfMonth(g.month),
     datum:        g.month,
     currency:     g.currency,
     zterm:        g.zterm || '0001',
@@ -997,6 +1038,7 @@ function _buildDbRecord(g, isDraft){
     periode:      g.month,
     waehrung:     g.currency || 'USD',
     mwst_code:    g.zterm    || '0001',
+    sap_date:     g.invoice_date || '',  // G-256: nutzer-editierbares Rechnungsdatum (ISO)
     leistungsart: isDraft ? 'EXTERNAL_AR_DRAFT' : 'EXTERNAL_AR',
     total:        total,
     status:       isDraft ? 'offen' : 'erstellt',
@@ -1072,6 +1114,7 @@ async function _loadDraftsFromDb(){
         invoice_nr:  r.invoice_nr,
         status:      'done',
         zterm:       r.mwst_code || '0001',
+        invoice_date: r.sap_date || '',  // G-256
         items:       items,
         _rowStart:   -1,
         _isNew:      true,
@@ -1105,6 +1148,7 @@ async function _loadDraftsFromDb(){
         invoice_nr:  isWarning ? savedOrderNr : '',
         status:      isWarning ? 'warning' : 'open',
         zterm:       r.mwst_code || '0001',
+        invoice_date: r.sap_date || '',  // G-256
         items:       items,
         _rowStart:   -1,
         _isNew:      true,
@@ -1225,6 +1269,7 @@ function openNewInvoiceModal(){
   document.getElementById('niCust').value  = '';
   document.getElementById('niHdr').value   = '';
   document.getElementById('niMonth').value = '07/2026';
+  document.getElementById('niDate').value  = '';
   document.getElementById('niCur').value   = 'USD';
   document.getElementById('niZterm').value = '0001';
   document.getElementById('niCust').readOnly  = false;
@@ -1249,6 +1294,7 @@ function editGroup(idx){
   document.getElementById('niCust').value  = g.customer_nr;
   document.getElementById('niHdr').value   = g.header_text;
   document.getElementById('niMonth').value = g.month;
+  document.getElementById('niDate').value  = g.invoice_date || '';
   document.getElementById('niCur').value   = g.currency || 'USD';
   document.getElementById('niZterm').value = g.zterm    || '0001';
   // Lock key fields if already exists in Excel (not _isNew) to avoid key collisions
@@ -1312,6 +1358,7 @@ async function saveNewInvoice(){
   const cust  = document.getElementById('niCust').value.trim();
   const hdr   = document.getElementById('niHdr').value.trim();
   const month = document.getElementById('niMonth').value.trim();
+  const invDate = document.getElementById('niDate').value;  // G-256: ISO oder leer (= Fallback letzter Tag Monat)
   const cur   = document.getElementById('niCur').value;
   const zterm = document.getElementById('niZterm').value;
 
@@ -1335,6 +1382,7 @@ async function saveNewInvoice(){
     const g = _groups[_niEditIdx];
     const oldDraftKey = g._isNew ? 'EXT_0440_DRAFT|'+g.group_key : null;
     g.month    = month;
+    g.invoice_date = invDate;
     g.currency = cur;
     g.zterm    = zterm;
     g.items    = items;
@@ -1372,6 +1420,7 @@ async function saveNewInvoice(){
       invoice_nr:  '',
       status:      'open',
       zterm:       zterm,
+      invoice_date: invDate,
       items:       items,
       _rowStart:   -1,
       _isNew:      true,
@@ -1393,7 +1442,7 @@ function showSapPreview(idx){
   if(!g) return;
 
   const bstkd        = g.header_text.substring(0, 30);
-  const postingDate  = _lastDayOfMonth(g.month);
+  const postingDate  = _ddmmyyyyFromIso(_getInvoiceDateIso(g)) || _lastDayOfMonth(g.month);
   const zterm        = g.zterm || '0001';
   const currency     = g.currency || 'USD';
   const totalAmt     = g.items.reduce((a,it)=>a+it.betrag, 0);
@@ -1443,7 +1492,7 @@ function showSapPreview(idx){
       <div class="sap-grid">
         <div class="sap-field"><span class="sap-label">Aufgeber / Sold-To</span><span class="sap-value hl">${esc(g.customer_nr)}</span></div>
         <div class="sap-field"><span class="sap-label">Warenempfänger / Ship-To</span><span class="sap-value hl">${esc(g.customer_nr)}</span></div>
-        <div class="sap-field"><span class="sap-label">Buchungsdatum</span><span class="sap-value ok">${postingDate||'—'}</span></div>
+        <div class="sap-field"><span class="sap-label">Rechnungsdatum / Buchungsdatum</span><span class="sap-value ok">${postingDate||'—'}</span></div>
         <div class="sap-field" style="grid-column:span 2"><span class="sap-label">Bestelltext / BSTKD (max 30 Zeichen)</span><span class="sap-value" style="color:var(--warn)">"${esc(bstkd)}"${bstkd.length<g.header_text.length?' <span style="color:var(--muted);font-size:10px">(abgeschnitten von: "'+esc(g.header_text)+'")</span>':''}</span></div>
         <div class="sap-field"><span class="sap-label">Währung</span><span class="sap-value">${esc(currency)}</span></div>
         <div class="sap-field"><span class="sap-label">Incoterms 1 (INCO1)</span><span class="sap-value">EXW</span></div>

@@ -354,7 +354,7 @@ table.kt{width:100%;border-collapse:collapse;}
       <b>Anzeige:</b> Kumulierter RST-Sollbestand zum Monatsende der zentralen Periode (Menü links) &nbsp;·&nbsp; Quelle: ETR Resturlaub/Überstunden + Stammdaten
     </div>
     <div id="matrix-wrap">
-      <div class="no-data">Bitte zuerst Resturlaub- und Überstunden-Datei unter „Dateien &amp; Import“ laden.</div>
+      <div class="no-data">Bitte zuerst Personal-Stammdaten sowie Resturlaub- und Überstunden-Datei unter „Dateien &amp; Import“ laden.</div>
     </div>
   </div>
 
@@ -1467,7 +1467,19 @@ function eurCell(v,style=''){
 function renderMatrix(){
   const wrap=document.getElementById('matrix-wrap');
   if(!CALC||!Object.keys(CALC).length){
-    wrap.innerHTML='<div class="no-data">Bitte zuerst Dateien laden und Berechnung starten.</div>';
+    // G-255: vorher ein generischer Hinweis, der nicht sagte WELCHE Datei fehlt.
+    // Häufigster Fall: Resturlaub + Überstunden sind geladen, aber Personal-Stammdaten
+    // (separater Import-Schritt, "Schritt 1" weiter unten auf der Dateien & Import-Seite)
+    // fehlt noch -> recalc() bricht dann still ab (CALC bleibt leer), ohne dass das für
+    // den Nutzer erkennbar war. Daher hier konkret benennen, was noch fehlt.
+    const missing=[];
+    if(!Object.keys(STAMM_MAP||{}).length) missing.push('Personal-Stammdaten');
+    if(!Object.keys(RST_DATA||{}).length && !Object.keys(RU_RAW_DATA||{}).length) missing.push('Resturlaub-Datei');
+    if(!Object.keys(UE_RAW_DATA||{}).length) missing.push('Überstunden-Datei');
+    const msg=missing.length
+      ? 'Bitte zuerst folgende Datei(en) unter „Dateien &amp; Import“ laden: <b>'+missing.join('</b>, <b>')+'</b>.'
+      : 'Bitte zuerst Dateien laden und Berechnung starten.';
+    wrap.innerHTML='<div class="no-data">'+msg+'</div>';
     return;
   }
   const mIdx=parseInt(document.getElementById('p-monat').value)||0;
@@ -2219,6 +2231,28 @@ function parseEtrJahrSaldo(wb, filename){
   return {rows, monthInfo};
 }
 
+// G-257: Import nur für den aktuell aktiven Monat (PERIODE-Auswahl links im Menü) berücksichtigen —
+// auch wenn die ETR-JahrSaldo-Datei (wie von HR exportiert) Werte für das ganze Jahr enthält.
+// Begründung Nutzer: Stammdaten ändern sich selten (separater, optionaler Import), aber Resturlaub/
+// Überstunden sollen pro Lauf stets nur für den laufenden Monat übernommen werden. recalc()/
+// renderMatrix() lesen ohnehin nur r.months[gewählterMonat] — alle anderen Monate auf null zu setzen
+// ändert an der RST-Berechnung für den gewählten Monat nichts, verhindert aber, dass versehentlich
+// Werte aus anderen (z.B. künftigen oder vergangenen) Monaten einfließen.
+function _filterRowsToCurrentMonth(rows, idx){
+  return rows
+    .map(r=>{
+      const months=new Array(12).fill(null);
+      months[idx]=(r.months[idx]!=null)?r.months[idx]:null;
+      return {pers_nr:r.pers_nr, months};
+    })
+    .filter(r=>r.months[idx]!=null);  // Mitarbeiter ohne Wert für den laufenden Monat nicht übernehmen
+}
+function _currentPeriodMonthInfo(){
+  const gp=gLoadPeriod();
+  const idx=(parseInt(gp.monat,10)||1)-1;
+  return {month:idx+1, year:parseInt(gp.jahr,10)||new Date().getFullYear(), idx, label:MONTH_NAMES[idx]+' '+(parseInt(gp.jahr,10)||new Date().getFullYear())};
+}
+
 function handleFile(type, input){
   const file = input.files[0];
   if(!file) return;
@@ -2243,7 +2277,12 @@ function processImportFile(type, file){
       const store = storeMap[type];
 
       // ── Rohdatei immer speichern (für restoreFromDB) ──
-      if(store){
+      // G-255: Typ 'stamm' NICHT hier ungeprüft speichern — sonst überschreibt eine versehentlich
+      // falsche Datei (z.B. die Überstunden-Datei in dieses Feld gezogen/ausgewählt) sofort den
+      // rohen Dateipuffer der echten Personal-Stammdaten, bevor unten geprüft wird, ob die Datei
+      // überhaupt gültige Stammdaten-Zeilen enthält. Für 'stamm' erfolgt das Speichern erst nach
+      // erfolgreicher Validierung weiter unten.
+      if(store && type!=='stamm'){
         dbPut(store,'file',{buffer:e.target.result.slice(0), name:file.name})
           .catch(ex=>console.warn('DB-Speichern (raw) fehlgeschlagen ('+type+'):', ex));
       }
@@ -2251,8 +2290,20 @@ function processImportFile(type, file){
       // ── Typ-spezifische Verarbeitung ──
       if(type==='stamm'){
         try{
-          renderStammPreview();
           const parsed = loadStammdaten();
+          if(!parsed.length){
+            // G-255: Datei enthält keine erkennbaren Personal-Stammdaten (falsches Format bzw.
+            // versehentlich falsche Datei gewählt, z.B. eine Überstunden-/Resturlaub-Datei).
+            // Weder der rohe Dateipuffer noch die gespeicherten Stammdaten werden überschrieben,
+            // damit bereits vorhandene (gültige) Stammdaten erhalten bleiben.
+            showStatus('Stammdaten: Datei „'+file.name+'“ enthält keine erkennbaren Personal-Stammdaten (0 Mitarbeiter gefunden). Bitte die richtige Datei wählen — bestehende Stammdaten wurden NICHT verändert.', 'error');
+            if(badge){ badge.textContent='✗ Ungültige Datei'; badge.className='badge warn'; }
+            if(lbl) lbl.textContent='Fehler: '+file.name+' ist keine gültige Stammdaten-Datei';
+            return;
+          }
+          dbPut(store,'file',{buffer:e.target.result.slice(0), name:file.name})
+            .catch(ex=>console.warn('DB-Speichern (raw) fehlgeschlagen (stamm):', ex));
+          renderStammPreview();
           // Manuell in den Stammdaten gepflegte Felder (u.a. ue_verg = Überstunden-
           // Vergütungsvereinbarung, start/ende) kommen im Roh-Excel-Import NICHT vor.
           // Ohne Merge würde ein erneuter Stammdaten-Import diese Kennzeichnung stillschweigend
@@ -2284,18 +2335,25 @@ function processImportFile(type, file){
       } else if(type==='resturlaub'){
         if(isEtrJahrSaldoFormat(wb)){
           // ── Neues Format: ETR_ResturlaubJahrSaldo (monatlicher Resturlaub-Bestand je Mitarbeiter aus HR-DB) ──
-          const {rows: parsed, monthInfo} = parseEtrJahrSaldo(wb, file.name);
-          const badgeText = monthInfo
-            ? `✓ ${parsed.length} MA · ${monthInfo.label}`
-            : `✓ ${parsed.length} MA`;
+          // G-257: nur den aktuell aktiven Monat (PERIODE links im Menü) übernehmen, auch wenn die
+          // Datei das ganze Jahr enthält.
+          const {rows: parsedAll} = parseEtrJahrSaldo(wb, file.name);
+          const monthInfo = _currentPeriodMonthInfo();
+          const parsed = _filterRowsToCurrentMonth(parsedAll, monthInfo.idx);
+          if(!parsed.length && parsedAll.length){
+            showStatus(`⚠ Datei enthält keine Resturlaub-Werte für den laufenden Monat (${monthInfo.label}) — bitte PERIODE links im Menü oder Datei prüfen. Nichts übernommen.`, 'error');
+            if(badge){ badge.textContent='✗ Kein Wert für '+monthInfo.label; badge.className='badge warn'; }
+            return;
+          }
+          const badgeText = `✓ ${parsed.length} MA · ${monthInfo.label} (nur laufender Monat)`;
           if(badge){ badge.textContent=badgeText; badge.className='badge ok'; }
-          if(lbl && monthInfo) lbl.textContent = file.name + ' · Monat: '+monthInfo.label;
+          if(lbl) lbl.textContent = file.name + ' · Monat: '+monthInfo.label;
           dbPut('resturlaub','data_etr',{rows:parsed, name:file.name, ts:Date.now(), format:'etr_jahrsaldo', monthInfo})
             .then(()=>loadResturlaubData())
             .then(()=>{ if(typeof updateMonthGrid==='function') updateMonthGrid(); })
             .then(()=>{ if(typeof recalc==='function' && (Object.keys(UE_RAW_DATA).length||Object.keys(RU_RAW_DATA).length)) recalc(); })
             .catch(ex=>console.warn('Resturlaub ETR-Speichern fehlgeschlagen:', ex));
-          showStatus(`✓ ETR JahrSaldo (Resturlaub): ${parsed.length} Mitarbeiter importiert${monthInfo ? ' · Monat '+monthInfo.label : ''}`, 'success');
+          showStatus(`✓ ETR JahrSaldo (Resturlaub): ${parsed.length} Mitarbeiter importiert · nur Monat ${monthInfo.label} übernommen (andere Monate der Datei verworfen)`, 'success');
         } else {
           // ── Altes Format: Einzelstichtag (Vorlage_Resturlaub.xlsx) ──
           try{
@@ -2314,18 +2372,25 @@ function processImportFile(type, file){
       } else if(type==='ueberstunden'){
         if(isEtrJahrSaldoFormat(wb)){
           // ── Neues Format: ETR_ZeitJahrSaldo ──
-          const {rows: parsed, monthInfo} = parseEtrJahrSaldo(wb, file.name);
-          const badgeText = monthInfo
-            ? `✓ ${parsed.length} MA · ${monthInfo.label}`
-            : `✓ ${parsed.length} MA`;
+          // G-257: nur den aktuell aktiven Monat (PERIODE links im Menü) übernehmen, auch wenn die
+          // Datei das ganze Jahr enthält.
+          const {rows: parsedAll} = parseEtrJahrSaldo(wb, file.name);
+          const monthInfo = _currentPeriodMonthInfo();
+          const parsed = _filterRowsToCurrentMonth(parsedAll, monthInfo.idx);
+          if(!parsed.length && parsedAll.length){
+            showStatus(`⚠ Datei enthält keine Überstunden-Werte für den laufenden Monat (${monthInfo.label}) — bitte PERIODE links im Menü oder Datei prüfen. Nichts übernommen.`, 'error');
+            if(badge){ badge.textContent='✗ Kein Wert für '+monthInfo.label; badge.className='badge warn'; }
+            return;
+          }
+          const badgeText = `✓ ${parsed.length} MA · ${monthInfo.label} (nur laufender Monat)`;
           if(badge){ badge.textContent=badgeText; badge.className='badge ok'; }
-          if(lbl && monthInfo) lbl.textContent = file.name + ' · Monat: '+monthInfo.label;
+          if(lbl) lbl.textContent = file.name + ' · Monat: '+monthInfo.label;
           dbPut('ueberstunden_raw','data',{rows:parsed, name:file.name, ts:Date.now(), format:'etr_jahrsaldo', monthInfo})
             .then(()=>loadUeberstundenData())
             .then(()=>{ if(typeof updateMonthGrid==='function') updateMonthGrid(); })
             .then(()=>{ if(typeof recalc==='function' && (Object.keys(UE_RAW_DATA).length||Object.keys(RU_RAW_DATA).length)) recalc(); })
             .catch(ex=>console.warn('Überstunden ETR-Speichern fehlgeschlagen:', ex));
-          showStatus(`✓ ETR JahrSaldo: ${parsed.length} Mitarbeiter importiert${monthInfo ? ' · Monat '+monthInfo.label : ''}`, 'success');
+          showStatus(`✓ ETR JahrSaldo: ${parsed.length} Mitarbeiter importiert · nur Monat ${monthInfo.label} übernommen (andere Monate der Datei verworfen)`, 'success');
         } else {
           // ── Altes Format: Pers Nr · KST · Name · Überstunden pro Monat ──
           try{

@@ -257,9 +257,6 @@ tr:hover td{background:rgba(255,255,255,.025);}
     <button class="btn-nav" id="btnVerify" onclick="switchTabById('sap',this)" style="display:none">
       🔍 SAP-Übergabe prüfen
     </button>
-    <button class="btn-nav btn-primary" id="btnPost" onclick="postToSap()" style="display:none">
-      ▶ In SEQ buchen
-    </button>
   </div>
 </header>
 
@@ -305,6 +302,13 @@ tr:hover td{background:rgba(255,255,255,.025);}
     <button class="tab-btn" id="tabBtn-rk" onclick="switchTab('rk',this)">🚗 Reisekosten</button>
     <button class="tab-btn" id="tabBtn-uw" onclick="switchTab('uw',this)">🚙 USt-Firmenwagen</button>
     <button class="tab-btn" id="tabBtn-rst" onclick="switchTab('rst',this)">👥 Pers.-Rückstellung</button>
+  </div>
+
+  <!-- G-254: "In SEP buchen" - verschoben aus dem Seiten-Header hierher -->
+  <div style="display:flex;justify-content:flex-end;margin:10px 0 16px;">
+    <button class="btn-nav btn-primary" id="btnPost" onclick="postToSap()" style="display:none">
+      ▶ In SEQ buchen
+    </button>
   </div>
 
   <!-- ══════════════════════════════════
@@ -4548,8 +4552,17 @@ function uwGetMitarbeiter(persnr){
 function uwGetKst(persnr){var m=uwGetMitarbeiter(persnr);return m?m.kostenstelle:'';}
 
 // Parse "Abrechnungsmonat" → {month,year} or null
+// G-253: Die Spalte enthaelt in der Praxis ein echtes Excel-Datum (Zellformat
+// dd.MM.yyyy, z.B. 01.11.2026), kein Text "11.2026" - bei XLSX.read(...,
+// {cellDates:true}) liefert SheetJS dafuer ein JS-Date-Objekt. Vorher wurde
+// nur String(val) gegen Text-Patterns geprueft, was fuer jede Zeile fehlschlug
+// (Abrechnungsmonat blieb immer leer -> Buchungsparameter wurden beim Import
+// nie aktualisiert, alter Monat blieb stehen).
 function uwParseAbrechnungsmonat(val){
   if(val===null||val===undefined||val==='') return null;
+  if(val instanceof Date && !isNaN(val.getTime())){
+    return{month:val.getUTCMonth()+1,year:val.getUTCFullYear()};
+  }
   var s=String(val).trim(), m;
   m=s.match(/^(\d{1,2})\.(\d{4})$/); if(m) return{month:parseInt(m[1]),year:parseInt(m[2])};
   m=s.match(/^(\d{4})-(\d{1,2})$/);  if(m) return{month:parseInt(m[2]),year:parseInt(m[1])};
@@ -4639,8 +4652,24 @@ function uwHandleDrop(e){
 function uwImportExcel(ab,filename){
   var st=document.getElementById('uwImportStatus');
   if(typeof XLSX==='undefined'){st.innerHTML='<span style="color:var(--err);">'+T('SheetJS nicht geladen.')+'</span>';return;}
-  var wb=XLSX.read(ab,{type:'array',cellDates:false});
+  var wb=XLSX.read(ab,{type:'array',cellDates:true});  // G-253: Abrechnungsmonat ist ein echtes Excel-Datum
   var ws=wb.Sheets[wb.SheetNames[0]];
+  // G-253b: manche LOGA-Exporte haben eine kaputte <dimension>-Angabe im XLSX
+  // (z.B. nur "A1" statt des tatsaechlichen Bereichs "A1:L519") - dadurch las
+  // SheetJS im Browser nachweislich nur einen Teil der Zeilen (zuletzt bis
+  // Oktober statt bis zum aktuellsten Monat November, obwohl die Datei die
+  // November-Zeilen physisch enthaelt). Bereich daher IMMER aus den tatsaech-
+  // lich im geparsten Worksheet vorhandenen Zellen neu berechnen, statt sich
+  // auf die (ggf. falsche) Dimension/!ref-Angabe zu verlassen.
+  var _maxR=0,_maxC=0,_hasCell=false;
+  Object.keys(ws).forEach(function(addr){
+    if(addr.charAt(0)==='!') return;
+    var cell=XLSX.utils.decode_cell(addr);
+    _hasCell=true;
+    if(cell.r>_maxR)_maxR=cell.r;
+    if(cell.c>_maxC)_maxC=cell.c;
+  });
+  if(_hasCell) ws['!ref']=XLSX.utils.encode_range({s:{r:0,c:0},e:{r:_maxR,c:_maxC}});
   var data=XLSX.utils.sheet_to_json(ws,{raw:true,defval:null});
   if(!data.length){st.innerHTML='<span style="color:var(--err);">'+T('Keine Daten.')+'</span>';return;}
   var keys=Object.keys(data[0]);
@@ -4653,25 +4682,33 @@ function uwImportExcel(ab,filename){
   var cGvw=col(['507','listenpreis','gwv']),cFt=col(['509','fahrten']);
   var cAbr=col(['abrechnungsmonat','abr']);
   if(!cPnr||!cNn){st.innerHTML='<span style="color:var(--err);">'+T('Spalten Personalnummer/Nachname nicht gefunden.')+'</span>';return;}
-  // Auto-detect Abrechnungsmonat from first parseable row
-  var parsedAbr=null;
-  if(cAbr){
-    for(var i=0;i<data.length;i++){
-      var pa=uwParseAbrechnungsmonat(data[i][cAbr]);
-      if(pa){parsedAbr=pa;break;}
-    }
-  }
-  if(parsedAbr) uwApplyAbrechnungsmonat(parsedAbr.month,parsedAbr.year);
-  // Build per-person map (latest Abrechnungsmonat wins)
+  // G-253c (Nutzer-Wunsch, 2026-11-26): Buchungsperiode/Referenz/Belegkopftext
+  // richten sich NICHT mehr nach der Abrechnungsmonat-Spalte der Datei, sondern
+  // immer nach dem Kalendermonat, in dem der Import stattfindet ("laufender
+  // Monat beim Import"). Das Buchungsdatum ist dabei schlicht das heutige
+  // Datum (nicht der Monatsletzte, wie es die alte Abrechnungsmonat-basierte
+  // Logik berechnet hat). Die Abrechnungsmonat-Spalte wird weiterhin unten in
+  // der byP-Map genutzt, um je Person die aktuellsten GWV-/Fahrten-Werte aus
+  // der Historie auszuwaehlen - nur die globalen Buchungsparameter kommen
+  // jetzt vom Importzeitpunkt, nicht mehr aus der Datei.
+  var _today=new Date();
+  uwApplyAbrechnungsmonat(_today.getMonth()+1,_today.getFullYear());
+  var _todayIso=_today.getFullYear()+'-'+String(_today.getMonth()+1).padStart(2,'0')+'-'+String(_today.getDate()).padStart(2,'0');
+  var _pdEl=document.getElementById('uwPostDate');
+  if(_pdEl) _pdEl.value=_todayIso;
+  // Build per-person map (latest Abrechnungsmonat wins) - G-253: Vergleich ueber
+  // den geparsten Monat/Jahr-Sortierschluessel statt String(Date) (dessen
+  // textuelle Darstellung keine chronologische Ordnung ergibt).
   var byP={};
   data.forEach(function(row){
     var pnr=String(row[cPnr]||'').trim(),nn=String(row[cNn]||'').trim();
     if(!pnr||!nn) return;
-    var abr=cAbr?String(row[cAbr]||''):'';
-    if(!byP[pnr]||abr>byP[pnr].abr)
-      byP[pnr]={persnr:pnr,nachname:nn,
+    var abrParsed=cAbr?uwParseAbrechnungsmonat(row[cAbr]):null;
+    var abrSort=abrParsed?(abrParsed.year*12+abrParsed.month):-1;
+    if(!byP[pnr]||abrSort>byP[pnr].abrSort)
+      byP[pnr]={persnr:pnr,nachname:nn,abrSort:abrSort,
         gvw:cGvw?(parseFloat(row[cGvw])||0):0,
-        fahrten:cFt?(parseFloat(row[cFt])||0):0,abr:abr};
+        fahrten:cFt?(parseFloat(row[cFt])||0):0};
   });
   var persons=Object.values(byP);
   if(!persons.length){st.innerHTML='<span style="color:var(--err);">'+T('Keine Personen gefunden.')+'</span>';return;}
@@ -4688,7 +4725,7 @@ function uwImportExcel(ab,filename){
   uwRenderTable();
   var missing=_uwRows.filter(function(r){return !r.kostenstelle;});
   var warn=missing.length?' | ⚠ '+T('Kostenstelle fehlt:')+' '+missing.map(function(r){return r.nachname;}).join(', '):'';
-  var abrStr=parsedAbr?' — '+T('Periode')+': '+String(parsedAbr.month).padStart(2,'0')+'/'+parsedAbr.year:'';
+  var abrStr=' — '+T('Periode')+': '+String(_today.getMonth()+1).padStart(2,'0')+'/'+_today.getFullYear()+' ('+T('laufender Monat')+')';
   st.innerHTML='<span style="color:var(--ok);">✓ '+esc(filename)+' — '+_uwRows.length+' '+T('Personen')+abrStr+warn+'</span>';
 }
 

@@ -808,7 +808,7 @@ body::after {
       </a>
       <!-- Sub-Link: Darlehen Übersicht -->
       <div style="border-top:1px solid rgba(59,130,246,.22);padding-top:10px;">
-        <a href="cockpit.html#darlehen"
+        <a href="zinsen.html#darlehenUebersicht"
            style="display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:600;
                   color:#60a5fa;text-decoration:none;padding:4px 12px;border-radius:6px;
                   border:1px solid rgba(96,165,250,.35);background:rgba(96,165,250,.1);
@@ -1169,6 +1169,22 @@ body::after {
         <div style="flex:1;">
           <div class="at-name">IC-Pricing</div>
           <div class="at-desc">Inter-Company-Konditionen · SAP VK13 (PI01) · Excel-Upload &amp; -Export</div>
+        </div>
+        <span class="at-badge ok">● Verfügbar</span>
+      </div>
+    </a>
+
+    <!-- G-240 (2026-11-25, Nutzer-Wunsch): Konsolidierung - automatischer IC-
+         Abgleich (Schulden-/Loan-, AEKO- und Working-Capital-Konsolidierung)
+         live aus SAP per RFC, ersetzt die bisherige manuelle Excel-Pivot-
+         Abstimmung, siehe cockpit/konsolidierung.html -->
+    <a class="aufg-tile" href="konsolidierung.html"
+       style="--at-color:#14b8a6;--at-dark:#0f766e;--at-bg1:#042f2c;--at-bg2:#021b19;--at-border:rgba(20,184,166,.5);">
+      <div style="display:flex;align-items:center;gap:12px;">
+        <div class="at-icon" style="font-size:24px;">🧮</div>
+        <div style="flex:1;">
+          <div class="at-name">Konsolidierung</div>
+          <div class="at-desc">IC-Abgleich Loan/AEKO/Working Capital · live aus SAP · automatische Spiegel-Prüfung</div>
         </div>
         <span class="at-badge ok">● Verfügbar</span>
       </div>

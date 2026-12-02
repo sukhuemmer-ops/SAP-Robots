@@ -2616,6 +2616,26 @@ function _msCurrentPeriode() {
   var n = new Date();
   return String(n.getMonth()+1).padStart(2,'0') + '/' + n.getFullYear();
 }
+// G-242 (2026-11-25, Live-Test-Fund): ersetzt JEDE im Text gefundene
+// Periodenangabe (MM/YY oder MM/YYYY) durch die Zielperiode - statt wie
+// zuvor nur die rechnerisch erwartete Vorperiode zu suchen. Die alte Methode
+// versagte, sobald irgendwo in der Kopier-Kette (z.B. vor mehreren Monaten)
+// die Periode im Buchungstext schon einmal nicht aktualisiert wurde: dann
+// stimmte die im Text stehende Periode nie mehr mit der rechnerisch
+// erwarteten Vorperiode ueberein, und der Text blieb dauerhaft veraltet
+// (siehe Nutzer-Screenshot: Quelle 10/2026, Buchungstext zeigte noch "06/26").
+// Dieser musterbasierte Ansatz ist selbstheilend: unabhaengig davon, welche
+// Periode zufaellig im Text steht, wird sie bei JEDER Kopie auf die aktuelle
+// Zielperiode korrigiert.
+function _msReplacePeriodeInText(text, targetPer) {
+  if (!text) return text;
+  var parts    = targetPer.split('/');                       // ["11","2026"]
+  var tgtLong  = parts[0] + '/' + parts[1];                   // "11/2026"
+  var tgtShort = parts[0] + '/' + parts[1].slice(-2);         // "11/26"
+  return String(text)
+    .replace(/\b(0[1-9]|1[0-2])\/\d{4}\b/g, tgtLong)
+    .replace(/\b(0[1-9]|1[0-2])\/\d{2}\b/g, tgtShort);
+}
 
 function openMsKopieModal() {
   var targetPer = _msCurrentPeriode();          // e.g. 08/2026
@@ -2657,13 +2677,17 @@ function openMsKopieModal() {
           'style="width:100%;background:var(--bg3);border:1px solid var(--border);border-radius:6px;' +
           'padding:4px 8px;font-size:12px;color:var(--text);' + (type==='number'?'text-align:right':'') + '">';
       };
+      // G-242: Buchungstext bereits in der Vorschau mit der Zielperiode zeigen,
+      // nicht erst beim Speichern - der Nutzer soll den korrigierten Text sehen
+      // und bei Bedarf noch anpassen koennen, bevor gespeichert wird.
+      var _btextPreview = _msReplacePeriodeInText(pos.buchungstext || '', targetPer);
       tr.innerHTML =
         (pi === 0
           ? '<td rowspan="' + positions.length + '" style="padding:8px 10px;font-size:12px;color:var(--acc);white-space:nowrap">' + esc(inv.kunden_nr) + '</td>' +
             '<td rowspan="' + positions.length + '" style="padding:8px 10px;font-size:12px">' + esc(inv.name) + '</td>'
           : '') +
         td('<span style="font-size:11px;color:var(--muted)">' + (pi+1) + '</span>') +
-        td(inp('text',  pos.buchungstext||'', 'text')) +
+        td(inp('text',  _btextPreview, 'text')) +
         td(inp('number',(parseFloat(pos.betrag)||0).toFixed(2), 'amt')) +
         td('<span style="font-size:12px;color:var(--muted)">' + esc(inv.waehrung||'EUR') + '</span>') +
         '<td style="padding:4px 10px;text-align:center">' +
@@ -2719,16 +2743,13 @@ async function saveMsKopie() {
   Object.keys(groups).forEach(function(invIdx) {
     var src = srcRows[parseInt(invIdx, 10)];
     if (!src) return;
-    // Periode im Buchungstext aktualisieren: "06/26" → "09/26"
-    var _srcShort = (window._msKopieSrcPer || '').replace(/^(\d{2})\/20(\d{2})$/, '$1/$2'); // "06/2026" → "06/26"
-    var _tgtShort = targetPer.replace(/^(\d{2})\/20(\d{2})$/, '$1/$2');                      // "09/2026" → "09/26"
-    var _perRe    = (_srcShort && _tgtShort && _srcShort !== _tgtShort)
-                    ? new RegExp(_srcShort.replace('/', '\\/'), 'g')
-                    : null;
+    // G-242: Periode im Buchungstext robust/musterbasiert aktualisieren (nicht
+    // mehr nur gegen die rechnerisch erwartete Vorperiode abgleichen - siehe
+    // Kommentar bei _msReplacePeriodeInText weiter oben).
     var positions = Object.keys(groups[invIdx]).sort().map(function(pi) {
       var p = groups[invIdx][pi];
-      if (_perRe && p.buchungstext) {
-        p.buchungstext = p.buchungstext.replace(_perRe, _tgtShort);
+      if (p.buchungstext) {
+        p.buchungstext = _msReplacePeriodeInText(p.buchungstext, targetPer);
       }
       return p;
     }).filter(function(p) { return p.buchungstext || p.betrag; });

@@ -2742,6 +2742,28 @@
     'SAP-Berechtigung fehlt: S_RFC für RFCPING nicht vergeben. Bitte SAP-Administrator informieren.': 'SAP authorization missing: S_RFC for RFCPING not granted. Please inform the SAP administrator.',
     'Buchung Nr.': 'Posting No.',
     'DG-Seite': 'DG side',
+    'DN-Seite': 'DN side',
+    /* ── zinsen.html: G-232 (2026-11-25) Mehrfach-Auszahlung (Tranchen) ── */
+    'Mehrfach-Auszahlung (optional)': 'Multiple disbursement (optional)',
+    'Falls der Darlehensbetrag nicht auf einmal, sondern in mehreren Tranchen an unterschiedlichen Tagen\n          ausgezahlt wird: hier je Tranche Datum + Betrag erfassen. Die Zinsberechnung (App-Regel Z-5-T)\n          berücksichtigt dann automatisch den tatsächlich ausgezahlten Betrag je Kalendertag, statt des vollen\n          Darlehensbetrags ab „Laufzeit von". Ohne Eintrag: unverändertes Verhalten wie bisher.':
+      'If the loan amount is not disbursed all at once but in several tranches on different dates: enter date + amount for each tranche here. The interest calculation (App rule Z-5-T) then automatically takes into account the amount actually disbursed per calendar day, instead of the full loan amount from the "Start date". Without an entry: unchanged behavior as before.',
+    '➕ Tranche hinzufügen': '➕ Add tranche',
+    'Tranche entfernen': 'Remove tranche',
+    'Bisher ausgezahlt: ': 'Disbursed so far: ',
+    'Tranchen (Mehrfach-Auszahlung)': 'Tranches (multiple disbursement)',
+    /* ── zinsen.html: G-236 (2026-11-25) Export-Icons Darlehen-Uebersicht ── */
+    'Zins-Kalkulation als Excel exportieren': 'Export interest calculation as Excel',
+    'Zins-Kalkulation als PDF exportieren (Drucken)': 'Export interest calculation as PDF (print)',
+    /* ── zinsen.html: G-233 (2026-11-25) Storno mit historischem Buchungsbetrag ── */
+    'Hinweis: Für diese Buchung wurde kein historischer Betrag gespeichert (ältere Buchung vor diesem Fix) - es wird der aktuell neu berechnete Betrag verwendet, der vom tatsächlich gebuchten Betrag abweichen kann!':
+      'Note: no historical amount was saved for this posting (older booking made before this fix) - the currently recalculated amount will be used, which may differ from the amount actually posted!',
+    'ist in SAP für Buchungskreis': 'is closed in SAP for company code',
+    'bereits geschlossen (Periode nicht offen). Diese Buchung ist nicht mehr möglich - bitte Periode in SAP (OB52) öffnen oder einen anderen Zeitraum buchen.':
+      '(period not open). This posting is no longer possible - please open the period in SAP (OB52) or post a different period.',
+    'Periode geschlossen': 'Period closed',
+    'Buchungsperiode in SAP geschlossen': 'Posting period closed in SAP',
+    'Alle fehlgeschlagenen Buchungen betreffen eine in SAP bereits geschlossene Periode - Buchen ist hier nicht mehr möglich. Bitte Periode in SAP (OB52) öffnen oder einen anderen Monat buchen.':
+      'All failed postings are caused by a posting period that is already closed in SAP - posting is no longer possible here. Please open the period in SAP (OB52) or post a different month.',
     'Hinweis: In SAP Transaktion SU01 für den Benutzer S_RFC-Berechtigung (Aktivität 16, Typ FUGR, Name RFCPING) ergänzen.': 'Note: In SAP transaction SU01, add S_RFC authorization (activity 16, type FUGR, name RFCPING) for the user.',
     'Buchung erfolgreich – Darlehen': 'Posting successful – Loan',
     'SAP-Belegnr.': 'SAP doc. no.',

@@ -28,6 +28,7 @@ analog zum Design der Originalapp (eigene Datenbank je Modul).
 """
 
 import argparse
+import json
 import os
 import re
 import sqlite3
@@ -2655,6 +2656,32 @@ CREATE TABLE IF NOT EXISTS cbp_report_imports (
     uploaded_by     TEXT DEFAULT ''
 );
 
+-- G-210 (2026-11-20, Nutzer-Wunsch "Excel-Datei in Details-CBP inkl.
+-- Status importieren - beantragte CBP-Vorgaenge, die vom CBP-Portal
+-- erstattet werden"): separater Import fuer den "ES-003 Entry Summary
+-- Line Tariff Details with Liquidation"-Export aus dem CBP-Portal. Diese
+-- Datei enthaelt NUR eine Teilmenge der cbp_report_lines-Spalten (Entry-
+-- Nr./Line-Nr./Ordinal-Nr. als Schluessel) plus zwei NEUE Felder
+-- (Liquidation Status/Date, siehe _migrate_cbp_report_lines_table()) - ein
+-- Import darf daher NICHT wie beim Haupt-CBP-Report per INSERT OR REPLACE
+-- laufen (wuerde claim_status/manufacturer_name/etc. der betroffenen
+-- Zeilen auf NULL zuruecksetzen), sondern aktualisiert gezielt nur die
+-- beiden Liquidation-Spalten bestehender Zeilen (siehe
+-- import_cbp_liquidation_from_excel()). Eigene Audit-Tabelle analog zu
+-- cbp_report_imports/tariff_db_imports.
+CREATE TABLE IF NOT EXISTS cbp_liquidation_imports (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    file_name       TEXT NOT NULL,
+    file_size       INTEGER,
+    imported_at     TEXT NOT NULL,
+    status          TEXT NOT NULL,
+    detail          TEXT,
+    rows_total      INTEGER DEFAULT 0,
+    rows_matched    INTEGER DEFAULT 0,
+    rows_not_found  INTEGER DEFAULT 0,
+    uploaded_by     TEXT DEFAULT ''
+);
+
 -- G-85 (2026-10-27, Nutzer-Wunsch): Sales-Data - Rechnungen (SD-Fakturen),
 -- die an Kunden erstellt wurden, automatisiert per SAP-RFC (VBRK/VBRP,
 -- derselbe Bridge-Endpunkt /sales/copa-import wie das bestehende
@@ -3065,6 +3092,26 @@ def _migrate_tariff_cbp_kunde_config_schema(conn):
     conn.commit()
 
 
+# G-210 (2026-11-20): cbp_report_lines existiert auf dem laufenden Geraet
+# schon lange vor den beiden neuen Liquidation-Spalten (G-44) - "CREATE
+# TABLE IF NOT EXISTS" greift fuer eine bereits bestehende Tabelle nicht
+# mehr. ALTER TABLE ADD COLUMN ergaenzt sie idempotent (analog zu
+# _migrate_entries_table()).
+_CBP_REPORT_LINES_MIGRATION_COLUMNS = [
+    ("liquidation_status", "TEXT"),
+    ("liquidation_date", "TEXT"),
+]
+
+
+def _migrate_cbp_report_lines_table(conn):
+    for col_name, col_type in _CBP_REPORT_LINES_MIGRATION_COLUMNS:
+        try:
+            conn.execute(f"ALTER TABLE cbp_report_lines ADD COLUMN {col_name} {col_type}")
+        except sqlite3.OperationalError:
+            pass  # Spalte existiert bereits
+    conn.commit()
+
+
 def get_connection(db_path=None):
     conn = sqlite3.connect(db_path or DEFAULT_DB_PATH)
     conn.execute("PRAGMA foreign_keys = ON;")
@@ -3073,6 +3120,7 @@ def get_connection(db_path=None):
     _migrate_goods_receipts_table(conn)
     _migrate_tariff_cbp_kunde_config_schema(conn)
     _migrate_htsus_claim_config_table(conn)
+    _migrate_cbp_report_lines_table(conn)
     return conn
 
 
@@ -4539,6 +4587,26 @@ def tariff_db_summary(conn):
 # G-20 (2026-10-08): Stammdaten/Konfiguration aus der alten Desktop-App -
 # reine Nachschlage-Funktionen (Liste/Suche), vorerst ohne Verknuepfung zu
 # importierten Entries (siehe Schema-Kommentar oben).
+def _parse_erstattung_kunden(row_dict):
+    """G-200-Nachtrag (2026-11-19, Nutzer-Korrektur "mehrere Kunden statt
+    einem"): erstattung_kunden_nr/erstattung_kundenname werden als JSON-
+    Arrays gespeichert (parallele Listen, siehe save_htsus_claim_config_
+    erstattung()) - diese Funktion baut daraus eine bequemere Liste von
+    {kunden_nr, kundenname}-Objekten fuers Frontend."""
+    try:
+        nrs = json.loads(row_dict.get("erstattung_kunden_nr") or "[]")
+    except (ValueError, TypeError):
+        nrs = []
+    try:
+        namen = json.loads(row_dict.get("erstattung_kundenname") or "[]")
+    except (ValueError, TypeError):
+        namen = []
+    out = []
+    for i, nr in enumerate(nrs):
+        out.append({"kunden_nr": nr, "kundenname": namen[i] if i < len(namen) else ""})
+    return out
+
+
 def list_htsus_claim_config(conn, search=""):
     """HTSUS-Code -> Zollsatz / erstattungsfaehig ja-nein / Kommentare."""
     if search:
@@ -4550,36 +4618,68 @@ def list_htsus_claim_config(conn, search=""):
     else:
         cur = conn.execute("SELECT * FROM htsus_claim_config ORDER BY htsus_no")
     cols = [d[0] for d in cur.description]
-    return [dict(zip(cols, row)) for row in cur.fetchall()]
+    items = [dict(zip(cols, row)) for row in cur.fetchall()]
+    for item in items:
+        item["erstattung_kunden"] = _parse_erstattung_kunden(item)
+    return items
 
 
-def save_htsus_claim_config_erstattung(conn, htsus_no, erstattung_partei, kunden_nr="", kundenname=""):
-    """G-200 (2026-11-19): Speichert, ob die Erstattung fuer EINEN HTS-Code
-    (htsus_claim_config, Stammdaten-Tabelle) an CBP oder an einen
-    bestimmten Kunden geht - eigenstaendig von der "Erstattung Kunden/
-    CBP"-Konfiguration (tariff_cbp_kunde_config/Verrechnung-Seite), siehe
-    Schema-Kommentar bei _migrate_htsus_claim_config_table() oben."""
+def save_htsus_claim_config_erstattung(conn, htsus_no, erstattung_partei, kunden=None):
+    """G-200 (2026-11-19, erweitert auf Nutzer-Wunsch "mehrere Kunden statt
+    einem" am selben Tag): Speichert, ob die Erstattung fuer EINEN HTS-Code
+    (htsus_claim_config, Stammdaten-Tabelle) an CBP oder an einen oder
+    mehrere Kunden geht - eigenstaendig von der "Erstattung Kunden/CBP"-
+    Konfiguration (tariff_cbp_kunde_config/Verrechnung-Seite), siehe Schema-
+    Kommentar bei _migrate_htsus_claim_config_table() oben.
+
+    kunden: Liste von {"kunden_nr": ..., "kundenname": ...} - wird bei
+    erstattung_partei='kunde' als JSON in erstattung_kunden_nr/
+    erstattung_kundenname (parallele Arrays) gespeichert.
+
+    Nutzer-Wunsch (2026-11-19): ist der HTS-Code NICHT erstattungsfaehig
+    (erstattungsfaehig != 'ja'), darf ihm kein Kunde zugeordnet werden - das
+    Cockpit deaktiviert die Felder dafuer bereits, diese Pruefung ist die
+    serverseitige Absicherung desselben Regel."""
     erstattung_partei = (erstattung_partei or "cbp").strip().lower()
     if erstattung_partei not in ("cbp", "kunde"):
         raise ValueError(f"Ungueltige erstattung_partei: {erstattung_partei!r}")
-    kunden_nr = (kunden_nr or "").strip()
-    kundenname = (kundenname or "").strip()
-    if erstattung_partei == "kunde" and not kunden_nr:
-        raise ValueError("Bei Erstattungspartei 'kunde' ist ein Kunde erforderlich.")
-    if erstattung_partei == "cbp":
-        kunden_nr = ""
-        kundenname = ""
+    kunden = kunden or []
+    cleaned = []
+    seen_nrs = set()
+    for k in kunden:
+        nr = str((k or {}).get("kunden_nr") or "").strip()
+        name = str((k or {}).get("kundenname") or "").strip()
+        if not nr or nr in seen_nrs:
+            continue
+        seen_nrs.add(nr)
+        cleaned.append({"kunden_nr": nr, "kundenname": name})
+
     row = conn.execute(
-        "SELECT id FROM htsus_claim_config WHERE htsus_no = ?", (htsus_no,)).fetchone()
+        "SELECT id, erstattungsfaehig FROM htsus_claim_config WHERE htsus_no = ?",
+        (htsus_no,)).fetchone()
     if not row:
         raise ValueError(f"Unbekannter HTSUS-Code: {htsus_no!r}")
+    erstattungsfaehig = (row[1] or "").strip().lower()
+
+    if erstattung_partei == "kunde":
+        if not cleaned:
+            raise ValueError("Bei Erstattungspartei 'kunde' ist mindestens ein Kunde erforderlich.")
+        if erstattungsfaehig != "ja":
+            raise ValueError(
+                f"HTS-Code {htsus_no!r} ist nicht erstattungsfaehig - "
+                "keine Kunden-Zuordnung moeglich.")
+    else:
+        cleaned = []  # 'cbp' speichert nie Kunden, auch falls welche mitgeschickt wurden
+
+    kunden_nr_json = json.dumps([k["kunden_nr"] for k in cleaned])
+    kundenname_json = json.dumps([k["kundenname"] for k in cleaned])
     conn.execute(
         "UPDATE htsus_claim_config SET erstattung_partei = ?, erstattung_kunden_nr = ?, "
         "erstattung_kundenname = ? WHERE htsus_no = ?",
-        (erstattung_partei, kunden_nr, kundenname, htsus_no))
+        (erstattung_partei, kunden_nr_json, kundenname_json, htsus_no))
     conn.commit()
     return {"ok": True, "htsus_no": htsus_no, "erstattung_partei": erstattung_partei,
-            "erstattung_kunden_nr": kunden_nr, "erstattung_kundenname": kundenname}
+            "erstattung_kunden": cleaned}
 
 
 def list_mat_kunde_zuordnung(conn, search=""):
@@ -4765,11 +4865,40 @@ def delete_kunden_gruppe(conn, gruppe_id):
 # hat die urspruengliche G-149-Annahme "global pro Tarif" korrigiert: die
 # Zuordnung ist pro (Tarif, Kunde), siehe Schema-Kommentar bei
 # tariff_cbp_kunde_config oben.
-def list_distinct_kunden_fuer_tariff(conn):
+def _kunden_nr_set_for_bukrs(conn, bukrs):
+    """G-204 (2026-11-19, Nutzer-Wunsch "nur Kunden im Catensys US (0440)"
+    fuer das "Erstattung von"-Dropdown der HTSUS-Konfiguration): liefert
+    die Menge normalisierter Kundennummern (fuehrende Nullen entfernt, wie
+    in _list_all_raw_kunden()), die laut sales_data zum angegebenen
+    SAP-Buchungskreis gehoeren (z. B. '0440' = CATENSYS US)."""
+    out = set()
+    if not bukrs:
+        return out
+    try:
+        for (kunnr,) in conn.execute(
+                "SELECT DISTINCT kunnr FROM sales_data WHERE bukrs = ? "
+                "AND kunnr IS NOT NULL AND kunnr != ''", (bukrs,)):
+            k = (kunnr or "").strip().lstrip("0") or (kunnr or "").strip()
+            if k:
+                out.add(k)
+    except sqlite3.OperationalError:
+        pass  # sales_data evtl. nicht vorhanden/leer - kein Hartstopp
+    return out
+
+
+def list_distinct_kunden_fuer_tariff(conn, bukrs=None):
     """Alle bekannten Kunden fuers Konfigurations-Dropdown - _list_all_raw_
     kunden() mit zusammengefassten Kundengruppen (G-151) obendrauf: eine
     gruppierte Kundennummer erscheint nicht mehr einzeln, sondern nur noch
-    als EIN Eintrag unter dem Gruppennamen."""
+    als EIN Eintrag unter dem Gruppennamen.
+
+    bukrs: optional (G-204, 2026-11-19) - wenn gesetzt (z. B. '0440' fuer
+    CATENSYS US), werden nur Kunden zurueckgegeben, die laut Sales-Data-
+    Bestand zu diesem SAP-Buchungskreis gehoeren. Eine Kundengruppe (G-151)
+    bleibt erhalten, sobald MINDESTENS EIN Mitglied zum Buchungskreis
+    gehoert. Ohne bukrs unveraendertes Verhalten (volle konzernweite
+    Liste) - andere Aufrufer (z. B. Verrechnung-Seite) sind davon nicht
+    betroffen."""
     raw = _list_all_raw_kunden(conn)
     member_to_key, by_key = _load_kundengruppen(conn)
     grouped = {}
@@ -4781,6 +4910,17 @@ def list_distinct_kunden_fuer_tariff(conn):
             grouped[k["kunden_nr"]] = k["kundenname"]
     for key, g in by_key.items():
         grouped.setdefault(key, g["gruppenname"])
+
+    if bukrs:
+        allowed = _kunden_nr_set_for_bukrs(conn, bukrs)
+
+        def _allowed(key):
+            if key in by_key:
+                return any(m in allowed for m in by_key[key]["members"])
+            return key in allowed
+
+        grouped = {k: v for k, v in grouped.items() if _allowed(k)}
+
     return sorted(
         ({"kunden_nr": k, "kundenname": v} for k, v in grouped.items()),
         key=lambda r: (r["kundenname"] or r["kunden_nr"]).upper())
@@ -4915,12 +5055,46 @@ UNBEKANNT_KEY_NO_REF = "UNBEKANNT_NO_REF"
 UNBEKANNT_KEY_NOT_IN_SAP = "UNBEKANNT_NOT_IN_SAP"
 UNBEKANNT_KEY_CBP_REPORT = "UNBEKANNT_CBP_REPORT"
 
+# G-205 (2026-11-19, Nutzer-Wunsch "Report ist falsch"): in tariff_db_import
+# selbst (Monate bis 09/2026) steht bei manchen Zeilen trotz vorhandenem
+# Material KEINE sap_customer_no - diese Zeilen wurden bisher in
+# _scan_tariff_db_import_zellen() STILLSCHWEIGEND UEBERSPRUNGEN (weder als
+# "Kunde unbekannt" noch sonst irgendwo gezaehlt - Bugfix, siehe dort).
+# Eigener Schluessel, damit diese Luecke von den PDF-Entry-Luecken (oben)
+# unterscheidbar bleibt.
+UNBEKANNT_KEY_NO_SAP_KUNDE = "UNBEKANNT_NO_SAP_KUNDE"
+
 _UNBEKANNT_LABELS = {
     UNBEKANNT_KUNDE_KEY: "Kunde unbekannt (Rechnung noch nicht in SAP)",
     UNBEKANNT_KEY_NO_REF: "Kunde unbekannt (keine Rechnungsreferenz im CBP-Entry)",
     UNBEKANNT_KEY_NOT_IN_SAP: "Kunde unbekannt (Rechnung noch nicht in SAP)",
     UNBEKANNT_KEY_CBP_REPORT: "Kunde unbekannt (offizieller CBP-Report, ohne Kundenbezug)",
+    UNBEKANNT_KEY_NO_SAP_KUNDE: "Kunde unbekannt (keine Kundennummer im SAP-Datensatz)",
 }
+
+
+# G-205 (2026-11-19, Nutzer-Wunsch "anhand der verzollten Material kann man
+# [...] an wem Kunde das gehoert zuordnen"): Material -> Kunde ueber die
+# bereits bestehende Stammdaten-Zuordnung (stammdaten_zuord_mat_kd, siehe
+# list_mat_kunde_zuordnung()) - genutzt als FALLBACK, wenn eine Zoll-Zeile
+# selbst keine (oder keine eindeutige) SAP-Kundennummer traegt. Liefert nur
+# dann einen Treffer, wenn ALLE Stammdaten-Eintraege fuer diese Material-Nr.
+# auf DENSELBEN Kunden zeigen - bei mehrdeutigen Materialien (an mehrere
+# Kunden geliefert) wird bewusst NICHT geraten."""
+def _mat_to_kunde_fallback_map(conn):
+    raw = {}
+    for mat_no, kunden_nr, kundenname in conn.execute(
+            "SELECT mat_no_sap, kunden_nr, sap_customer_name FROM stammdaten_zuord_mat_kd "
+            "WHERE mat_no_sap IS NOT NULL AND mat_no_sap != '' "
+            "AND kunden_nr IS NOT NULL AND kunden_nr != ''"):
+        raw.setdefault(mat_no, set()).add((kunden_nr, kundenname or ""))
+    out = {}
+    for mat_no, pairs in raw.items():
+        distinct_kunden = {p[0] for p in pairs}
+        if len(distinct_kunden) == 1:
+            kunden_nr, kundenname = next(iter(pairs))
+            out[mat_no] = {"kunden_nr": kunden_nr, "kundenname": kundenname}
+    return out
 
 
 def _hts_digits(raw):
@@ -5058,12 +5232,25 @@ def _scan_pdf_cbp_zellen(conn, year_month_von=None, year_month_bis=None):
 
     cells = {}
 
-    def _add(ym, idx, kunde, amount):
+    # G-205 (2026-11-19, Nutzer-Wunsch "anhand Entry-Nummer Material/
+    # Lieferant feststellen"): jede Zelle sammelt zusaetzlich zu den
+    # Betraegen die beteiligten Entry-Nummern/Lieferanten (als Mengen, fuer
+    # die Anzeige im Report). Material ist aus entries/entry_lines und
+    # cbp_report_lines strukturell NICHT verfuegbar (keine SAP-Material-
+    # nummer in diesen Quellen) - nur Entry-Nummer (beide Quellen) und
+    # Lieferant/Hersteller (nur cbp_report_lines.manufacturer_name) lassen
+    # sich hier beisteuern.
+    def _add(ym, idx, kunde, amount, entry_no=None, lieferant=None):
         if not amount:
             return
         key = (ym, idx, kunde)
-        cell = cells.setdefault(key, {"bezahlt": 0.0, "cbp_beantragt": 0.0, "cbp_bezahlt": 0.0})
+        cell = cells.setdefault(key, {"bezahlt": 0.0, "cbp_beantragt": 0.0, "cbp_bezahlt": 0.0,
+                                       "entries": set(), "materialien": set(), "lieferanten": set()})
         cell["bezahlt"] += amount
+        if entry_no:
+            cell["entries"].add(str(entry_no).strip())
+        if lieferant:
+            cell["lieferanten"].add(str(lieferant).strip())
 
     fixed_map = _build_fixed_hts_idx_map()
 
@@ -5076,12 +5263,13 @@ def _scan_pdf_cbp_zellen(conn, year_month_von=None, year_month_bis=None):
 
     # ─── Primaerquelle: entries/entry_lines (eigene CBP-PDF-Importe) ───────
     rows = conn.execute(
-        "SELECT el.htsus_no, el.duty_amount, el.htsus_rate, el.invoice_reference, e.entry_date "
+        "SELECT el.htsus_no, el.duty_amount, el.htsus_rate, el.invoice_reference, e.entry_date, "
+        "e.filer_code_entry_no "
         "FROM entry_lines el JOIN entries e ON e.id = el.entry_id "
         "WHERE el.htsus_no IS NOT NULL AND el.htsus_no NOT IN ('MPF', 'HMF') "
         "AND el.duty_amount IS NOT NULL AND el.duty_amount != '' "
         "AND (e.document_type IS NULL OR e.document_type != 'bill')").fetchall()
-    for htsus_no, duty_amount, htsus_rate, invoice_reference, entry_date in rows:
+    for htsus_no, duty_amount, htsus_rate, invoice_reference, entry_date, filer_code_entry_no in rows:
         bucket = _entry_month_bucket(entry_date)
         ym = bucket.replace("-", "/") if bucket else None
         if not _in_range(ym):
@@ -5109,14 +5297,15 @@ def _scan_pdf_cbp_zellen(conn, year_month_von=None, year_month_bis=None):
             kunde = UNBEKANNT_KEY_NO_REF
         else:
             kunde = vbeln_to_kunnr.get(vkey) or UNBEKANNT_KEY_NOT_IN_SAP
-        _add(ym, idx, kunde, amount)
+        _add(ym, idx, kunde, amount, entry_no=filer_code_entry_no)
 
     # ─── Ergaenzung: offizieller CBP-Report (cbp_report_lines) ─────────────
     rows = conn.execute(
-        "SELECT hts_number_full, line_tariff_duty_amount, entry_date FROM cbp_report_lines "
+        "SELECT hts_number_full, line_tariff_duty_amount, entry_date, entry_summary_number, "
+        "manufacturer_name FROM cbp_report_lines "
         "WHERE hts_number_full IS NOT NULL AND line_tariff_duty_amount IS NOT NULL "
         "AND line_tariff_duty_amount != 0").fetchall()
-    for hts_number_full, amount, entry_date in rows:
+    for hts_number_full, amount, entry_date, entry_summary_number, manufacturer_name in rows:
         ym = str(entry_date or "")[:7].replace("-", "/")
         if not _in_range(ym):
             continue
@@ -5128,7 +5317,8 @@ def _scan_pdf_cbp_zellen(conn, year_month_von=None, year_month_bis=None):
             idx = candidates[0][0]  # cbp_report_lines hat kein Rate-Feld - erster Treffer
         else:
             idx = _get_or_create_extra_duty_idx(conn, digits, hts_number_full)
-        _add(ym, idx, UNBEKANNT_KEY_CBP_REPORT, float(amount))
+        _add(ym, idx, UNBEKANNT_KEY_CBP_REPORT, float(amount),
+             entry_no=entry_summary_number, lieferant=manufacturer_name)
 
     return cells
 
@@ -5140,32 +5330,291 @@ def _scan_tariff_db_import_zellen(conn, year_month_von=None, year_month_bis=None
     ("von CBP tatsaechlich erhalten"). Arbeitet auf Betrags-Basis je Tarif-
     Code - nicht auf claim_value/payment_amount, die pro ZEILE nur einmal
     gelten und sich bei mehreren Tarif-Codes in derselben Zeile nicht
-    verlustfrei aufteilen lassen."""
+    verlustfrei aufteilen lassen.
+
+    G-205 (2026-11-19, Nutzer-Wunsch "Report ist falsch"): zwei Aenderungen
+    gegenueber vorher:
+    1. BUGFIX - Zeilen OHNE sap_customer_no wurden bisher komplett
+       uebersprungen (continue), ihr bezahlter Betrag verschwand damit
+       spurlos aus dem Report (auch aus "Bezahlt gesamt"!). Jetzt: zuerst
+       Versuch ueber die Material-Kunde-Stammdaten-Zuordnung
+       (_mat_to_kunde_fallback_map(), nur bei eindeutigem Material-Kunde-
+       Bezug), sonst Sammel-Kunde UNBEKANNT_KEY_NO_SAP_KUNDE - der Betrag
+       bleibt damit in jedem Fall sichtbar.
+    2. Jede Zelle sammelt zusaetzlich die beteiligten Entry-Nummern,
+       Material-Nummern und Lieferanten (als Mengen, fuer die Anzeige im
+       Report - Nutzer-Wunsch "anhand Entry-Nummer Material/Lieferant
+       feststellen")."""
     von = year_month_von or TARIFF_MONATSABGLEICH_START
     duty_cols = [f"duty_code_{i:02d}" for i in range(1, len(TARIFF_DUTY_CODE_LABELS) + 1)]
-    sql = ("SELECT year_month, sap_customer_no, claim_status, " + ", ".join(duty_cols)
-           + " FROM tariff_db_import WHERE year_month >= ?")
+    sql = ("SELECT year_month, sap_customer_no, claim_status, entry_no, matno_sap, vendor_name, "
+           + ", ".join(duty_cols) + " FROM tariff_db_import WHERE year_month >= ?")
     params = [von]
     if year_month_bis:
         sql += " AND year_month <= ?"
         params.append(year_month_bis)
+    mat_fallback = _mat_to_kunde_fallback_map(conn)
     cells = {}
     for row in conn.execute(sql, params):
-        year_month, cust_no, claim_status = row[0], row[1], row[2]
-        if not year_month or not cust_no:
+        year_month, cust_no, claim_status, entry_no, mat_no, vendor_name = row[0:6]
+        if not year_month:
             continue
+        cust_no = (cust_no or "").strip()
+        if not cust_no:
+            fallback = mat_fallback.get(mat_no) if mat_no else None
+            cust_no = fallback["kunden_nr"] if fallback else UNBEKANNT_KEY_NO_SAP_KUNDE
         beantragt = bool(claim_status)
         bezahlt_claim = (claim_status == "Claim Payed")
-        for i, amount in enumerate(row[3:], start=1):
+        for i, amount in enumerate(row[6:], start=1):
             if not amount:
                 continue
             key = (year_month, i, cust_no)
-            cell = cells.setdefault(key, {"bezahlt": 0.0, "cbp_beantragt": 0.0, "cbp_bezahlt": 0.0})
+            cell = cells.setdefault(key, {"bezahlt": 0.0, "cbp_beantragt": 0.0, "cbp_bezahlt": 0.0,
+                                           "entries": set(), "materialien": set(), "lieferanten": set()})
             cell["bezahlt"] += amount
             if beantragt:
                 cell["cbp_beantragt"] += amount
             if bezahlt_claim:
                 cell["cbp_bezahlt"] += amount
+            if entry_no:
+                cell["entries"].add(str(entry_no).strip())
+            if mat_no:
+                cell["materialien"].add(str(mat_no).strip())
+            if vendor_name:
+                cell["lieferanten"].add(str(vendor_name).strip())
+    return cells
+
+
+# G-206 (2026-11-19, Nutzer-Wunsch "6 konkrete Fragen beantworten": wer
+# DARF/KANN wieviel von CBP bzw. von welchem Kunden erstattet bekommen):
+# duty_code_idx -> Erstattungs-Konfiguration aus htsus_claim_config (HTS-
+# Code-Ebene, Stammdaten/HTSUS-Konfiguration-Tab), ueber dieselbe HTS-
+# Digits-Normalisierung verknuepft wie _build_fixed_hts_idx_map()/
+# _get_or_create_extra_duty_idx(). Ersetzt die alte tariff_cbp_kunde_config
+# (nur 7 Zeilen, ein einziger Kunde, nicht gepflegt - vom Nutzer bestaetigt)
+# als Quelle fuer "CBP oder Kunde, und welche(r) Kunde(n)".
+def _build_idx_to_erstattung_map(conn):
+    idx_to_digits = {}
+    for digits, candidates in _build_fixed_hts_idx_map().items():
+        for idx, _rate in candidates:
+            idx_to_digits[idx] = digits
+    for extra_id, hts_digits in conn.execute("SELECT id, hts_digits FROM tariff_duty_code_extra"):
+        idx_to_digits[len(TARIFF_DUTY_CODE_LABELS) + extra_id] = hts_digits
+
+    by_digits = {}
+    for htsus_no, erstattungsfaehig, erstattung_partei, kn_json, kname_json in conn.execute(
+            "SELECT htsus_no, erstattungsfaehig, erstattung_partei, erstattung_kunden_nr, "
+            "erstattung_kundenname FROM htsus_claim_config"):
+        digits = _hts_digits(htsus_no)
+        if not digits:
+            continue
+        by_digits[digits] = {
+            "erstattungsfaehig": (erstattungsfaehig or "").strip().lower() == "ja",
+            "erstattung_partei": (erstattung_partei or "cbp").strip().lower(),
+            "erstattung_kunden": _parse_erstattung_kunden(
+                {"erstattung_kunden_nr": kn_json, "erstattung_kundenname": kname_json}),
+        }
+
+    out = {}
+    for idx, digits in idx_to_digits.items():
+        if digits in by_digits:
+            out[idx] = by_digits[digits]
+    return out
+
+
+# G-208 (2026-11-20, Nutzer-Entscheidung auf Rueckfrage "die zwei Reports
+# sollen uebereinstimmen"): der Verrechnungs-Report wird auf dieselbe
+# Datenquelle wie Report-Gesamt/Details-CBP umgestellt - cbp_report_lines
+# (offizielle CBP-Entry-Summary-PDFs), NICHT mehr tariff_db_import (DB_
+# Tariff.xlsx, einmaliger Excel-Import vom 2026-10-29). Live-Abgleich
+# (2026-11-20) ergab: von 394 CBP-Entries, die in beiden Quellen vorkommen,
+# stimmten nur 197 exakt ueberein - bei den uebrigen 192 wich
+# tariff_db_import vom offiziellen CBP-Betrag um netto rund 1,6 Mio. EUR
+# ab (Einzelfall gegengeprueft: Entry U5216563267, duty_code_39 = 21.112,00
+# EUR war exakt das 10-fache eines danebenstehenden Werts - mutmasslicher
+# Kommafehler beim Excel-Import). Zusaetzlich fehlten 759 CBP-Entries
+# (1,89 Mio. EUR) komplett in tariff_db_import. _scan_tariff_db_import_
+# zellen()/_scan_pdf_cbp_zellen() bleiben unten als Code stehen (nicht
+# geloescht, G-205/G-164), werden aber ab jetzt nicht mehr aufgerufen.
+#
+# Dedup/Gruppierung IDENTISCH zu _report_gesamt_filtered_rows()/
+# get_report_gesamt_monthly_summary() (MAX() je Betragsfeld ueber
+# (entry_summary_number, entry_summary_line_number, tariff_ordinal_number)
+# - je House-BOL-Dublette), damit die Zollbetrag-Summen hier und in
+# Report-Gesamt fuer dieselben Zeilen GARANTIERT uebereinstimmen.
+#
+# Kunde-Zuordnung verwendet DIESELBE Material->Kunde-Kette wie Report-
+# Gesamt (_report_gesamt_kunde_material_index() primaer, G-195 - vermeidet
+# die Intercompany-Falle "Catensys selbst als Kunde"), mit Fallback auf den
+# SD-Faktura-Treffer aus _report_gesamt_build_index() und zuletzt die
+# eindeutige Material-Kunde-Zuordnung aus _mat_to_kunde_fallback_map()
+# (G-205) - deutlich praeziser als die bisherige Pauschal-Zuordnung
+# "Kunde unbekannt (nur CBP-Report)" fuer alle cbp_report_lines-Zeilen.
+#
+# CBP-Claim-Status (Nutzer-Entscheidung auf Rueckfrage, 2026-11-20):
+# cbp_report_lines.claim_status "CAPE Accepted" = von CBP beantragt UND
+# erhalten (analog zum bisherigen "Claim Payed" in tariff_db_import),
+# "CAPE Rejected" = beantragt, aber abgelehnt (bleibt in "offen", da CBP
+# nichts gezahlt hat), NULL/leer = nicht beantragt.
+def _scan_cbp_report_lines_zellen(conn, year_month_von=None, year_month_bis=None):
+    """Rohdaten je (year_month, duty_code_idx, kunden_nr): Summe des
+    bezahlten (CBP-)Zollbetrags, Summe des bei CBP beantragten Anteils und
+    Summe des von CBP tatsaechlich erhaltenen Anteils - direkt aus
+    cbp_report_lines, siehe Modul-Kommentar oben."""
+    von = year_month_von or TARIFF_MONATSABGLEICH_START
+    fixed_map = _build_fixed_hts_idx_map()
+
+    index = _report_gesamt_build_index(conn)
+    sales_material_index = _report_gesamt_sales_material_index(conn)
+    kunde_material_index = _report_gesamt_kunde_material_index(conn)
+    mat_fallback = _mat_to_kunde_fallback_map(conn)
+    # G-219: validierte PDF-Zollbetraege (pro Entry+HTS, siehe Kommentar bei
+    # _build_pdf_duty_hts_index()) korrigieren/ergaenzen cbp_report_lines,
+    # wo verfuegbar.
+    pdf_hts_index, pdf_hts_display = _build_pdf_duty_hts_index(conn)
+
+    cbp_cols = ["entry_summary_number", "entry_summary_line_number", "tariff_ordinal_number",
+                "entry_date", "hts_number_full", "line_tariff_duty_amount", "claim_status",
+                "manufacturer_name", "liquidation_status", "liquidation_date"]
+    raw_rows = conn.execute(f"SELECT {', '.join(cbp_cols)} FROM cbp_report_lines").fetchall()
+    rows = [dict(zip(cbp_cols, r)) for r in raw_rows]
+    _apply_pdf_duty_rebuild(rows, pdf_hts_index, pdf_hts_display)
+
+    # Dedup identisch zu _report_gesamt_filtered_rows() - mehrere
+    # identische Haus-BOL-Dubletten je (Entry-Nr., Zeile, Ordinal) ->
+    # MAX() je Betragsfeld, fruehestes Datum. Claim-Status/HTS/Hersteller
+    # werden von derselben (jeweils fuehrenden) Dublette uebernommen wie
+    # der Betrag, damit sie zueinander passen.
+    dedup = {}
+    for row in rows:
+        entry_no = row["entry_summary_number"]
+        line_no = row["entry_summary_line_number"]
+        ordinal = row["tariff_ordinal_number"]
+        entry_date = row["entry_date"]
+        hts = row["hts_number_full"]
+        duty = row["line_tariff_duty_amount"]
+        claim_status = row["claim_status"]
+        mfr_name = row["manufacturer_name"]
+        liq_status = row["liquidation_status"]
+        liq_date = row["liquidation_date"]
+        key = (entry_no, line_no, ordinal)
+        d = dedup.get(key)
+        if d is None:
+            dedup[key] = {"entry_date": entry_date or "", "hts": hts, "duty": duty or 0.0,
+                          "claim_status": claim_status, "manufacturer_name": mfr_name,
+                          "liquidation_status": liq_status, "liquidation_date": liq_date}
+        else:
+            if entry_date and (not d["entry_date"] or entry_date < d["entry_date"]):
+                d["entry_date"] = entry_date
+            if (duty or 0.0) > d["duty"]:
+                d["duty"] = duty or 0.0
+                d["claim_status"] = claim_status
+                d["hts"] = hts
+                d["manufacturer_name"] = mfr_name
+                d["liquidation_status"] = liq_status
+                d["liquidation_date"] = liq_date
+
+    cells = {}
+    for (entry_no, line_no, ordinal), d in dedup.items():
+        amount = d["duty"]
+        if not amount:
+            continue
+        ym = str(d["entry_date"] or "")[:7].replace("-", "/")
+        if not ym or len(ym) != 7:
+            continue
+        if ym < von:
+            continue
+        if year_month_bis and ym > year_month_bis:
+            continue
+        digits = _hts_digits(d["hts"])
+        if not digits:
+            continue
+        candidates = fixed_map.get(digits)
+        idx = candidates[0][0] if candidates else _get_or_create_extra_duty_idx(conn, digits, d["hts"])
+
+        bare = _entry_no_bare(entry_no)
+        hit = index.get(bare) if bare else None
+        sd_hit = sales_material_index.get((bare, digits)) if bare and digits else None
+        effective_mats = (hit["materialien"] if hit and hit.get("materialien") else None)             or (sd_hit["materialien"] if sd_hit else None) or {}
+
+        # G-225 (2026-11-24, Schritt 1/2 des Nutzer-Funds "kleiner Kunde
+        # zeigt grosse Zollbetraege"): eine Entry-Zeile kann Material
+        # MEHRERER echter Kunden auflisten (konsolidierte Dachser-Sendung,
+        # mehrere Kunden auf einem Master-BOL/Entry). Bisher gewann hier
+        # einfach der bei der Dict-/Set-Iteration "erste" Treffer - dessen
+        # Reihenfolge von Python's pro-Prozess-Hash abhing und damit bei
+        # jedem Orchestrator-Neustart einen ANDEREN Kunden den GESAMTEN
+        # Zollbetrag der Zeile zuordnen konnte (bestaetigtes Beispiel: Entry
+        # U5216570957/U5216572516, Anderson Pack. und Mercury Marine
+        # tauschten 126.613,00/55.640,50 zwischen Prozess-Laeufen). Sammelt
+        # jetzt ALLE Kandidaten je Stufe und waehlt deterministisch per
+        # sortierter Kundennummer - macht das Ergebnis reproduzierbar, LOEST
+        # ABER NOCH NICHT die fachliche Frage, wie der Betrag bei mehreren
+        # beteiligten Kunden korrekt aufzuteilen waere (Schritt 2, mit dem
+        # Nutzer noch zu klaeren - aktuell bekommt weiterhin nur EIN Kunde
+        # den vollen Betrag, nur eben immer konsistent derselbe).
+        kunden_nr = kundenname = None
+        mat_candidates = {}
+        for mat_code in effective_mats:
+            k = kunde_material_index.get(mat_code)
+            if k and k[0]:
+                mat_candidates[k[0]] = k[1]
+        if mat_candidates:
+            kunden_nr = sorted(mat_candidates)[0]
+            kundenname = mat_candidates[kunden_nr]
+        if not kunden_nr and hit and hit.get("kunden"):
+            hit_candidates = {knr: kname for knr, kname in hit["kunden"].items()
+                               if knr and "catensys" not in (kname or "").lower()}
+            if hit_candidates:
+                kunden_nr = sorted(hit_candidates)[0]
+                kundenname = hit_candidates[kunden_nr]
+        if not kunden_nr:
+            fb_candidates = {}
+            for mat_code in effective_mats:
+                fb = mat_fallback.get(mat_code)
+                if fb and fb.get("kunden_nr"):
+                    fb_candidates[fb["kunden_nr"]] = fb["kundenname"]
+            if fb_candidates:
+                kunden_nr = sorted(fb_candidates)[0]
+                kundenname = fb_candidates[kunden_nr]
+        if not kunden_nr:
+            kunden_nr = UNBEKANNT_KEY_CBP_REPORT
+
+        beantragt = bool(d["claim_status"])
+        bezahlt_claim = (d["claim_status"] == "CAPE Accepted")
+
+        key2 = (ym, idx, kunden_nr)
+        cell = cells.setdefault(key2, {"bezahlt": 0.0, "cbp_beantragt": 0.0, "cbp_bezahlt": 0.0,
+                                        "entries": set(), "materialien": set(), "lieferanten": set(),
+                                        "liquidation_status": set(), "liquidation_date": set()})
+        cell["bezahlt"] += amount
+        if beantragt:
+            cell["cbp_beantragt"] += amount
+        if bezahlt_claim:
+            cell["cbp_bezahlt"] += amount
+        if entry_no:
+            cell["entries"].add(str(entry_no).strip())
+        for mat_code in effective_mats:
+            if mat_code:
+                cell["materialien"].add(str(mat_code).strip())
+        lieferant = next(iter(hit["lieferanten"].values()), None) if hit and hit.get("lieferanten") else None
+        if not lieferant and d["manufacturer_name"]:
+            lieferant = d["manufacturer_name"]
+        if lieferant:
+            cell["lieferanten"].add(str(lieferant).strip())
+        # G-211 (2026-11-20, Nutzer-Wunsch "Liquidation Status/Date auch im
+        # Verrechnungs-Report"): eine Report-Zeile fasst i.d.R. mehrere
+        # CBP-Positionen zusammen (siehe key2 oben) - Liquidation Status/
+        # Date sind Positions-, nicht Zellen-Attribute, koennen also je
+        # zusammengefasster Zeile mehrere unterschiedliche Werte haben.
+        # Gleiche Loesung wie bei materialien/lieferanten/entries: als Set
+        # sammeln, im Frontend wie die anderen Listen-Spalten kompakt
+        # dargestellt (joinListShort()).
+        if d["liquidation_status"]:
+            cell["liquidation_status"].add(str(d["liquidation_status"]).strip())
+        if d["liquidation_date"]:
+            cell["liquidation_date"].add(str(d["liquidation_date"]).strip())
+
     return cells
 
 
@@ -5177,21 +5626,20 @@ def get_monatsabgleich_report(conn, kunden_nr=None, year_month_von=None, year_mo
     Kunde oder ein Gruppen-Key "GRP<id>" sein (G-151) - Kundengruppen
     werden automatisch zusammengefasst. Liefert {"rows": [...], "summary": {...}}.
 
-    G-164 (2026-11-09, Nutzer-Wunsch "Nur Luecke schliessen"): Monate, die
-    in tariff_db_import fehlen, werden zusaetzlich aus _scan_pdf_cbp_zellen()
-    (entries/entry_lines + cbp_report_lines) befuellt - siehe dortigen
-    Docstring. Da _scan_pdf_cbp_zellen() ausschliesslich year_months
-    liefert, die in tariff_db_import NICHT vorkommen, ueberschneiden sich
-    die beiden Zellen-Dicts nie - ein einfaches dict.update() reicht."""
-    cells_raw = _scan_tariff_db_import_zellen(conn, year_month_von, year_month_bis)
-    cells_raw.update(_scan_pdf_cbp_zellen(conn, year_month_von, year_month_bis))
+    G-208 (2026-11-20): Datenquelle ist cbp_report_lines (siehe
+    _scan_cbp_report_lines_zellen()) - ersetzt die fruehere Kombination aus
+    tariff_db_import (G-164/G-205) und der PDF-Luecken-Fuellung."""
+    # G-208: cbp_report_lines ist jetzt die alleinige Quelle (siehe
+    # Modul-Kommentar bei _scan_cbp_report_lines_zellen()) - ersetzt die
+    # bisherige Kombination aus _scan_tariff_db_import_zellen() (DB_
+    # Tariff.xlsx) und _scan_pdf_cbp_zellen() (Luecken-Fuellung).
+    cells_raw = _scan_cbp_report_lines_zellen(conn, year_month_von, year_month_bis)
 
     member_to_key, by_key = _load_kundengruppen(conn)
 
-    owner_lookup = {}
-    for idx, k_nr, owner in conn.execute(
-            "SELECT duty_code_idx, kunden_nr, owner_type FROM tariff_cbp_kunde_config"):
-        owner_lookup[(idx, k_nr)] = owner
+    # G-206: ersetzt den alten owner_lookup (tariff_cbp_kunde_config) -
+    # siehe _build_idx_to_erstattung_map().
+    erstattung_map = _build_idx_to_erstattung_map(conn)
 
     abgleich_lookup = {}
     for row in conn.execute(
@@ -5213,37 +5661,73 @@ def get_monatsabgleich_report(conn, kunden_nr=None, year_month_von=None, year_mo
     for (ym, idx, cust_no), vals in cells_raw.items():
         key = member_to_key.get(cust_no, cust_no)
         mk = (ym, idx, key)
-        bucket = merged.setdefault(mk, {"bezahlt": 0.0, "cbp_beantragt": 0.0, "cbp_bezahlt": 0.0})
+        bucket = merged.setdefault(mk, {"bezahlt": 0.0, "cbp_beantragt": 0.0, "cbp_bezahlt": 0.0,
+                                         "entries": set(), "materialien": set(), "lieferanten": set(),
+                                         "liquidation_status": set(), "liquidation_date": set()})
         bucket["bezahlt"] += vals["bezahlt"]
         bucket["cbp_beantragt"] += vals["cbp_beantragt"]
         bucket["cbp_bezahlt"] += vals["cbp_bezahlt"]
+        bucket["entries"] |= vals.get("entries") or set()
+        bucket["materialien"] |= vals.get("materialien") or set()
+        bucket["lieferanten"] |= vals.get("lieferanten") or set()
+        bucket["liquidation_status"] |= vals.get("liquidation_status") or set()
+        bucket["liquidation_date"] |= vals.get("liquidation_date") or set()
 
     out = []
     sum_bezahlt = sum_offen = sum_ifrs = 0.0
-    counts = {"offen": 0, "teilweise": 0, "vollstaendig": 0}
+    counts = {"offen": 0, "teilweise": 0, "vollstaendig": 0,
+              "nicht_erstattungsfaehig": 0, "nicht_konfiguriert": 0}
     for (ym, idx, k_nr), vals in merged.items():
         if kunden_nr and k_nr != kunden_nr:
             continue
         bezahlt = round(vals["bezahlt"], 2)
         if not bezahlt:
             continue
-        owner_type = owner_lookup.get((idx, k_nr), "cbp")
         ab = abgleich_lookup.get((ym, idx, k_nr), {})
         kunde_status = ab.get("kunde_status") or "offen"
         kunde_betrag = ab.get("kunde_betrag") or 0.0
 
-        cbp_recovered = vals["cbp_beantragt"] if owner_type in ("cbp", "beide") else 0.0
-        kunde_recovered = kunde_betrag if (
-            owner_type in ("kunde", "beide") and kunde_status in ("beantragt", "verrechnet")) else 0.0
-        recovered = min(bezahlt, round(cbp_recovered + kunde_recovered, 2))
-        offen_betrag = round(max(0.0, bezahlt - recovered), 2)
+        # G-206 (2026-11-19, Nutzer-Wunsch "6 konkrete Fragen beantworten"):
+        # wer DARF erstatten (CBP oder Kunde, und welche(r) Kunde(n)) kommt
+        # jetzt aus der HTSUS-Konfiguration (erstattung_map), nicht mehr
+        # aus der alten tariff_cbp_kunde_config. cfg is None bedeutet: der
+        # HTS-Code ist (noch) gar nicht in der HTSUS-Konfiguration erfasst
+        # (z. B. ein ganz neuer, dynamisch vergebener Code) - eigener
+        # Status "nicht_konfiguriert", damit das als Luecke auffaellt statt
+        # stillschweigend als "cbp" angenommen zu werden.
+        cfg = erstattung_map.get(idx)
+        erstattungsfaehig = cfg["erstattungsfaehig"] if cfg else None
+        erstattung_partei = cfg["erstattung_partei"] if cfg else "cbp"
+        erstattung_kunden = cfg["erstattung_kunden"] if cfg else []
+        kunde_in_konfiguration = any(k["kunden_nr"] == k_nr for k in erstattung_kunden)
 
-        if offen_betrag <= 0.01:
-            status_gesamt = "vollstaendig"
-        elif recovered > 0:
-            status_gesamt = "teilweise"
+        cbp_recovered = vals["cbp_beantragt"] if erstattung_partei == "cbp" else 0.0
+        # Kunden-Erstattung zaehlt nur, wenn DIESER Kunde auch tatsaechlich
+        # in der konfigurierten Kundenliste fuer diesen HTS-Code steht -
+        # sonst waere "bereits erstattet" irrefuehrend (Kunde/HTS-Code
+        # passen dann nicht zusammen, siehe "kunde_in_konfiguration" unten).
+        kunde_recovered = kunde_betrag if (
+            erstattung_partei == "kunde" and kunde_in_konfiguration
+            and kunde_status in ("beantragt", "verrechnet")) else 0.0
+        recovered = min(bezahlt, round(cbp_recovered + kunde_recovered, 2))
+
+        if cfg is None:
+            status_gesamt = "nicht_konfiguriert"
+            offen_betrag = round(max(0.0, bezahlt - recovered), 2)
+        elif erstattungsfaehig is False:
+            # Laut HTSUS-Konfiguration generell nicht erstattungsfaehig -
+            # das ist keine "Luecke", sondern endgueltig nicht erstattbarer
+            # Zoll (Frage 4/5 betreffen das bewusst NICHT).
+            status_gesamt = "nicht_erstattungsfaehig"
+            offen_betrag = 0.0
         else:
-            status_gesamt = "offen"
+            offen_betrag = round(max(0.0, bezahlt - recovered), 2)
+            if offen_betrag <= 0.01:
+                status_gesamt = "vollstaendig"
+            elif recovered > 0:
+                status_gesamt = "teilweise"
+            else:
+                status_gesamt = "offen"
         counts[status_gesamt] += 1
 
         vertrag = ab.get("vertrag_unterschrieben", False)
@@ -5261,7 +5745,11 @@ def get_monatsabgleich_report(conn, kunden_nr=None, year_month_von=None, year_mo
         sum_offen += offen_betrag
         sum_ifrs += ifrs_accrual
 
-        if nur_offen and status_gesamt == "vollstaendig":
+        # G-206: "nur offene/teilweise Posten" filtert jetzt konsequent auf
+        # genau diese zwei Status - vollstaendig ERLEDIGT ebenso raus wie
+        # nicht_erstattungsfaehig (nie erstattbar) und nicht_konfiguriert
+        # (kein Status zum Thema "offen"/"teilweise").
+        if nur_offen and status_gesamt not in ("offen", "teilweise"):
             continue
 
         out.append({
@@ -5271,8 +5759,26 @@ def get_monatsabgleich_report(conn, kunden_nr=None, year_month_von=None, year_mo
             "kunden_nr": k_nr,
             "kundenname": (by_key.get(k_nr) or {}).get("gruppenname") or namen.get(k_nr)
             or _UNBEKANNT_LABELS.get(k_nr, ""),
-            "owner_type": owner_type,
+            # G-206: ersetzt "owner_type" (alte tariff_cbp_kunde_config) -
+            # erstattung_partei/erstattungsfaehig/erstattung_kunden kommen
+            # jetzt aus der HTSUS-Konfiguration (Frage 2+3+5).
+            "erstattung_partei": erstattung_partei,
+            "erstattungsfaehig": erstattungsfaehig,
+            "erstattung_kunden": erstattung_kunden,
+            "kunde_in_konfiguration": kunde_in_konfiguration,
             "bezahlt": bezahlt,
+            # G-205 (2026-11-19, Nutzer-Wunsch "anhand Entry-Nummer Material
+            # und Lieferant feststellen"): je Report-Zeile (Monat+Tarif+
+            # Kunde) alle beteiligten Entry-Nummern/Materialien/Lieferanten,
+            # sortiert, auf 12 Eintraege gedeckelt (Anzeige im Frontend).
+            "entry_nummern": sorted(vals["entries"])[:12],
+            "materialien": sorted(vals["materialien"])[:12],
+            "lieferanten": sorted(vals["lieferanten"])[:12],
+            # G-211 (2026-11-20, Nutzer-Wunsch "Liquidation Status/Date auch
+            # im Verrechnungs-Report"): wie materialien/lieferanten oben -
+            # ggf. mehrere unterschiedliche Werte je zusammengefasster Zeile.
+            "liquidation_status": sorted(vals["liquidation_status"])[:12],
+            "liquidation_date": sorted(vals["liquidation_date"])[:12],
             "cbp_beantragt_betrag": round(vals["cbp_beantragt"], 2),
             "cbp_bezahlt_betrag": round(vals["cbp_bezahlt"], 2),
             "kunde_status": kunde_status,
@@ -5302,6 +5808,8 @@ def get_monatsabgleich_report(conn, kunden_nr=None, year_month_von=None, year_mo
         "anzahl_offen": counts["offen"],
         "anzahl_teilweise": counts["teilweise"],
         "anzahl_vollstaendig": counts["vollstaendig"],
+        "anzahl_nicht_erstattungsfaehig": counts["nicht_erstattungsfaehig"],
+        "anzahl_nicht_konfiguriert": counts["nicht_konfiguriert"],
     }
     return {"rows": out, "summary": summary}
 
@@ -5792,6 +6300,194 @@ def _entry_no_bare(s):
     return bare or None
 
 
+# G-219 (2026-11-23, Nutzer-Fund anhand des offiziellen CBP Form 7501 fuer
+# Entry U52-1657223-5): cbp_report_lines (ES-003-Excel-Import) zeigte fuer
+# diesen Entry nur 17.633,32 USD Zollbetrag, das vom Nutzer vorgelegte PDF
+# (CBP Form 7501, identisch mit der eigenen PDF-Auswertung in entries/
+# entry_lines) weist 141.752,26 USD aus - Faktor 8,04x zu niedrig, auf allen
+# Tarifzeilen des Entries konsistent. Stichprobenvergleich gegen eine vom
+# Nutzer unabhaengig gepflegte Dachser-Liste (435 Entries) ergab: der eigene
+# PDF-Import (entries/entry_lines, direkt aus den CBP-Form-7501-PDFs
+# geparst, mit eingebautem Summen-Check) stimmt bei 296 von 400 vergleichbaren
+# Entries exakt, beim Rest nur um Cent-Rundung - waehrend cbp_report_lines
+# bei rund 60% der Entries deutlich abweicht (aehnliches Muster wie das in
+# G-208 fuer tariff_db_import dokumentierte Excel-Komma-/Rundungsproblem).
+#
+# G-219-Erweiterung (2026-11-23, nach genauerer Pruefung grosser
+# Mehrpositions-Entries): eine reine Zeilen-fuer-Zeilen-Korrektur (Entry +
+# Zeilen-Nr. + HTS-Code) reicht NICHT aus. Beispiel Entry U52-1653808-7:
+# wahrer Zollbetrag (PDF, Box 41) = 64.993,26 USD, cbp_report_lines (Excel)
+# nur 28.789,66 USD - die GESAMTE Tarifkategorie '9903.01.25' (10%
+# Zusatzzoll) fehlt im Excel-Import komplett (keine einzelne falsche Zeile,
+# sondern eine fehlende). Grund: die PDF-Zeilen-Nummern (entry_lines.
+# line_no) fehlen bei Mehrseiten-Entries haeufig (Seitenumbruch-Artefakt im
+# PDF-Parser) und lassen sich daher nicht zuverlaessig 1:1 auf die Excel-
+# Zeilennummern abbilden. Hochgerechnet auf alle 405 per PDF geprueften
+# Entries: 7.316.466,76 USD wahrer Zollbetrag vs. 5.668.695,36 USD in
+# cbp_report_lines, Luecke 1.647.771,40 USD - eine reine Zeilen-Korrektur
+# schliesst davon nur rund 186.000 USD. Nutzer-Entscheidung auf Rueckfrage
+# (2026-11-23): vollstaendiger Rebuild pro Entry statt nur Zeilen-Patch.
+#
+# Neuer Ansatz: _build_pdf_duty_hts_index() aggregiert PRO (Entry, HTS-
+# Ziffern) die PDF-Zollsumme UEBER ALLE Zeilen des Entries (die urspruengliche
+# PDF-Zeilen-Nr. spielt keine Rolle mehr). _apply_pdf_duty_rebuild() wendet
+# das dann auf die bereits aus cbp_report_lines geladenen Zeilen an: fuer
+# jede (Entry, HTS)-Kombination mit vorhandenen Zeilen werden deren Betraege
+# PROPORTIONAL auf die PDF-Summe skaliert (behaelt die Aufteilung zwischen
+# einzelnen Positionen/Haus-BOLs bei); fehlt die Kombination in
+# cbp_report_lines komplett, wird eine synthetische Zeile ergaenzt.
+#
+# Analog zu G-208 ("die zwei Reports sollen uebereinstimmen") - diesmal
+# umgekehrt: die PDF-Daten sind die verlaesslichere Quelle, cbp_report_lines
+# wird dort korrigiert/ergaenzt, wo ein Entry einen bestaetigten PDF-Summen-
+# Check hat (entries.duty_check_status='ok' - Summe aller Einzelzeilen
+# stimmt mit dem auf dem PDF ausgewiesenen Gesamtbetrag, Box 41/44, exakt
+# ueberein); ein einzelner 'mismatch'-Entry bleibt unveraendert bei
+# cbp_report_lines. Gemeinsam genutzt von _scan_cbp_report_lines_zellen()
+# (Verrechnungs-Report), _report_gesamt_filtered_rows() (Report-Gesamt) und
+# den Details-CBP-Funktionen (list_cbp_report_lines/sum_cbp_report_lines_duty/
+# get_cbp_report_lines_monthly_summary), damit alle drei Reports konsistent
+# denselben korrigierten/ergaenzten Betrag zeigen. get_finance_overview()
+# ("Report for Finance") bleibt bewusst UNVERAENDERT - der zeigt PDF- und
+# CBP-Report-Wert absichtlich nebeneinander zum Abgleich, keine Korrektur
+# noetig.
+def _build_pdf_duty_hts_index(conn):
+    """Liefert (index, hts_display):
+    index = {Entry-Nr. (bare): {HTS-Ziffern: Zollbetrag-Summe}} - aggregiert
+    UEBER ALLE Zeilen des Entries (nicht je PDF-Zeilen-Nr., siehe Modul-
+    Kommentar oben), NUR aus entry_lines-Zeilen eines Entries mit
+    bestaetigtem PDF-Summen-Check (duty_check_status='ok').
+    hts_display = {HTS-Ziffern: Original-HTS-String (mit Punkten)} - fuer
+    die Anzeige-Spalte einer synthetischen Zeile."""
+    rows = conn.execute(
+        "SELECT e.filer_code_entry_no, el.htsus_no, el.duty_amount "
+        "FROM entry_lines el JOIN entries e ON e.id = el.entry_id "
+        "WHERE e.duty_check_status = 'ok' "
+        "AND (e.document_type IS NULL OR e.document_type != 'bill') "
+        "AND el.htsus_no IS NOT NULL AND el.htsus_no NOT IN ('MPF', 'HMF') "
+        "AND el.duty_amount IS NOT NULL AND el.duty_amount != ''"
+    ).fetchall()
+    index = {}
+    hts_display = {}
+    for filer_no, htsus_no, duty_amount in rows:
+        bare = _entry_no_bare(filer_no)
+        digits = _hts_digits(htsus_no)
+        if not bare or not digits:
+            continue
+        try:
+            amount = float(str(duty_amount).replace(",", "").strip())
+        except (TypeError, ValueError):
+            continue
+        bucket = index.setdefault(bare, {})
+        bucket[digits] = bucket.get(digits, 0.0) + amount
+        hts_display.setdefault(digits, htsus_no)
+    return index, hts_display
+
+
+def _apply_pdf_duty_rebuild(rows, pdf_hts_index, hts_display, hts_code_filter=None):
+    """Wendet den in _build_pdf_duty_hts_index() gebauten PDF-Index auf eine
+    bereits aus cbp_report_lines geladene Zeilenliste (Liste von dicts mit
+    mind. den Schluesseln 'entry_summary_number', 'hts_number_full',
+    'line_tariff_duty_amount') an - siehe Modul-Kommentar oben bei
+    _build_pdf_duty_hts_index().
+
+    Pro (Entry, HTS-Ziffern) mit PDF-Ueberdeckung:
+    - Gibt es bereits Zeilen dafuer, werden deren Zollbetraege PROPORTIONAL
+      auf die PDF-Summe skaliert (Aufteilung zwischen Positionen/Haus-BOLs
+      bleibt erhalten).
+    - Fehlt die Kombination in cbp_report_lines komplett (haeufigster
+      Befund bei grossen Entries, siehe oben), wird eine synthetische Zeile
+      angehaengt (Klon der uebrigen Metadaten einer vorhandenen Zeile
+      desselben Entries; Waren-Wert/HMF/MPF werden auf 0 gesetzt, da diese
+      Werte fuer die fehlende Zeile nicht vorliegen und sonst vom
+      Klon-Vorbild falsch doppelt gezaehlt wuerden).
+
+    `rows` wird IN PLACE erweitert (und zurueckgegeben). `hts_code_filter`:
+    filtert die aufrufende Funktion selbst nach HTS-Code (LIKE '%...%'),
+    wird hier dieselbe Teilstring-Pruefung angewendet, damit eine gefilterte
+    Ansicht keine synthetische Zeile fuer eine eigentlich ausgefilterte
+    Tarifkategorie zeigt."""
+    by_entry = {}
+    for row in rows:
+        bare = _entry_no_bare(row.get("entry_summary_number"))
+        if bare:
+            by_entry.setdefault(bare, []).append(row)
+
+    needle = (hts_code_filter or "").strip().upper()
+    extra_rows = []
+    for bare, entry_rows in by_entry.items():
+        hts_totals = pdf_hts_index.get(bare)
+        if not hts_totals:
+            continue
+        # WICHTIG: cbp_report_lines enthaelt je echter Position (Entry +
+        # Zeile + Ordinal) eine Dublette PRO Haus-BOL (siehe G-44-Kommentar
+        # am UNIQUE-Constraint von cbp_report_lines oben im Modul) - fuer
+        # die Skalierung darf NICHT die rohe Summe ALLER Zeilen je HTS-Code
+        # verwendet werden (das wuerde den Nenner um den Dubletten-Faktor zu
+        # hoch ansetzen und jede Zeile faelschlich um denselben Faktor zu
+        # stark herunterskalieren - 2026-11-23 live beobachtet: Faktor 5
+        # Haus-BOL-Dubletten fuehrten zu einer Herunterskalierung auf 1/5
+        # des korrekten Betrags). Stattdessen wird je (Zeile, Ordinal) -
+        # also je echter Position - zuerst MAX() gebildet (identisch zum
+        # Dedup-Muster in _scan_cbp_report_lines_zellen() u.a.), erst DANACH
+        # ueber die Positionen je HTS-Code summiert.
+        dedup_by_pos = {}
+        for row in entry_rows:
+            pos_key = (row.get("entry_summary_line_number"), row.get("tariff_ordinal_number"))
+            try:
+                d = float(row.get("line_tariff_duty_amount") or 0.0)
+            except (TypeError, ValueError):
+                d = 0.0
+            if pos_key not in dedup_by_pos or d > dedup_by_pos[pos_key]:
+                dedup_by_pos[pos_key] = d
+        by_hts = {}
+        for row in entry_rows:
+            digits = _hts_digits(row.get("hts_number_full"))
+            if digits:
+                by_hts.setdefault(digits, []).append(row)
+
+        synthetic_ordinal = 9000  # je Entry eindeutig, damit mehrere
+        # fehlende Tarifkategorien desselben Entries nicht im (entry,line,
+        # ordinal)-Dedup-Schluessel der aufrufenden Funktionen kollidieren.
+        for digits, target in hts_totals.items():
+            group = by_hts.get(digits)
+            if group:
+                pos_keys_in_group = {
+                    (row.get("entry_summary_line_number"), row.get("tariff_ordinal_number"))
+                    for row in group
+                }
+                existing_total = sum(dedup_by_pos.get(k, 0.0) for k in pos_keys_in_group)
+                if existing_total:
+                    scale = target / existing_total
+                    for row in group:
+                        try:
+                            cur = float(row.get("line_tariff_duty_amount") or 0.0)
+                        except (TypeError, ValueError):
+                            cur = 0.0
+                        row["line_tariff_duty_amount"] = cur * scale
+                elif target:
+                    group[0]["line_tariff_duty_amount"] = target
+            elif target:
+                raw_hts = hts_display.get(digits, digits)
+                if needle and needle not in raw_hts.upper():
+                    continue
+                template = entry_rows[0]
+                synth = dict(template)
+                synth["hts_number_full"] = raw_hts
+                synth["line_tariff_duty_amount"] = target
+                for zero_field in ("line_tariff_goods_value_amount", "line_hmf_amount", "line_mpf_amount"):
+                    if zero_field in synth:
+                        synth[zero_field] = 0.0
+                if "entry_summary_line_number" in synth:
+                    synth["entry_summary_line_number"] = "PDF"
+                if "tariff_ordinal_number" in synth:
+                    synth["tariff_ordinal_number"] = synthetic_ordinal
+                    synthetic_ordinal += 1
+                extra_rows.append(synth)
+    rows.extend(extra_rows)
+    return rows
+
+
 def _cbp_report_cell_to_str(v):
     if v is None:
         return None
@@ -5920,6 +6616,164 @@ def list_cbp_report_imports(conn, limit=50):
     cur = conn.execute(
         "SELECT id, file_name, file_size, imported_at, status, detail, "
         "rows_total, rows_new, entries_total, uploaded_by FROM cbp_report_imports "
+        "ORDER BY id DESC LIMIT ?", (limit,))
+    cols = [d[0] for d in cur.description]
+    return [dict(zip(cols, row)) for row in cur.fetchall()]
+
+
+# G-210 (2026-11-20, Nutzer-Wunsch "Excel-Datei in Details-CBP inkl. Status
+# importieren - beantragte CBP-Vorgaenge, die vom CBP-Portal erstattet
+# werden"): Import des CBP-Portal-Exports "ES-003 Entry Summary Line Tariff
+# Details with Liquidation" (Blatt "Main Report", 30 Spalten - eine STRIKTE
+# TEILMENGE der cbp_report_lines-Spalten, siehe Pruefung waehrend der
+# Umsetzung: fehlt u.a. claim_status/manufacturer_name/etc., bringt aber
+# zwei NEUE Felder "Liquidation Status"/"Liquidation Date" mit, die der
+# Haupt-CBP-Report nicht enthaelt).
+#
+# Anders als import_cbp_report_from_excel() (INSERT OR REPLACE mit allen
+# Spalten der Zeile) darf dieser Import NUR die beiden Liquidation-Spalten
+# per UPDATE setzen - ein INSERT OR REPLACE mit dieser Datei als alleiniger
+# Quelle wuerde auf jeder betroffenen Zeile alle nicht in dieser Datei
+# enthaltenen Felder (claim_status, manufacturer_name, Betraege, ...) auf
+# NULL zuruecksetzen und damit bereits importierte CBP-Report-Daten
+# zerstoeren.
+#
+# Schluessel zum Abgleich: (entry_summary_number, entry_summary_line_number,
+# tariff_ordinal_number) - bewusst OHNE house_bol_number (im UNIQUE-
+# Constraint von cbp_report_lines enthalten, aber in dieser Datei nicht
+# vorhanden): Liquidation Status/Date sind wie der Zollbetrag Positions-,
+# nicht BOL-Werte (siehe Kommentar am UNIQUE-Constraint oben) - ein UPDATE
+# ohne house_bol_number in der WHERE-Klausel setzt daher konsistent ALLE
+# ggf. mehrfachen House-BOL-Zeilen derselben Position auf denselben Wert,
+# was fachlich korrekt ist.
+_CBP_LIQUIDATION_COLUMN_MAP = {
+    "entrysummarynumber":        "entry_summary_number",
+    "entrysummarylinenumber":    "entry_summary_line_number",
+    "tariffordinalnumber":       "tariff_ordinal_number",
+    "liquidationstatus":         "liquidation_status",
+    "liquidationdate":           "liquidation_date",
+}
+
+
+def import_cbp_liquidation_from_excel(conn, xlsx_bytes, file_name, sheet_name=None,
+                                       max_header_scan_rows=3, uploaded_by=""):
+    """Importiert Liquidation Status/Date aus dem CBP-Portal-Export
+    ("ES-003 Entry Summary Line Tariff Details with Liquidation") und
+    aktualisiert NUR diese beiden Spalten auf den passenden, bereits
+    vorhandenen cbp_report_lines-Zeilen (Schluessel: Entry-Nr./Line-Nr./
+    Ordinal-Nr.) - siehe Modul-Kommentar oben, warum kein INSERT OR
+    REPLACE verwendet wird.
+
+    Zeilen, zu denen (noch) keine passende cbp_report_lines-Zeile
+    existiert (z.B. weil der Haupt-CBP-Report diese Position noch nicht
+    enthaelt), werden gezaehlt (rows_not_found) statt verworfen zu werden,
+    damit der Nutzer das Ergebnis diagnostisch einsehen kann - es wird
+    dafuer absichtlich KEINE neue Zeile angelegt (cbp_report_lines haette
+    dann nur die 5 Schluessel-/Liquidation-Felder und wuerde wie eine
+    vollstaendig importierte Position aussehen).
+
+    Gibt ein Diagnose-Dict zurueck (rows_total, rows_matched,
+    rows_not_found, distinct_entries, sheet, header_row)."""
+    import io as _io
+    import openpyxl as _openpyxl
+
+    def _norm(s):
+        return re.sub(r"[^a-z0-9]", "", str(s or "").lower())
+
+    wb = _openpyxl.load_workbook(_io.BytesIO(xlsx_bytes), read_only=True, data_only=True)
+    ws = wb[sheet_name] if sheet_name else wb[wb.sheetnames[0]]
+
+    header_row_idx = None
+    col_map = {}
+    for row_idx, row in enumerate(
+        ws.iter_rows(min_row=1, max_row=max_header_scan_rows, values_only=True), start=1
+    ):
+        candidate_map = {}
+        for col_idx, val in enumerate(row or ()):
+            if not val:
+                continue
+            norm_val = _norm(val)
+            field = _CBP_LIQUIDATION_COLUMN_MAP.get(norm_val)
+            if field and field not in candidate_map:
+                candidate_map[field] = col_idx
+        if {"entry_summary_number", "entry_summary_line_number",
+            "tariff_ordinal_number", "liquidation_status"} <= set(candidate_map):
+            header_row_idx = row_idx
+            col_map = candidate_map
+            break
+
+    if header_row_idx is None:
+        raise ValueError(
+            "Konnte die Spalten 'Entry Summary Number', 'Entry Summary Line "
+            "Number', 'Tariff Ordinal Number' und 'Liquidation Status' in "
+            f"den ersten {max_header_scan_rows} Zeile(n) des Tabellenblatts "
+            "nicht finden. Bitte den unveraenderten Export (Blatt 'Main "
+            "Report' o.ae. mit Liquidation-Spalten) hochladen."
+        )
+
+    rows_total = 0
+    rows_matched = 0
+    rows_not_found = 0
+    entries_seen = set()
+    imported_at = datetime.utcnow().isoformat()
+    cur = conn.cursor()
+    for row in ws.iter_rows(min_row=header_row_idx + 1, values_only=True):
+        if row is None or all(v is None for v in row):
+            continue
+        rows_total += 1
+
+        def _cell(field):
+            col_idx = col_map.get(field)
+            if col_idx is None or col_idx >= len(row):
+                return None
+            return row[col_idx]
+
+        entry_no = _cbp_report_cell_to_str(_cell("entry_summary_number"))
+        line_no = _cbp_report_cell_to_num(_cell("entry_summary_line_number"))
+        ordinal_no = _cbp_report_cell_to_num(_cell("tariff_ordinal_number"))
+        if not entry_no or line_no is None or ordinal_no is None:
+            continue
+        entries_seen.add(entry_no)
+        liq_status = _cbp_report_cell_to_str(_cell("liquidation_status"))
+        liq_date = _cbp_report_cell_to_str(_cell("liquidation_date"))
+
+        cur.execute(
+            "UPDATE cbp_report_lines SET liquidation_status = ?, liquidation_date = ? "
+            "WHERE entry_summary_number = ? AND entry_summary_line_number = ? "
+            "AND tariff_ordinal_number = ?",
+            (liq_status, liq_date, entry_no, line_no, ordinal_no),
+        )
+        if cur.rowcount > 0:
+            rows_matched += 1
+        else:
+            rows_not_found += 1
+    conn.commit()
+
+    result = {
+        "sheet": ws.title,
+        "header_row": header_row_idx,
+        "rows_total": rows_total,
+        "rows_matched": rows_matched,
+        "rows_not_found": rows_not_found,
+        "distinct_entries": len(entries_seen),
+    }
+    conn.execute(
+        "INSERT INTO cbp_liquidation_imports "
+        "(file_name, file_size, imported_at, status, detail, rows_total, rows_matched, rows_not_found, uploaded_by) "
+        "VALUES (?, ?, ?, 'imported', ?, ?, ?, ?, ?)",
+        (file_name, len(xlsx_bytes), imported_at,
+         f"{rows_matched} von {rows_total} Zeile(n) zugeordnet, {rows_not_found} ohne passende CBP-Report-Position, "
+         f"{len(entries_seen)} Entry Summaries",
+         rows_total, rows_matched, rows_not_found, uploaded_by),
+    )
+    conn.commit()
+    return result
+
+
+def list_cbp_liquidation_imports(conn, limit=50):
+    cur = conn.execute(
+        "SELECT id, file_name, file_size, imported_at, status, detail, "
+        "rows_total, rows_matched, rows_not_found, uploaded_by FROM cbp_liquidation_imports "
         "ORDER BY id DESC LIMIT ?", (limit,))
     cols = [d[0] for d in cur.description]
     return [dict(zip(cols, row)) for row in cur.fetchall()]
@@ -6215,7 +7069,13 @@ def list_cbp_report_lines(conn, entry_summary_number=None, search="", limit=500,
     """Positions-Detailliste des CBP-Reports - fuer eine einzelne Entry-Nr.
     (Drill-down aus der Finance-Uebersicht) oder, mit `search`/den Spalten-
     Filtern, als durchsuchbare Gesamtliste (analog zu den anderen
-    Stammdaten-Listen)."""
+    Stammdaten-Listen).
+
+    G-219: line_tariff_duty_amount wird je Zeile durch den validierten
+    PDF-Zollbetrag ersetzt/ergaenzt, wo vorhanden - inkl. zusaetzlicher
+    synthetischer Zeilen fuer im Excel-Import komplett fehlende
+    Tarifkategorien (siehe Kommentar bei _build_pdf_duty_hts_index() und
+    _apply_pdf_duty_rebuild())."""
     where_sql, params = _cbp_report_lines_where(
         entry_summary_number, search, entry_nr, entry_datum, hts_code, status)
     cur = conn.execute(
@@ -6225,7 +7085,10 @@ def list_cbp_report_lines(conn, entry_summary_number=None, search="", limit=500,
         params + [limit, offset],
     )
     cols = [d[0] for d in cur.description]
-    return [dict(zip(cols, row)) for row in cur.fetchall()]
+    rows = [dict(zip(cols, row)) for row in cur.fetchall()]
+    pdf_hts_index, pdf_hts_display = _build_pdf_duty_hts_index(conn)
+    _apply_pdf_duty_rebuild(rows, pdf_hts_index, pdf_hts_display, hts_code_filter=hts_code)
+    return rows
 
 
 def count_cbp_report_lines(conn, entry_summary_number=None, search="",
@@ -6242,11 +7105,23 @@ def sum_cbp_report_lines_duty(conn, entry_summary_number=None, search="",
                                entry_nr="", entry_datum="", hts_code="", status=""):
     """Summe von line_tariff_duty_amount (Zollbetrag) ueber ALLE Zeilen, die
     den aktuellen Filtern entsprechen (nicht nur die aktuelle Seite) - fuer
-    die Summenanzeige in der Filterzeile (G-158)."""
+    die Summenanzeige in der Filterzeile (G-158).
+
+    G-219: je Zeile wird, wo vorhanden, der validierte PDF-Zollbetrag statt
+    des cbp_report_lines-Werts summiert, inkl. synthetischer Zeilen fuer im
+    Excel-Import komplett fehlende Tarifkategorien (siehe Kommentar bei
+    _build_pdf_duty_hts_index() und _apply_pdf_duty_rebuild()) - daher
+    Python-Summe statt SQL SUM()."""
     where_sql, params = _cbp_report_lines_where(
         entry_summary_number, search, entry_nr, entry_datum, hts_code, status)
-    cur = conn.execute(f"SELECT SUM(line_tariff_duty_amount) FROM cbp_report_lines {where_sql}", params)
-    return cur.fetchone()[0] or 0.0
+    cols = ["entry_summary_number", "entry_summary_line_number", "tariff_ordinal_number",
+            "hts_number_full", "line_tariff_duty_amount"]
+    raw_rows = conn.execute(
+        f"SELECT {', '.join(cols)} FROM cbp_report_lines {where_sql}", params).fetchall()
+    rows = [dict(zip(cols, r)) for r in raw_rows]
+    pdf_hts_index, pdf_hts_display = _build_pdf_duty_hts_index(conn)
+    _apply_pdf_duty_rebuild(rows, pdf_hts_index, pdf_hts_display, hts_code_filter=hts_code)
+    return sum(row["line_tariff_duty_amount"] or 0.0 for row in rows)
 
 
 def sum_cbp_report_lines_goods_value(conn, entry_summary_number=None, search="",
@@ -6314,37 +7189,68 @@ def get_cbp_report_lines_monthly_summary(conn, entry_summary_number=None, search
     "duty_total": ..., "hmf_total": ..., "mpf_total": ...}, ...] - ein Eintrag je
     Monat (nach entry_date), neueste zuerst, ueber alle Zeilen, die den
     aktuellen Filtern entsprechen (nicht nur die aktuelle Seite - analog zu
-    sum_cbp_report_lines_duty())."""
+    sum_cbp_report_lines_duty()).
+
+    G-219 (2026-11-23): vormals eine reine SQL-Abfrage (SUM() je Monat ueber
+    eine dedupliziere Subquery) - jetzt wie get_report_gesamt_monthly_
+    summary() in Python, damit der validierte PDF-Zollbetrag pro Entry+HTS
+    (siehe _build_pdf_duty_hts_index()/_apply_pdf_duty_rebuild(), inkl.
+    synthetischer Zeilen fuer komplett fehlende Tarifkategorien) VOR der
+    Dedup/Summierung je Zeile greifen kann (in SQL nicht ohne weiteres
+    abbildbar)."""
     where_sql, params = _cbp_report_lines_where(
         entry_summary_number, search, entry_nr, entry_datum, hts_code, status)
-    rows = conn.execute(
-        "SELECT substr(entry_date, 1, 7) AS ym, "
-        "SUM(line_tariff_goods_value_amount), SUM(line_tariff_duty_amount), "
-        "SUM(line_hmf_amount), SUM(line_mpf_amount), COUNT(*) "
-        "FROM ("
-        "  SELECT entry_summary_number, entry_summary_line_number, tariff_ordinal_number,"
-        "         MIN(entry_date) AS entry_date,"
-        "         MAX(line_tariff_goods_value_amount) AS line_tariff_goods_value_amount,"
-        "         MAX(line_tariff_duty_amount) AS line_tariff_duty_amount,"
-        "         MAX(line_hmf_amount) AS line_hmf_amount,"
-        "         MAX(line_mpf_amount) AS line_mpf_amount "
-        f"  FROM cbp_report_lines {where_sql}"
-        "  GROUP BY entry_summary_number, entry_summary_line_number, tariff_ordinal_number"
-        ") dedup "
-        "GROUP BY ym ORDER BY ym DESC",
-        params,
-    ).fetchall()
-    return [
-        {
-            "year_month":        ym or "–",
-            "goods_value_total": gv or 0.0,
-            "duty_total":        duty or 0.0,
-            "hmf_total":         hmf or 0.0,
-            "mpf_total":         mpf or 0.0,
-            "lines_count":       cnt,
-        }
-        for ym, gv, duty, hmf, mpf, cnt in rows
-    ]
+    cbp_cols = ["entry_summary_number", "entry_summary_line_number", "tariff_ordinal_number",
+                "entry_date", "hts_number_full", "line_tariff_goods_value_amount",
+                "line_tariff_duty_amount", "line_hmf_amount", "line_mpf_amount"]
+    raw_rows = conn.execute(
+        f"SELECT {', '.join(cbp_cols)} FROM cbp_report_lines {where_sql}", params).fetchall()
+    rows = [dict(zip(cbp_cols, r)) for r in raw_rows]
+    pdf_hts_index, pdf_hts_display = _build_pdf_duty_hts_index(conn)
+    _apply_pdf_duty_rebuild(rows, pdf_hts_index, pdf_hts_display, hts_code_filter=hts_code)
+
+    dedup = {}
+    for row in rows:
+        entry_no = row["entry_summary_number"]
+        line_no = row["entry_summary_line_number"]
+        ordinal = row["tariff_ordinal_number"]
+        entry_date = row["entry_date"]
+        goods_value = row["line_tariff_goods_value_amount"]
+        duty = row["line_tariff_duty_amount"]
+        hmf = row["line_hmf_amount"]
+        mpf = row["line_mpf_amount"]
+        key = (entry_no, line_no, ordinal)
+        d = dedup.get(key)
+        if d is None:
+            dedup[key] = {
+                "entry_date": entry_date or "",
+                "goods_value": goods_value or 0.0,
+                "duty": duty or 0.0,
+                "hmf": hmf or 0.0,
+                "mpf": mpf or 0.0,
+            }
+        else:
+            if entry_date and (not d["entry_date"] or entry_date < d["entry_date"]):
+                d["entry_date"] = entry_date
+            d["goods_value"] = max(d["goods_value"], goods_value or 0.0)
+            d["duty"] = max(d["duty"], duty or 0.0)
+            d["hmf"] = max(d["hmf"], hmf or 0.0)
+            d["mpf"] = max(d["mpf"], mpf or 0.0)
+
+    by_month = {}
+    for d in dedup.values():
+        ym = (d["entry_date"] or "")[:7] or "–"
+        m = by_month.setdefault(ym, {
+            "year_month": ym, "goods_value_total": 0.0, "duty_total": 0.0,
+            "hmf_total": 0.0, "mpf_total": 0.0, "lines_count": 0,
+        })
+        m["goods_value_total"] += d["goods_value"]
+        m["duty_total"] += d["duty"]
+        m["hmf_total"] += d["hmf"]
+        m["mpf_total"] += d["mpf"]
+        m["lines_count"] += 1
+
+    return sorted(by_month.values(), key=lambda m: m["year_month"], reverse=True)
 
 
 # G-184 (2026-11-17, Nutzer-Wunsch: "Auf Basis CBP-Input Data Details erstelle
@@ -6473,7 +7379,21 @@ def _report_gesamt_build_index(conn):
         menge_by_einheit = {}
         wert_by_waehrung = {}
         daten = set()
-        for key in invkeys:
+        # G-225 (2026-11-24, Nutzer-Fund "kleiner Kunde zeigt grosse
+        # Zollbetraege"): invkeys ist ein set() - unsortiert iteriert haette
+        # die EINFUEGE-Reihenfolge von materialien/kunden unten von Python's
+        # (pro Prozess zufaelligem) String-Hash abgehangen. Bei einem Entry
+        # mit Material MEHRERER Kunden (konsolidierte Sendung) entschied das
+        # zufaellig, welcher Kunde in _scan_cbp_report_lines_zellen() als
+        # "erster Treffer" den GESAMTEN Zollbetrag der Zeile bekommt - bei
+        # jedem Orchestrator-Neustart potenziell ein anderer (bestaetigt an
+        # Entry U5216570957/U5216572516: Anderson Pack. und Mercury Marine
+        # tauschten die Betraege 126.613,00 / 55.640,50 zwischen Prozess-
+        # Laeufen). sorted() macht die Reihenfolge reproduzierbar - behebt
+        # NUR die Zufaelligkeit (Schritt 1/2), nicht die eigentliche Frage,
+        # wie der Betrag korrekt auf mehrere Kunden aufzuteilen waere
+        # (Schritt 2, noch zu klaeren).
+        for key in sorted(invkeys):
             for row in sales_by_vkey.get(key, []):
                 if row["matnr"]:
                     materialien.setdefault(row["matnr"], row["material_text"])
@@ -6631,6 +7551,17 @@ def _report_gesamt_filtered_rows(conn, entry_summary_number=None, search="",
     # G-190: Entry-Nr. (bare) -> Quelldatei(en) des eigenen PDF-Imports
     # (Dachser) - fuer die neue "PDF-Import"-Abgleich-Spalte.
     pdf_index = _report_gesamt_pdf_import_index(conn)
+    # G-219: validierte PDF-Zollbetraege pro Entry+HTS ueberschreiben/
+    # ergaenzen cbp_report_lines, wo verfuegbar (siehe Kommentar bei
+    # _build_pdf_duty_hts_index()/_apply_pdf_duty_rebuild(), inkl.
+    # synthetischer Zeilen fuer komplett fehlende Tarifkategorien) - wirkt
+    # hier automatisch auch fuer get_report_gesamt() und
+    # get_report_gesamt_monthly_summary() (beide nutzen diese Zeilenbasis).
+    # Muss VOR der Schleife unten laufen, damit auch eine neu ergaenzte
+    # synthetische Zeile durch dieselbe Material/Lieferant/Kunde-
+    # Anreicherung laeuft wie alle anderen Zeilen.
+    pdf_hts_index, pdf_hts_display = _build_pdf_duty_hts_index(conn)
+    _apply_pdf_duty_rebuild(rows, pdf_hts_index, pdf_hts_display, hts_code_filter=hts_code)
     # G-192: drei weitere, nur einmal pro Aufruf aufgebaute Indizes fuer die
     # neuen Extra-Spalten (siehe Modul-Kommentar oben bei
     # _report_gesamt_join_codes()).
@@ -6644,6 +7575,8 @@ def _report_gesamt_filtered_rows(conn, entry_summary_number=None, search="",
     kunde_material_index = _report_gesamt_kunde_material_index(conn)
     for row in rows:
         bare = _entry_no_bare(row.get("entry_summary_number"))
+        # G-219: Zollbetrag-Korrektur/-Ergaenzung ist bereits oben (vor
+        # dieser Schleife) ueber _apply_pdf_duty_rebuild() erfolgt.
         hit = index.get(bare) if bare else None
         row["materialien"] = _report_gesamt_join_labels(hit["materialien"]) if hit else "–"
         row["lieferanten"] = _report_gesamt_join_labels(hit["lieferanten"]) if hit else "–"

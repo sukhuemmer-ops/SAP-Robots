@@ -2551,6 +2551,7 @@ def batch_fbl5n_ar_aging(task: dict, payload: dict) -> dict:
                         sgtxt = str(it.get("ITEM_TEXT") or it.get("SGTXT") or "").strip()
 
                         kunnr_short = kunnr.lstrip("0")
+                        spgl = str(it.get("SP_GL_IND") or "").strip()
                         all_items.append({
                             "bukrs":         bukrs,
                             "kunnr":         kunnr,
@@ -2567,6 +2568,7 @@ def batch_fbl5n_ar_aging(task: dict, payload: dict) -> dict:
                             "wrbtr":         wrbtr,
                             "dmbtr":         wrbtr,
                             "sgtxt":         sgtxt,
+                            "spgl":          spgl,    # G-244: Sonder-GL-Kennzeichen (SP_GL_IND), '' = normaler Posten
                             "rebzg":         "",
                             "zuonr":         str(it.get("ALLOC_NMBR") or it.get("ZUONR") or "").strip(),
                             "xblnr":         str(it.get("REF_DOC_NO") or it.get("XBLNR") or "").strip(),
@@ -2586,8 +2588,9 @@ def batch_fbl5n_ar_aging(task: dict, payload: dict) -> dict:
                     if bapi_err <= 5:   # nur erste 5 Fehler loggen
                         log.warning("BAPI_AR_ACC_GETOPENITEMS %s/%s: %s", bukrs, kunnr, exc)
 
-            log.info("AR-Aging %s: %d Kunden OK, %d Fehler, %d Posten gesamt",
-                     bukrs, bapi_ok, bapi_err, len(all_items))
+            _spgl_count = sum(1 for _it in all_items if _it.get("bukrs") == bukrs and _it.get("spgl"))
+            log.info("AR-Aging %s: %d Kunden OK, %d Fehler, %d Posten gesamt (davon %d Sonder-GL-Posten)",
+                     bukrs, bapi_ok, bapi_err, len(all_items), _spgl_count)
 
     finally:
         conn.close()
@@ -2703,6 +2706,55 @@ def calc_ar_due_dates(task: dict, payload: dict) -> dict:
 # ---------------------------------------------------------------------------
 # SFTP / FTP – Datei-Synchronisation (extern → lokal)
 # ---------------------------------------------------------------------------
+
+# ---------------------------------------------------------------------------
+# AR-Overdue / Automatischer Export je Buchungskreis (G-247, 2026-11-26,
+# Nutzer-Wunsch nach dem SAP Import: "Exportieren in Excel ... je
+# Buchungskreis einzeln" + "ermoegliche mir den Pfad, wo der Export
+# automatisch stattfindet" + "erstelle mir ... einen Ordner 'Overdue_JJJJ-MM-TT'")
+# ---------------------------------------------------------------------------
+def ar_overdue_export_save(task: dict, payload: dict) -> dict:
+    """
+    Speichert eine im Browser (ExcelJS) erzeugte Customer-Overdue-Export-Datei
+    lokal auf der Festplatte des Worker-Rechners. Das Workbook selbst wird
+    bewusst weiterhin im Browser erzeugt (buildFullExcelBuffer() in
+    cockpit/customer-overdue.html) - identische Formatierung/Aggregation wie
+    der bisherige manuelle Export-Button -, denn der Browser kann keinen
+    beliebigen lokalen Dateisystempfad ansprechen. Der Worker uebernimmt daher
+    nur das Entgegennehmen (Base64) und Schreiben auf die Festplatte, einmal
+    je Buchungskreis, direkt im Anschluss an jeden SAP Import.
+    """
+    import base64
+
+    base_path   = str(payload.get("base_path", "")).strip()
+    folder      = str(payload.get("folder", "")).strip()
+    filename    = str(payload.get("filename", "")).strip()
+    content_b64 = payload.get("content_base64", "")
+
+    if not base_path:
+        raise ValueError("Kein Export-Verzeichnis konfiguriert")
+    if base_path.startswith("http://") or base_path.startswith("https://"):
+        raise ValueError(
+            "Export-Verzeichnis darf keine URL sein. Bitte einen Windows-Pfad "
+            "angeben (z.B. C:\\Daten\\CustomerOverdue-Export)."
+        )
+    if not filename:
+        raise ValueError("Kein Dateiname angegeben")
+    if not content_b64:
+        raise ValueError("Keine Datei-Daten erhalten")
+
+    target_dir = os.path.join(base_path, folder) if folder else base_path
+    os.makedirs(target_dir, exist_ok=True)
+
+    target_path = os.path.join(target_dir, filename)
+    raw = base64.b64decode(content_b64)
+    with open(target_path, "wb") as f:
+        f.write(raw)
+
+    log.info("AR-Overdue Auto-Export gespeichert: %s (%d Bytes)", target_path, len(raw))
+    return {"path": target_path, "bytes": len(raw)}
+
+
 def sftp_sync_handler(task: dict, payload: dict) -> dict:
     """
     Synchronisiert Dateien von einem SFTP- oder FTP-Server in ein lokales Verzeichnis.
@@ -7796,7 +7848,27 @@ def fb01_ifrs16_initial(task: dict, payload: dict) -> dict:
 
 def fb01_ifrs16_slb(task: dict, payload: dict) -> dict:
     """Bucht Sales-und-Leaseback (SLB) als Mehrzeilen-Dokument via BAPI_ACC_DOCUMENT_POST.
-    payload: bukrs, partner, period_date, reference, currency, lines=[{account,sh,text,amount}]
+    payload: bukrs, partner, period_date, reference, currency, lines=[{account,sh,text,amount}], dry_run
+
+    G-248 (2026-11-26, Nutzer-Wunsch "Buchung findet statt unter nur IFRS Ledger" +
+    "Buchung gegenueber Partner 0334 (Buchungskreis)"): diese Funktion existierte
+    bereits, hatte aber zwei Fehler, die eine korrekte Buchung verhindert haetten:
+      1. Es fehlte jede Ledger-Einschraenkung. Ohne sie bucht BAPI_ACC_DOCUMENT_POST
+         in BEIDE Ledger (lokal + IFRS) - auf diesem System (SEP) bestaetigt NICHT
+         per LEDGER_GRP (Feld existiert nicht in BAPIACHE09, RFC_INVALID_PARAMETER -
+         siehe bapi_ifrs16_interest()), sondern per ACC_PRINCIPLE='IFRS'.
+      2. Der Intercompany-Partner wurde ueber PART_PRCTR (Partner-Profitcenter)
+         statt ueber das tatsaechliche Trading-Partner-Feld TRADE_ID gesetzt - jetzt
+         als Top-Level-Payload-Key "TRADE_ID", den bapi_acc_document_post() bereits
+         automatisch auf jede ACCOUNTGL-Position ueberschreibt (siehe dort).
+
+    G-251 (2026-11-26, SAP-Fehler "[KI/235] Account 502050 requires an assignment
+    to a CO object"): bestimmte Sachkonten sind CO-relevant und benoetigen eine
+    Zuordnung zu einem Controlling-Objekt (Kostenstelle oder Profitcenter) auf
+    der jeweiligen Buchungszeile, sonst lehnt BAPI_ACC_DOCUMENT_CHECK/POST mit
+    [KI/235] ab. Die noetigen Werte stammen aus dem Original-Makro (Post_Rst.bas,
+    Posting_Provisions()), das diese Buchung bisher manuell per SAP-GUI-Scripting
+    durchgefuehrt hat - siehe SLB_CO_OBJECT_BY_ACCOUNT unten.
     """
     def _pad(gl) -> str:
         return str(gl).strip().zfill(10)
@@ -7807,6 +7879,7 @@ def fb01_ifrs16_slb(task: dict, payload: dict) -> dict:
     reference   = str(payload.get("reference",  "SLB-CAT-FRANCE")).strip()
     currency    = str(payload.get("currency",   "EUR")).strip()
     lines       = payload.get("lines", [])
+    dry_run     = bool(payload.get("dry_run", False))
     sap_auth    = payload.get("_sap_auth") or payload.get("_sap_conn") or {}
 
     if not lines:
@@ -7815,6 +7888,20 @@ def fb01_ifrs16_slb(task: dict, payload: dict) -> dict:
         return {"ok": False, "error": "period_date fehlt."}
 
     sap_date = period_date.replace("-", "")  # YYYYMMDD
+
+    # G-251: CO-Objekt-Zuordnung je Sachkonto (Kostenstelle ODER Profitcenter),
+    # exakt wie im Original-Makro Post_Rst.bas/Posting_Provisions() manuell per
+    # SAP-GUI gesetzt (ctxtCOBL-KOSTL bzw. ctxtCOBL-PRCTR). COSTCENTER ist in
+    # BAPIACGL09 auf diesem System bereits mehrfach bestaetigt (siehe
+    # fb01_ifrs16_interest/repayment/correction, bapi_ifrs16_interest).
+    # PROFIT_CTR (SAP-Standardname fuer Profitcenter in derselben Struktur) ist
+    # hier noch nicht per BAPI erprobt - falls das Feld auf diesem System auch
+    # nicht existiert, meldet SAP wieder RFC_INVALID_PARAMETER "field
+    # 'PROFIT_CTR' not found" (wie zuvor bei LEDGER_GRP/REFERENCE).
+    SLB_CO_OBJECT_BY_ACCOUNT = {
+        _pad("540000"): {"COSTCENTER": "0435-5013"},
+        _pad("502050"): {"PROFIT_CTR": "A-0100-000"},
+    }
 
     accountgl      = []
     currencyamount = []
@@ -7826,9 +7913,9 @@ def fb01_ifrs16_slb(task: dict, payload: dict) -> dict:
         text       = str(line.get("text", ""))[:50]
         amount     = abs(float(line.get("amount", 0)))
         signed_amt = amount if is_debit else -amount
-        accountgl.append({"ITEMNO_ACC": str(idx), "GL_ACCOUNT": account,
-                          "ITEM_TEXT": text,
-                          "PART_PRCTR": partner.zfill(10)})
+        gl_item = {"ITEMNO_ACC": str(idx), "GL_ACCOUNT": account, "ITEM_TEXT": text}
+        gl_item.update(SLB_CO_OBJECT_BY_ACCOUNT.get(account, {}))  # G-251: KI/235
+        accountgl.append(gl_item)
         currencyamount.append({"ITEMNO_ACC": str(idx), "CURRENCY": currency,
                                "AMT_DOCCUR": signed_amt, "CURR_TYPE": "00"})
 
@@ -7838,11 +7925,41 @@ def fb01_ifrs16_slb(task: dict, payload: dict) -> dict:
         "DOCUMENTHEADER": {
             "BUS_ACT": "RFBU", "USERNAME": _username,
             "COMP_CODE": bukrs, "DOC_DATE": sap_date, "PSTNG_DATE": sap_date,
-            # CURRENCY + LDGRP existieren nicht in BAPIACHE09 auf diesem System
-            "DOC_TYPE": "SA", "REFERENCE": reference, "OBJ_TYPE": "BKPF",
+            "DOC_TYPE": "SA",
+            # G-250: OBJ_TYPE entfernt - war unbestaetigt (kein anderer Aufrufer
+            # von BAPI_ACC_DOCUMENT_POST in dieser Codebase setzt dieses Feld)
+            # und nach den zwei bereits aufgetretenen RFC_INVALID_PARAMETER-
+            # Fehlern (LDGRP, REFERENCE) nicht ohne Beleg zu riskieren - BAPI
+            # leitet den Objekttyp ohnehin aus DOC_TYPE ab.
+            # G-250 (2026-11-26, SAP-Fehler "field 'REFERENCE' not found"):
+            # REFERENCE existiert nicht in BAPIACHE09 auf diesem System - das
+            # tatsaechliche Feld fuer die Belegkopf-Referenz (BKPF-XBLNR) heisst
+            # hier REF_DOC_NO, siehe cost_alloc_eingang weiter oben ("DOCUMENTHEADER
+            # - exakt wie _buildFb01Payload"), wo es bereits produktiv funktioniert.
+            # Max. 16 Zeichen (SAP-Feldlaenge BKPF-XBLNR).
+            "REF_DOC_NO": reference[:16],
+            # G-248: LEDGER_GRP existiert nicht in BAPIACHE09 auf diesem System
+            # (RFC_INVALID_PARAMETER) - ACC_PRINCIPLE='IFRS' ist der bestaetigt
+            # funktionierende Weg, NUR im IFRS-Ledger zu buchen (siehe
+            # bapi_ifrs16_interest() oben).
+            "ACC_PRINCIPLE": "IFRS",
         },
+        # G-248: Trading Partner (Intercompany) ueber TRADE_ID (BAPIACGL09), nicht
+        # PART_PRCTR (Partner-Profitcenter) - bapi_acc_document_post() uebertraegt
+        # diesen Top-Level-Wert automatisch auf jede ACCOUNTGL-Position ohne
+        # eigenes TRADE_ID.
+        "TRADE_ID": partner,
         "ACCOUNTGL": accountgl, "CURRENCYAMOUNT": currencyamount,
     }
+
+    if dry_run:
+        log.info("IFRS16 SLB (dry_run, kein POST): BuKrs=%s Partner=%s Datum=%s Ref=%s %d Zeilen",
+                 bukrs, partner, sap_date, reference, len(lines))
+        return {"status": "ok", "ok": True, "dry_run": True, "doc_number": "",
+                "DOCUMENTHEADER": bapi_payload["DOCUMENTHEADER"],
+                "ACCOUNTGL": accountgl, "CURRENCYAMOUNT": currencyamount,
+                "TRADE_ID": partner}
+
     log.info("IFRS16 SLB: BuKrs=%s Partner=%s Datum=%s Ref=%s %d Zeilen",
              bukrs, partner, sap_date, reference, len(lines))
     return bapi_acc_document_post({"method": "BAPI", "tcode": "BAPI_ACC_DOCUMENT_POST"}, bapi_payload)
@@ -8770,20 +8887,35 @@ def gui_ab01l_ifrs16_rou(task: dict, payload: dict) -> dict:
             except Exception:
                 pass
 
+        # G-262 (2026-11-30, Nutzer-Fund: Beleg 0435/8200000063 wurde in SAP korrekt gebucht,
+        # aber die Belegnummer wurde NICHT in die App übernommen): ungekürzten Text für die
+        # Belegnummer-Suche aufheben - sap_msg wird weiter unten für Anzeige/Logging auf 500
+        # Zeichen gekürzt, aber die Beleg-Regex muss den vollständigen Popup-Dump sehen, sonst
+        # geht eine erst spät im Dump stehende Belegnummer durch die Kürzung verloren
+        # (bestätigt: "...document no. 0435 8200000063" stand erst nach Zeichen 500 im Dump
+        # und wurde dadurch nie erkannt, obwohl SAP korrekt gebucht hatte - ok war zwar True,
+        # belnr blieb aber leer).
+        _full_text_for_belnr = sap_msg or " | ".join(popup_dump_all)
+
         # Letzter Fallback: sbar blieb komplett leer → Popup-Inhalt verwenden (enthält bei
         # einer erfolgreichen Buchung oft ebenfalls Beleg-/Bestätigungstext in ALV-Zeilen).
         if not sap_msg and popup_dump_all:
-            sap_msg = " | ".join(popup_dump_all)[:500]
+            sap_msg = _full_text_for_belnr[:500]
             log.warning("AB01L: sbar leer nach Sichern — Fallback auf Popup-Inhalt: %s", sap_msg)
 
-        # Belegnummer extrahieren (7–10-stellige Zahl)
+        # Belegnummer extrahieren: zuerst gezielt nach dem SAP-Anlagenbuchungstext
+        # "document no. <BuKr> <Beleg>" suchen (eindeutig, keine Verwechslung mit
+        # ZEILE-Nummern o.ä.), sonst als Fallback die erste 7–10-stellige Zahl - IMMER im
+        # ungekürzten _full_text_for_belnr suchen, nicht im ggf. gekürzten sap_msg.
         belnr = ""
-        m = _re.search(r"\b(\d{7,10})\b", sap_msg)
+        m = _re.search(r"document no\.?\s*\S*\s+(\d{8,10})", _full_text_for_belnr, _re.IGNORECASE)
+        if not m:
+            m = _re.search(r"\b(\d{7,10})\b", _full_text_for_belnr)
         if m:
             belnr = m.group(1)
 
         ok = bool(belnr) or any(
-            kw in sap_msg.lower()
+            kw in _full_text_for_belnr.lower()
             for kw in ["gebucht", "saved", "document", "beleg", "posted", "angelegt",
                        "zugangsbuchung", "anlagenbewegung"]
         )
@@ -10727,6 +10859,275 @@ def india_export_kna1_sync(task: dict, payload: dict) -> dict:
 
 
 # ---------------------------------------------------------------------------
+# IC-KONSOLIDIERUNG (G-240, 2026-11-25, Nutzer-Wunsch) - automatischer Abgleich
+# der Schulden- und Finanzkonsolidierung zwischen den Buchungskreisen, ersetzt
+# die bisher manuelle Excel-Pivot-Abstimmung ("Catensys Group IC
+# Reconciliation.XLSX", Reiter Loan/AEKO/Working Capital).
+#
+# Kontenbereich (aus der vom Nutzer gelieferten Datei, Reiter "Kontenbereich-
+# Konfig" 1:1 uebernommen) + die beiden "Beine" je Kategorie (welche Konten
+# "meine Forderung/Ertrag gegenueber Partner X" sind und welche "meine
+# Verbindlichkeit/Aufwand gegenueber Partner X" - diese beiden Beine werden
+# gegeneinander gespiegelt): aus den vier Screenshots der bestehenden Pivot-
+# Tabellen abgeleitet (Loan: oberer Pivot = Forderung, unterer = Verbindlich-
+# keit; AEKO: oberer Pivot = Ertrag {751100,759200}, unterer = Aufwand
+# {570200}; Working Capital: oberer Pivot = Forderung/Debitoren-Seite,
+# unterer = Verbindlichkeit/Kreditoren-Seite). WICHTIG: diese Zuordnung ist
+# aus den Screenshots abgeleitet, nicht vom Nutzer Konto-fuer-Konto bestaetigt
+# (sein ausdruecklicher Wunsch war "leite es ab, ich pruefe es beim Testen") -
+# beim ersten Live-Pull bitte die Pivot-Zuordnung gegen die bekannten
+# Vormonats-Zahlen gegenchecken.
+IC_KONSOLIDIERUNG_KONTEN: dict[str, tuple[str, str]] = {
+    # Konto:            (Kategorie,         Leg)
+    "120000": ("Loan", "forderung"),
+    "120009": ("Loan", "forderung"),
+    "120020": ("Loan", "forderung"),
+    "120029": ("Loan", "forderung"),
+    "250199": ("Loan", "forderung"),
+    "420200": ("Loan", "verbindlichkeit"),
+    "420249": ("Loan", "verbindlichkeit"),
+    "420250": ("Loan", "verbindlichkeit"),
+
+    "751100": ("AEKO", "ertrag"),
+    "759200": ("AEKO", "ertrag"),
+    "570200": ("AEKO", "aufwand"),
+
+    "460000": ("WorkingCapital", "forderung"),
+    "460020": ("WorkingCapital", "forderung"),
+    "460095": ("WorkingCapital", "forderung"),
+    "470030": ("WorkingCapital", "forderung"),
+    "475000": ("WorkingCapital", "forderung"),
+    "445000": ("WorkingCapital", "forderung"),
+    "250000": ("WorkingCapital", "verbindlichkeit"),
+    "250020": ("WorkingCapital", "verbindlichkeit"),
+    "250090": ("WorkingCapital", "verbindlichkeit"),
+    "250099": ("WorkingCapital", "verbindlichkeit"),
+}
+
+# App-Regel Z-6 (siehe zinsen.html): VV6 gehoert nicht zum Konsolidierungskreis
+# - hier aus Konsistenzgruenden ebenfalls ausgeschlossen (sowohl als eigener
+# Buchungskreis als auch als Partnergesellschaft).
+IC_KONSOLIDIERUNG_AUSGESCHLOSSEN_BUKRS = {"VV6"}
+
+# Je Kategorie genau 2 Beine, die sich spiegeln sollen (Reihenfolge beliebig).
+IC_KONSOLIDIERUNG_LEG_PAARE = {
+    "Loan":            ("forderung", "verbindlichkeit"),
+    "AEKO":            ("ertrag", "aufwand"),
+    "WorkingCapital":  ("forderung", "verbindlichkeit"),
+}
+
+
+def ic_konsolidierung_pull(task: dict, payload: dict) -> dict:
+    """
+    Automatischer IC-Konsolidierungs-Abgleich (G-240).
+
+    Liest je der oben definierten ~21 IC-Konten die BSEG-Belegzeilen (ein
+    RFC_READ_TABLE-Aufruf PRO Konto, WHERE-Klausel bewusst auf eine einzige
+    Bedingung "HKONT = '...'" beschraenkt - dieses SAP-System verarbeitet
+    mehrzeilige OPTIONS bei grossen Bewegungsdaten-Tabellen nicht zuverlaessig,
+    siehe die ausfuehrliche Dokumentation dieses Verhaltens in
+    copa_sales_report()/mm_invoice_report() weiter oben in dieser Datei -
+    GJAHR/BUKRS/Periode werden daher client-seitig gefiltert, nicht im
+    SAP-WHERE). Trading-Partner kommt aus BSEG-VBUND (siehe Kommentar in
+    cockpit/customer-overdue.html: "SAP-Feld VBUND (Trading Partner)" ist das
+    in diesem System bestaetigt richtige Feld). Fuer Belegwaehrung/Periode
+    folgt ein kleiner BKPF-Lookup (BUKRS+BELNR+GJAHR -> MONAT, WAERS),
+    gechunkt per OR-Bedingungen (wie der KNA1-Lookup in copa_sales_report()).
+
+    Payload-Felder:
+        gjahr        str   Geschaeftsjahr, z.B. "2026" (Pflicht, sonst aktuelles Jahr)
+        period_bis   str   Buchungsperiode bis (01-12), kumulativ ab 01 (Default: aktueller Monat)
+        comp_codes   list  optionaler Buchungskreis-Filter (leer = alle, clientseitig)
+        maxrows      int   Sicherheitsgrenze je BSEG-Konto-Query (Default 20000)
+
+    Returns:
+        {
+          "status": "ok",
+          "categories": {
+            "Loan": {"pairs": [...], "leg1": "forderung", "leg2": "verbindlichkeit"},
+            "AEKO": {...}, "WorkingCapital": {...}
+          },
+          "meta": {"gjahr": ..., "period_bis": ..., "row_count": ..., "unmatched_bkpf": ...}
+        }
+
+        Jedes "pairs"-Element:
+          {"bukrs": "...", "partner": "...", "waehrung": "...",
+           "leg1_betrag": float, "leg2_betrag": float, "differenz": float,
+           "abweichung": bool}
+    """
+    sap_auth   = payload.get("_sap_auth")
+    gjahr      = str(payload.get("gjahr") or datetime.now().year).strip()
+    period_bis = str(payload.get("period_bis") or datetime.now().month).zfill(2)
+    maxrows    = int(payload.get("maxrows", 20000))
+
+    raw_codes = payload.get("comp_codes", "")
+    if isinstance(raw_codes, list):
+        comp_filter = {c.strip().zfill(4) if c.strip().isdigit() else c.strip()
+                       for c in raw_codes if c.strip()}
+    else:
+        comp_filter = {c.strip().zfill(4) if c.strip().isdigit() else c.strip()
+                       for c in str(raw_codes).split(",") if c.strip()}
+
+    conn = _rfc_connection_with_auth(sap_auth)
+
+    def _or_conds(field: str, vals: list, prefix: str = "") -> list:
+        """OR-Bedingungen fuer RFC_READ_TABLE (SAIS blockt IN-Operator) -
+        lokale Kopie der gleichnamigen Helper-Funktion weiter oben in dieser Datei."""
+        opts = []
+        for i, v in enumerate(vals):
+            pfx_inner = "" if i == 0 else " OR "
+            opts.append({"TEXT": pfx_inner + field + " = '" + v + "'"})
+        if prefix and opts:
+            opts[0]["TEXT"]  = prefix + " ( " + opts[0]["TEXT"]
+            opts[-1]["TEXT"] = opts[-1]["TEXT"] + " )"
+        return opts
+
+    try:
+        bseg_fields = ["BUKRS", "BELNR", "GJAHR", "BUZEI", "HKONT", "VBUND", "SHKZG", "DMBTR", "WRBTR"]
+        raw_rows: list = []
+        skipped_konten: list = []
+
+        for konto, (kategorie, leg) in IC_KONSOLIDIERUNG_KONTEN.items():
+            konto_padded = konto.zfill(10)
+            # G-241 (2026-11-25, Live-Test-Fund): ohne GJAHR-Filter hier wurde
+            # pro Konto die KOMPLETTE Beleghistorie ueber alle Geschaeftsjahre
+            # und Buchungskreise gelesen (RFC_READ_TABLE kennt keinen
+            # impliziten Zeitraum) - bei 21 Konten lief das in einen Timeout
+            # der Bridge-Verbindung. GJAHR passt als zweite Bedingung noch
+            # locker in die fuer dieses System erlaubte EINZEILIGE OPTIONS-
+            # Zeile (siehe Dokumentation weiter oben in dieser Datei), reduziert
+            # die gelesene Datenmenge aber drastisch (ein Jahr statt aller).
+            opt = [{"TEXT": "HKONT = '" + konto_padded + "' AND GJAHR = '" + gjahr + "'"}]
+            try:
+                rows = _rfc_read_all(conn, "BSEG", bseg_fields, opt, page_size=5000, max_total=maxrows)
+            except Exception as _e:
+                _es = str(_e)
+                if "TABLE_WITHOUT_DATA" in _es:
+                    log.info("IC-Konsolidierung: Konto %s keine Belege (TABLE_WITHOUT_DATA).", konto)
+                    continue
+                log.warning("IC-Konsolidierung: Konto %s RFC-Fehler, uebersprungen: %s", konto, _e)
+                skipped_konten.append({"konto": konto, "error": _es})
+                continue
+            for r in rows:
+                r["_kategorie"] = kategorie
+                r["_leg"] = leg
+            raw_rows.extend(rows)
+
+        log.info("IC-Konsolidierung: %d BSEG-Zeilen ueber %d Konten geladen.",
+                 len(raw_rows), len(IC_KONSOLIDIERUNG_KONTEN))
+
+        # Clientseitig: nur das gewaehlte Geschaeftsjahr, VV6 ausschliessen (Z-6)
+        raw_rows = [r for r in raw_rows
+                    if r.get("GJAHR", "").strip() == gjahr
+                    and r.get("BUKRS", "").strip() not in IC_KONSOLIDIERUNG_AUSGESCHLOSSEN_BUKRS
+                    and r.get("VBUND", "").strip() not in IC_KONSOLIDIERUNG_AUSGESCHLOSSEN_BUKRS]
+
+        if comp_filter:
+            raw_rows = [r for r in raw_rows if r.get("BUKRS", "").strip() in comp_filter]
+
+        # BKPF-Lookup fuer MONAT (Buchungsperiode) + WAERS (Belegwaehrung),
+        # gechunkt je (BUKRS, GJAHR)-Gruppe mit OR-Bedingungen auf BELNR
+        # (analog zum RSEG/KNA1-Lookup in copa_sales_report()/mm_invoice_report()).
+        bkpf_lookup: dict[tuple, dict] = {}
+        from collections import defaultdict as _dd
+        by_bukrs_gjahr: dict[tuple, set] = _dd(set)
+        for r in raw_rows:
+            by_bukrs_gjahr[(r.get("BUKRS", "").strip(), r.get("GJAHR", "").strip())].add(r.get("BELNR", "").strip())
+
+        unmatched_bkpf = 0
+        for (bukrs, gj), belnrs in by_bukrs_gjahr.items():
+            belnr_list = [b for b in belnrs if b]
+            for i in range(0, len(belnr_list), 80):
+                chunk = belnr_list[i:i + 80]
+                prefix = "GJAHR EQ '" + gj + "' AND BUKRS EQ '" + bukrs + "' AND"
+                opts = _or_conds("BELNR", chunk, prefix=prefix)
+                try:
+                    bkpf_rows = _rfc_read(conn, "BKPF", ["BUKRS", "BELNR", "GJAHR", "MONAT", "BUDAT", "WAERS"],
+                                           opts, maxrows=5000)
+                except Exception as _e:
+                    log.warning("IC-Konsolidierung: BKPF-Lookup BUKRS=%s GJAHR=%s fehlgeschlagen: %s",
+                                bukrs, gj, _e)
+                    continue
+                for br in bkpf_rows:
+                    key = (br.get("BUKRS", "").strip(), br.get("BELNR", "").strip(), br.get("GJAHR", "").strip())
+                    bkpf_lookup[key] = {"MONAT": br.get("MONAT", "").strip(), "WAERS": br.get("WAERS", "").strip()}
+
+        # Zusammenfuehren + Betrag mit Vorzeichen (S=Soll/+, H=Haben/-) +
+        # Periodenfilter (kumulativ bis period_bis)
+        enriched: list = []
+        for r in raw_rows:
+            key = (r.get("BUKRS", "").strip(), r.get("BELNR", "").strip(), r.get("GJAHR", "").strip())
+            hdr = bkpf_lookup.get(key)
+            if not hdr:
+                unmatched_bkpf += 1
+                continue
+            monat = hdr["MONAT"].zfill(2) if hdr["MONAT"] else ""
+            if monat and monat > period_bis:
+                continue
+            betrag = _safe_float(r.get("WRBTR") or r.get("DMBTR"))
+            if r.get("SHKZG", "").strip().upper() == "H":
+                betrag = -betrag
+            enriched.append({
+                "kategorie": r["_kategorie"],
+                "leg":       r["_leg"],
+                "bukrs":     r.get("BUKRS", "").strip(),
+                "partner":   r.get("VBUND", "").strip() or "(ohne Partner)",
+                "waehrung":  hdr["WAERS"] or "?",
+                "betrag":    betrag,
+            })
+
+        # Gruppieren: (Kategorie, Leg, BuKr, Partner, Waehrung) -> Summe
+        grouped: dict[tuple, float] = {}
+        for e in enriched:
+            gkey = (e["kategorie"], e["leg"], e["bukrs"], e["partner"], e["waehrung"])
+            grouped[gkey] = grouped.get(gkey, 0.0) + e["betrag"]
+
+        # Spiegel-Abgleich je Kategorie: Leg1[BuKr=A,Partner=B] gegen
+        # Leg2[BuKr=B,Partner=A] (gleiche Waehrung) - sollte sich zu ~0 summieren.
+        TOLERANZ = 0.5
+        categories_out: dict = {}
+        for kategorie, (leg1, leg2) in IC_KONSOLIDIERUNG_LEG_PAARE.items():
+            leg1_map = {(b, p, w): amt for (k, l, b, p, w), amt in grouped.items() if k == kategorie and l == leg1}
+            leg2_map = {(b, p, w): amt for (k, l, b, p, w), amt in grouped.items() if k == kategorie and l == leg2}
+
+            pair_keys = set()
+            for (b, p, w) in leg1_map:
+                pair_keys.add((b, p, w))
+            for (b, p, w) in leg2_map:
+                pair_keys.add((p, b, w))  # gespiegelt: leg2 steht an der Partner-Position
+
+            pairs = []
+            for (bukrs, partner, waehrung) in sorted(pair_keys):
+                leg1_amt = leg1_map.get((bukrs, partner, waehrung), 0.0)
+                leg2_amt = leg2_map.get((partner, bukrs, waehrung), 0.0)
+                diff = round(leg1_amt + leg2_amt, 2)
+                pairs.append({
+                    "bukrs": bukrs, "partner": partner, "waehrung": waehrung,
+                    "leg1_betrag": round(leg1_amt, 2), "leg2_betrag": round(leg2_amt, 2),
+                    "differenz": diff, "abweichung": abs(diff) > TOLERANZ,
+                })
+            categories_out[kategorie] = {"leg1": leg1, "leg2": leg2, "pairs": pairs}
+
+        return {
+            "status": "ok",
+            "categories": categories_out,
+            "meta": {
+                "gjahr": gjahr, "period_bis": period_bis,
+                "row_count": len(enriched), "bseg_row_count": len(raw_rows),
+                "unmatched_bkpf": unmatched_bkpf, "skipped_konten": skipped_konten,
+            },
+        }
+    except Exception as exc:
+        log.error("ic_konsolidierung_pull: Unerwarteter Fehler: %s", exc, exc_info=True)
+        return {"status": "error", "message": str(exc)}
+    finally:
+        try:
+            conn.close()
+        except Exception:
+            pass
+
+
+# ---------------------------------------------------------------------------
 # Handler-Dispatch-Tabelle
 # ---------------------------------------------------------------------------
 HANDLERS: dict[tuple[str, str], callable] = {
@@ -10779,6 +11180,7 @@ HANDLERS: dict[tuple[str, str], callable] = {
     ("BAPI", "INDIA_EXPORT_READ"):       india_export_read_invoice,
     ("BAPI", "INDIA_EXPORT_GENERATE"):     india_export_generate,
     ("BAPI", "INDIA_EXPORT_GENERATE_PDF"): india_export_generate_pdf,
+    ("BAPI", "IC_KONSOLIDIERUNG_PULL"): ic_konsolidierung_pull,
 }
 
 

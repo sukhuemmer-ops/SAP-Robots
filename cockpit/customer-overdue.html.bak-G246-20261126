@@ -1,0 +1,2790 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Customer Overdue — YCONN</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script>
+if (location.protocol === 'file:') {
+  var _fn = (location.pathname.split('/').pop() || location.pathname.split('\\').pop());
+  location.replace('http://localhost:8000/cockpit/' + _fn + location.search + location.hash);
+}
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<!-- ExcelJS: used only for the styled multi-tab report export (exportFullExcel) — SheetJS above
+     stays in use for the KAM-Import. ExcelJS supports cell styling/fills/images; the free SheetJS build does not. -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg:#0d1117; --bg2:#161b22; --bg3:#21262d;
+  --border:#30363d; --text:#e6edf3; --muted:#8b949e;
+  --accent:#1f6feb; --ok:#10b981; --warn:#f59e0b; --err:#ef4444;
+  --rp:#14b8a6; --rp-dark:#0f766e;
+  --d30:#34d399; --d60:#2dd4bf; --d90:#38bdf8; --d180:#3b82f6; --d180p:#1e40af;
+}
+html,body { background:#0a1628; color:var(--text);
+  font-family:-apple-system,"Segoe UI",Roboto,sans-serif;
+  font-size:14px; line-height:1.5; min-height:100vh; }
+body::before {
+  content:''; position:fixed; inset:0; z-index:0; pointer-events:none;
+  background:
+    radial-gradient(ellipse 80% 50% at 20% 10%,rgba(20,184,166,.09) 0%,transparent 60%),
+    radial-gradient(ellipse 60% 40% at 80% 80%,rgba(10,40,100,.2) 0%,transparent 55%),
+    #0a1628;
+}
+.wrap { max-width:1800px; margin:0 auto; padding:24px 28px; position:relative; z-index:1; }
+
+/* ── Header ── */
+.page-header {
+  display:flex; align-items:center; gap:14px; flex-wrap:wrap;
+  margin-bottom:24px; padding-bottom:18px; position:relative;
+  border-bottom:1px solid rgba(48,54,61,.6);
+}
+.page-header::after {
+  content:''; position:absolute; bottom:-1px; left:0; right:0; height:1px;
+  background:linear-gradient(90deg,transparent,rgba(20,184,166,.5) 40%,rgba(31,111,235,.4) 70%,transparent);
+}
+.hdr-icon { width:40px; height:40px; border-radius:12px; flex-shrink:0;
+  display:flex; align-items:center; justify-content:center; font-size:20px;
+  background:linear-gradient(135deg,#0f766e,#14b8a6); }
+.hdr-title  { font-size:19px; font-weight:700; letter-spacing:-.3px; }
+.hdr-sub    { font-size:11px; color:var(--muted); margin-top:1px; }
+.hdr-spacer { flex:1; }
+.hdr-stichtag { font-size:12px; color:var(--muted); display:flex; align-items:center; gap:6px; }
+
+/* ── Import Panel ── */
+.import-panel {
+  background:var(--bg2); border:1px solid var(--border); border-radius:14px;
+  padding:20px 24px; margin-bottom:20px;
+}
+.import-toggle {
+  display:flex; align-items:center; gap:10px; cursor:pointer; user-select:none;
+}
+.import-toggle-icon { font-size:16px; transition:transform .2s; }
+.import-toggle-icon.open { transform:rotate(90deg); }
+.import-title { font-size:14px; font-weight:700; color:var(--rp); }
+.import-body { margin-top:18px; }
+.form-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)) auto; gap:14px 20px; align-items:end; }
+.form-group { display:flex; flex-direction:column; gap:5px; }
+.form-label { font-size:11px; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:.06em; }
+.form-input, .form-select {
+  padding:8px 12px; border-radius:8px; border:1px solid var(--border);
+  background:var(--bg3); color:var(--text); font-size:13px; transition:border-color .15s;
+}
+.form-input:focus, .form-select:focus { outline:none; border-color:var(--rp); }
+
+.bukrs-grid {
+  display:flex; flex-wrap:wrap; gap:8px; padding:10px;
+  background:var(--bg3); border:1px solid var(--border); border-radius:8px;
+}
+.bukrs-chip {
+  display:flex; align-items:center; gap:5px;
+  padding:4px 12px; border-radius:999px; font-size:11px; font-weight:700;
+  border:1px solid var(--border); background:var(--bg2); cursor:pointer;
+  transition:all .15s; user-select:none;
+}
+.bukrs-chip.sel { background:rgba(20,184,166,.18); border-color:var(--rp); color:var(--rp); }
+.bukrs-chip.sel-all { background:rgba(31,111,235,.18); border-color:#388bfd; color:#79b8ff; }
+
+/* ── Buttons ── */
+.btn {
+  padding:9px 18px; border-radius:8px; border:none; font-size:13px; font-weight:600;
+  cursor:pointer; display:inline-flex; align-items:center; gap:7px; transition:all .15s; white-space:nowrap;
+}
+.btn-primary { background:var(--rp); color:#fff; }
+.btn-primary:hover { background:#0d9488; }
+.btn-primary:disabled { opacity:.5; cursor:not-allowed; }
+.btn-outline { background:transparent; color:var(--text); border:1px solid var(--border); }
+.btn-outline:hover { border-color:var(--rp); color:var(--rp); }
+.btn-sm { padding:5px 12px; font-size:12px; }
+.btn-ok { background:rgba(16,185,129,.15); color:var(--ok); border:1px solid rgba(16,185,129,.3); }
+.btn-ok:hover { background:rgba(16,185,129,.25); }
+.btn-danger { background:rgba(239,68,68,.12); color:var(--err); border:1px solid rgba(239,68,68,.25); }
+.btn-danger:hover { background:rgba(239,68,68,.22); }
+
+/* ── Run Selector ── */
+.run-bar {
+  display:flex; align-items:center; gap:10px; margin-bottom:18px; flex-wrap:wrap;
+}
+.run-bar label { font-size:12px; font-weight:700; color:var(--muted); }
+
+/* ── Tabs ── */
+.tab-bar {
+  display:flex; gap:0; border-bottom:2px solid var(--border); margin-bottom:20px;
+}
+.tab-btn {
+  padding:10px 26px; font-size:13px; font-weight:600; cursor:pointer;
+  border:none; background:none; color:var(--muted);
+  border-bottom:3px solid transparent; margin-bottom:-2px; transition:all .15s;
+}
+.tab-btn.active { color:var(--rp); border-bottom-color:var(--rp); }
+.tab-btn:hover:not(.active) { color:var(--text); }
+.tab-pane { display:none; }
+.tab-pane.active { display:block; }
+
+/* ── KPI Cards ── */
+.kpi-row { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:14px; margin-bottom:22px; }
+.kpi-card {
+  background:var(--bg2); border:1px solid var(--border); border-radius:12px; padding:16px 20px;
+}
+.kpi-label { font-size:11px; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:.06em; }
+.kpi-val   { font-size:22px; font-weight:800; margin-top:4px; }
+.kpi-sub   { font-size:11px; color:var(--muted); margin-top:2px; }
+.kpi-d30   { color:var(--d30); }
+.kpi-d60   { color:var(--d60); }
+.kpi-d90   { color:var(--d90); }
+.kpi-d180  { color:var(--d180); }
+.kpi-d180p { color:var(--d180p); }
+/* G-130 (2026-11-04): Mehrwaehrungs-Aufschluesselung in den KPI-Kacheln, wenn
+   der gefilterte Bestand mehr als eine Originalwaehrung enthaelt (Betraege in
+   EUR/USD/INR/... duerfen nicht blind addiert werden). */
+.kpi-cur-line { font-size:15px; font-weight:800; line-height:1.45; white-space:nowrap; }
+.kpi-cur-code { display:inline-block; min-width:30px; font-size:10px; font-weight:700;
+  color:var(--muted); margin-right:5px; letter-spacing:.03em; }
+.kpi-cur-more { font-size:10px; font-weight:600; color:var(--muted); margin-top:2px; }
+
+/* ── Chart ── */
+.chart-box {
+  background:var(--bg2); border:1px solid var(--border); border-radius:14px;
+  padding:24px; margin-bottom:20px; position:relative;
+}
+.chart-title { font-size:14px; font-weight:700; margin-bottom:2px; color:var(--text); }
+.chart-scope { font-size:11px; color:var(--muted); margin-bottom:14px; }
+.chart-wrap  { height:320px; position:relative; }
+/* G-132 (2026-11-05): per-chart currency picker. A chart never stacks or
+   groups several currencies at wildly different magnitudes together anymore
+   (e.g. INR in the hundreds of millions next to EUR in the hundreds of
+   thousands made everything but INR invisible) - instead it shows exactly
+   one currency at a time, switchable here, defaulting to the largest one. */
+.chart-cur-row { display:flex; align-items:center; gap:6px; margin-bottom:14px; flex-wrap:wrap; }
+.chart-cur-label { font-size:10px; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:.06em; margin-right:2px; }
+.cur-chip {
+  padding:3px 11px; border-radius:999px; font-size:11px; font-weight:700;
+  border:1px solid var(--border); background:var(--bg3); color:var(--muted);
+  cursor:pointer; transition:all .15s; user-select:none;
+}
+.cur-chip:hover { color:var(--text); }
+.cur-chip.sel { background:rgba(20,184,166,.18); border-color:var(--rp); color:var(--rp); }
+
+/* ── Tables ── */
+.table-card {
+  background:var(--bg2); border:1px solid var(--border); border-radius:14px; overflow:hidden;
+}
+.table-toolbar {
+  padding:14px 18px; display:flex; align-items:center; gap:10px; flex-wrap:wrap;
+  border-bottom:1px solid var(--border);
+}
+.filter-input {
+  padding:7px 12px; border-radius:8px; border:1px solid var(--border);
+  background:var(--bg3); color:var(--text); font-size:12px; width:220px; transition:border-color .15s;
+}
+.filter-input:focus { outline:none; border-color:var(--rp); }
+.table-wrap { overflow-x:auto; max-height:620px; overflow-y:auto; }
+table { border-collapse:collapse; width:100%; min-width:900px; }
+thead th {
+  background:var(--bg3); padding:9px 12px; text-align:left;
+  font-size:11px; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:.06em;
+  white-space:nowrap; position:sticky; top:0; z-index:2; border-bottom:1px solid var(--border);
+  cursor:pointer; user-select:none;
+}
+thead th:hover { color:var(--text); }
+thead th .sort-arrow { margin-left:4px; opacity:.4; }
+thead th.sorted .sort-arrow { opacity:1; color:var(--rp); }
+tbody tr { border-bottom:1px solid rgba(48,54,61,.5); transition:background .1s; }
+tbody tr:hover { background:rgba(31,111,235,.06); }
+tbody td { padding:8px 12px; font-size:12px; vertical-align:middle; }
+.num { text-align:right; font-variant-numeric:tabular-nums; }
+.eur { font-weight:600; }
+.badge {
+  display:inline-block; padding:2px 8px; border-radius:999px; font-size:10px; font-weight:700;
+  white-space:nowrap;
+}
+.badge-ok    { background:rgba(16,185,129,.15); color:var(--ok);   border:1px solid rgba(16,185,129,.3); }
+.badge-d30   { background:rgba(52,211,153,.15); color:var(--d30);  border:1px solid rgba(52,211,153,.3); }
+.badge-d60   { background:rgba(45,212,191,.15); color:var(--d60);  border:1px solid rgba(45,212,191,.3); }
+.badge-d90   { background:rgba(56,189,248,.15); color:var(--d90);  border:1px solid rgba(56,189,248,.3); }
+.badge-d180  { background:rgba(59,130,246,.15); color:#93c5fd;      border:1px solid rgba(59,130,246,.3); }
+.badge-d180p { background:rgba(30,64,175,.3);   color:#bfdbfe;      border:1px solid rgba(30,64,175,.5); }
+.text-muted { color:var(--muted); }
+
+/* ── Summary editable cells ── */
+.edit-cell { position:relative; }
+.edit-cell input, .edit-cell textarea {
+  width:100%; background:transparent; border:none; border-bottom:1px solid transparent;
+  color:var(--text); font-size:12px; font-family:inherit; resize:none; padding:1px 2px;
+  transition:border-color .15s;
+}
+.edit-cell input:focus, .edit-cell textarea:focus {
+  outline:none; border-bottom-color:var(--rp); background:rgba(20,184,166,.06);
+  border-radius:3px 3px 0 0;
+}
+.save-indicator { font-size:10px; color:var(--ok); display:none; }
+.save-indicator.show { display:inline; }
+
+/* ── Progress / Spinner ── */
+.spinner {
+  display:inline-block; width:16px; height:16px; border:2px solid rgba(20,184,166,.3);
+  border-top-color:var(--rp); border-radius:50%; animation:spin .7s linear infinite;
+}
+@keyframes spin { to { transform:rotate(360deg); } }
+.toast {
+  position:fixed; bottom:28px; right:28px; z-index:999;
+  padding:12px 20px; border-radius:10px; font-size:13px; font-weight:600;
+  border:1px solid; animation:fadeUp .25s ease; max-width:360px;
+}
+@keyframes fadeUp { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:none; } }
+.toast-ok  { background:#0f2d1e; border-color:rgba(16,185,129,.4); color:var(--ok); }
+.toast-err { background:#2d0f0f; border-color:rgba(239,68,68,.4);  color:var(--err); }
+.toast-warn{ background:#2d2410; border-color:rgba(245,158,11,.4); color:var(--warn); }
+.no-data { padding:48px; text-align:center; color:var(--muted); font-size:13px; }
+
+/* ── KAM Panel ── */
+.kam-panel {
+  background:var(--bg2); border:1px solid var(--border); border-radius:14px; padding:20px; margin-top:20px;
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<!-- ── Header ── -->
+<div class="page-header">
+  <div class="hdr-icon">📊</div>
+  <div>
+    <div class="hdr-title">Customer Overdue</div>
+    <div class="hdr-sub">Overdue customer receivables · BAPI_AR_ACC_GETOPENITEMS · Due date via NETDUEDATE / BSLINE_DATE</div>
+  </div>
+  <div class="hdr-spacer"></div>
+  <button class="btn btn-outline btn-sm" onclick="exportFullExcel()">⬇ Export Report (5 Tabs)</button>
+  <div class="hdr-stichtag" id="hdrStichtag"></div>
+  <a href="startseite.html" style="color:var(--muted);font-size:12px;text-decoration:none;">← Startseite</a>
+</div>
+
+<!-- ── Import Panel ── -->
+<div class="import-panel">
+  <div class="import-toggle" onclick="toggleImport()">
+    <span class="import-toggle-icon" id="importArrow">▶</span>
+    <span class="import-title">📥 SAP Import (BAPI_AR_ACC_GETOPENITEMS)</span>
+    <span id="importStatus" style="margin-left:auto;font-size:11px;color:var(--muted);"></span>
+  </div>
+  <div class="import-body" id="importBody" style="display:none;">
+    <div class="form-grid">
+      <div class="form-group">
+        <label class="form-label">Key Date</label>
+        <input type="date" class="form-input" id="keyDateInput">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Document Age (Months)</label>
+        <select class="form-select" id="monthsBack">
+          <option value="12">12 Months</option>
+          <option value="24">24 Months</option>
+          <option value="36" selected>36 Months</option>
+          <option value="48">48 Months</option>
+        </select>
+      </div>
+      <div class="form-group" style="align-self:end;">
+        <button class="btn btn-primary" id="btnImport" onclick="startImport()">
+          <span class="spinner" id="importSpinner" style="display:none;"></span>
+          📥 SAP Import
+        </button>
+      </div>
+    </div>
+
+    <div style="margin-top:18px; border-top:1px solid var(--border); padding-top:16px;">
+      <div class="form-label" style="margin-bottom:8px;">Load Saved Runs</div>
+      <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+        <select class="form-select" id="runSelect" style="min-width:280px;" onchange="loadRun(this.value)">
+          <option value="">— Select Run —</option>
+        </select>
+        <button class="btn btn-outline btn-sm" onclick="deleteRun()">🗑 Delete</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── KPI Row ── -->
+<div class="kpi-row" id="kpiRow" style="display:none;">
+  <div class="kpi-card">
+    <div class="kpi-label">Total Open</div>
+    <div class="kpi-val" id="kpiTotal" style="color:var(--text);">—</div>
+    <div class="kpi-sub" id="kpiCount">— Items</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">&lt; 30 Days</div>
+    <div class="kpi-val kpi-d30" id="kpiD30">—</div>
+    <div class="kpi-sub kpi-d30" id="kpiD30p"></div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">30–59 Days</div>
+    <div class="kpi-val kpi-d60" id="kpiD60">—</div>
+    <div class="kpi-sub kpi-d60" id="kpiD60p"></div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">60–89 Days</div>
+    <div class="kpi-val kpi-d90" id="kpiD90">—</div>
+    <div class="kpi-sub kpi-d90" id="kpiD90p"></div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">90–179 Days</div>
+    <div class="kpi-val kpi-d180" id="kpiD180">—</div>
+    <div class="kpi-sub kpi-d180" id="kpiD180p"></div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">≥ 180 Days</div>
+    <div class="kpi-val kpi-d180p" id="kpiD180P">—</div>
+    <div class="kpi-sub kpi-d180p" id="kpiD180Pp"></div>
+  </div>
+</div>
+
+<!-- ── Buchungskreis Filter ── -->
+<div id="bukrsFilterRow" style="display:none;margin-bottom:16px;">
+  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+              background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:10px 16px;">
+    <span style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;
+                 letter-spacing:.06em;white-space:nowrap;">Company Code:</span>
+    <div style="display:flex;flex-wrap:wrap;gap:6px;" id="bukrsFilterChips"></div>
+    <label style="display:flex;align-items:center;gap:7px;margin-left:auto;cursor:pointer;
+                  font-size:11px;font-weight:700;color:var(--muted);white-space:nowrap;
+                  padding:4px 12px;border-radius:999px;border:1px solid var(--border);
+                  background:var(--bg3);"
+           title="Hide intercompany receivables (customer name contains „CATENSYS“) from KPIs, tables and chart">
+      <input type="checkbox" id="icExcludeToggle" onchange="toggleIcExclusion()"
+             style="width:14px;height:14px;cursor:pointer;accent-color:var(--rp);">
+      🏢 Exclude IC customers (Catensys)
+    </label>
+  </div>
+</div>
+
+<!-- ── Tabs ── -->
+<div class="tab-bar">
+  <button class="tab-btn active" onclick="switchTab('trend',this)">📈 Overdue Trend</button>
+  <button class="tab-btn" onclick="switchTab('year',this)">📅 Overdue pro Year</button>
+  <button class="tab-btn" onclick="switchTab('clearing',this)">💳 Clearing_Status</button>
+  <button class="tab-btn" onclick="switchTab('items',this)">📋 Customer Open Items</button>
+  <button class="tab-btn" onclick="switchTab('summary',this)">📊 Summary &amp; Actions</button>
+  <button class="tab-btn" onclick="switchTab('kam',this)">👤 KAM List</button>
+</div>
+
+<!-- ════════════ TAB: TREND ════════════ -->
+<div class="tab-pane active" id="tab-trend">
+  <div class="chart-box">
+    <div class="chart-title">Overdue Trend — Overdue Amounts by Key Date</div>
+    <div class="chart-scope" id="trendChartScope"></div>
+    <div class="chart-cur-row" id="trendCurRow"></div>
+    <div class="chart-wrap"><canvas id="trendChart"></canvas></div>
+  </div>
+  <div class="chart-box">
+    <div class="chart-title">Overdue by Age Bucket (Current Run)</div>
+    <div class="chart-scope" id="bucketChartScope"></div>
+    <div class="chart-cur-row" id="bucketCurRow"></div>
+    <div class="chart-wrap"><canvas id="bucketChart"></canvas></div>
+  </div>
+</div>
+
+<!-- ════════════ TAB: OVERDUE PRO YEAR ════════════ -->
+<!-- G-134 (2026-11-05): Pivot-style view (currency rows × document-year
+     columns, summed amount) requested by the user, replicating a manual
+     Excel pivot they had built from the Customer Open Items export. -->
+<div class="tab-pane" id="tab-year">
+  <div class="table-card">
+    <div class="table-toolbar">
+      <span style="font-size:13px;font-weight:700;color:var(--rp);">📅 Overdue by Document Year &amp; Currency</span>
+      <span id="yearScope" style="font-size:12px;color:var(--muted);margin-left:14px;"></span>
+      <span id="yearCount" style="font-size:12px;color:var(--muted);margin-left:auto;"></span>
+      <button class="btn btn-outline btn-sm" onclick="exportFullExcel()">⬇ Export Excel (5 Tabs)</button>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr id="yearTableHead"></tr></thead>
+        <tbody id="yearTableBody"></tbody>
+      </table>
+    </div>
+    <div style="padding:10px 18px;font-size:11px;color:var(--muted);font-style:italic;border-top:1px solid var(--border);">
+      Note: the "Total" row/column sums across all currencies without FX conversion — see the rows above for amounts by original currency.
+    </div>
+  </div>
+
+  <!-- G-136 (2026-11-05): second pivot, per customer AND year, requested
+       below the first one. Kept split by currency (one row per customer +
+       currency) so no cell blends two currencies, unlike Table 1's Total. -->
+  <div class="table-card" style="margin-top:20px;">
+    <div class="table-toolbar">
+      <span style="font-size:13px;font-weight:700;color:var(--rp);">👥 Overdue by Document Year &amp; Customer</span>
+      <input class="filter-input" id="yearCustFilter" placeholder="🔍 Customer / KAM …" oninput="filterYearCust()" style="margin-left:14px;">
+      <span id="yearCustCount" style="font-size:12px;color:var(--muted);margin-left:auto;"></span>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr id="yearCustTableHead"></tr></thead>
+        <tbody id="yearCustTableBody"></tbody>
+      </table>
+    </div>
+    <div style="padding:10px 18px;font-size:11px;color:var(--muted);font-style:italic;border-top:1px solid var(--border);">
+      Note: split by currency (one row per customer + currency) — no row ever blends currencies.
+    </div>
+  </div>
+</div>
+
+<!-- ════════════ TAB: CLEARING STATUS ════════════ -->
+<!-- G-137 (2026-11-05): "Customer payments not yet cleared", replicating a
+     manual Excel pivot the user built (sheet "Clearing_Status") filtered to
+     document types that represent incoming customer payments. Scope
+     confirmed with the user: DZ (Zahlungseingang) + ZP (Payment) — see
+     CLEARING_DOC_TYPES below. Same pivot shape as the "Overdue by Document
+     Year & Customer" table above (one row per customer + currency), so no
+     row ever blends currencies; only the Total row blends, flagged below. -->
+<div class="tab-pane" id="tab-clearing">
+  <div class="table-card">
+    <div class="table-toolbar">
+      <span style="font-size:13px;font-weight:700;color:var(--rp);">💳 Clearing_Status — Customer Payments Not Yet Cleared</span>
+      <input class="filter-input" id="clearingFilter" placeholder="🔍 Customer / KAM …" oninput="filterClearing()" style="margin-left:14px;">
+      <span id="clearingScope" style="font-size:12px;color:var(--muted);margin-left:14px;"></span>
+      <span id="clearingCount" style="font-size:12px;color:var(--muted);margin-left:auto;"></span>
+      <button class="btn btn-outline btn-sm" onclick="exportFullExcel()">⬇ Export Excel (5 Tabs)</button>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr id="clearingTableHead"></tr></thead>
+        <tbody id="clearingTableBody"></tbody>
+      </table>
+    </div>
+    <div style="padding:10px 18px;font-size:11px;color:var(--muted);font-style:italic;border-top:1px solid var(--border);">
+      Scope: Document Type DZ (Zahlungseingang) + ZP (Payment) only. Split by currency (one row per customer + currency) — the "Total" row sums across all currencies without FX conversion.
+    </div>
+  </div>
+</div>
+
+<!-- ════════════ TAB: OPEN ITEMS ════════════ -->
+<div class="tab-pane" id="tab-items">
+  <div class="table-card">
+    <div class="table-toolbar">
+      <input class="filter-input" id="itemFilter" placeholder="🔍 Customer / Doc No / Doc Type / KAM …" oninput="filterItems()">
+      <select class="form-select" id="itemBucketFilter" style="width:160px;" onchange="filterItems()">
+        <option value="">All Age Buckets</option>
+        <option value="ok">Not Due</option>
+        <option value="d30">&lt; 30 Days</option>
+        <option value="d60">30–59 Days</option>
+        <option value="d90">60–89 Days</option>
+        <option value="d180">90–179 Days</option>
+        <option value="d180p">≥ 180 Days</option>
+      </select>
+      <select class="form-select" id="itemKamFilter" style="width:160px;" onchange="filterItems()">
+        <option value="">All KAM</option>
+      </select>
+      <button class="btn btn-outline btn-sm" onclick="exportItemsExcel()">⬇ Export Excel</button>
+      <span id="itemCount" style="font-size:12px;color:var(--muted);margin-left:auto;"></span>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th onclick="sortItems('bukrs')">CoCd <span class="sort-arrow">↕</span></th>
+            <th onclick="sortItems('kunnr')">Cust.No <span class="sort-arrow">↕</span></th>
+            <th onclick="sortItems('customer_name')">Customer Name <span class="sort-arrow">↕</span></th>
+            <th onclick="sortItems('kam')">KAM <span class="sort-arrow">↕</span></th>
+            <th onclick="sortItems('bldat')">Doc. Date <span class="sort-arrow">↕</span></th>
+            <th onclick="sortItems('faedt')">Due Date <span class="sort-arrow">↕</span></th>
+            <th onclick="sortItems('days')" class="num">Days Ovd. <span class="sort-arrow">↕</span></th>
+            <th onclick="sortItems('belnr')">Doc. No. <span class="sort-arrow">↕</span></th>
+            <th onclick="sortItems('blart')">Doc.Type <span class="sort-arrow">↕</span></th>
+            <th onclick="sortItems('xblnr')">Invoice No. <span class="sort-arrow">↕</span></th>
+            <th onclick="sortItems('rebzg')">DU-No. <span class="sort-arrow">↕</span></th>
+            <th onclick="sortItems('wrbtr')" class="num">Amount <span class="sort-arrow">↕</span></th>
+            <th>Cur</th>
+            <th>Status</th>
+            <th style="min-width:160px;">Comment</th>
+            <th style="min-width:120px;">Owner</th>
+            <th style="min-width:90px;">Deadline</th>
+            <th style="min-width:180px;">Actions</th>
+          </tr>
+        </thead>
+        <tbody id="itemsBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- ════════════ TAB: SUMMARY ════════════ -->
+<div class="tab-pane" id="tab-summary">
+  <div class="table-card">
+    <div class="table-toolbar">
+      <input class="filter-input" id="sumFilter" placeholder="🔍 Customer / KAM …" oninput="filterSummary()">
+      <select class="form-select" id="sumKamFilter" style="width:160px;" onchange="filterSummary()">
+        <option value="">All KAM</option>
+      </select>
+      <span id="sumCount" style="font-size:12px;color:var(--muted);margin-left:auto;"></span>
+      <button class="btn btn-outline btn-sm" onclick="exportFullExcel()">⬇ Export Excel (5 Tabs)</button>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th onclick="sortSummary('bukrs')">CoCd <span class="sort-arrow">↕</span></th>
+            <th onclick="sortSummary('kunnr')">Cust.No <span class="sort-arrow">↕</span></th>
+            <th onclick="sortSummary('customer_name')">Customer Name <span class="sort-arrow">↕</span></th>
+            <th onclick="sortSummary('kam')">KAM <span class="sort-arrow">↕</span></th>
+            <th onclick="sortSummary('waers')">Cur <span class="sort-arrow">↕</span></th>
+            <th onclick="sortSummary('total')" class="num">Total <span class="sort-arrow">↕</span></th>
+            <th onclick="sortSummary('not_due')" class="num">Not Due <span class="sort-arrow">↕</span></th>
+            <th onclick="sortSummary('d30')" class="num">&lt;30 <span class="sort-arrow">↕</span></th>
+            <th onclick="sortSummary('d60')" class="num">30–59 <span class="sort-arrow">↕</span></th>
+            <th onclick="sortSummary('d90')" class="num">60–89 <span class="sort-arrow">↕</span></th>
+            <th onclick="sortSummary('d180')" class="num">90–179 <span class="sort-arrow">↕</span></th>
+            <th onclick="sortSummary('d180p')" class="num">≥180 <span class="sort-arrow">↕</span></th>
+            <th style="min-width:160px;">Comment</th>
+            <th style="min-width:120px;">Owner</th>
+            <th style="min-width:90px;">Deadline</th>
+            <th style="min-width:180px;">Actions</th>
+          </tr>
+        </thead>
+        <tbody id="sumBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- ════════════ TAB: KAM ════════════ -->
+<div class="tab-pane" id="tab-kam">
+  <!-- Excel-Import Banner -->
+  <div style="background:rgba(20,184,166,.08);border:1px solid rgba(20,184,166,.3);
+              border-radius:8px;padding:12px 16px;margin-bottom:12px;display:flex;
+              align-items:center;gap:12px;flex-wrap:wrap;">
+    <span style="font-size:13px;font-weight:600;color:var(--rp);">📋 Import KAM List from Excel</span>
+    <span style="font-size:12px;color:var(--muted);flex:1;">
+      Excel with sheet "iKAM-List" (columns: KUNNR, Name, Country, KAM, Account, Group, Comment)
+    </span>
+    <label style="cursor:pointer;">
+      <input type="file" id="kamExcelFile" accept=".xlsx,.xlsm,.xls" style="display:none"
+             onchange="importKamFromExcel(this)">
+      <span class="btn btn-primary btn-sm" onclick="document.getElementById('kamExcelFile').click()">
+        📂 Load &amp; Import Excel
+      </span>
+    </label>
+    <span id="kamImportStatus" style="font-size:12px;color:var(--ok);display:none;"></span>
+  </div>
+  <div class="table-card">
+    <div class="table-toolbar">
+      <input class="filter-input" id="kamFilter" placeholder="🔍 Cust.No / Name / KAM …" oninput="filterKam()">
+      <button class="btn btn-primary btn-sm" onclick="openKamAdd()">+ Add KAM</button>
+      <span id="kamCount" style="font-size:12px;color:var(--muted);margin-left:auto;"></span>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Cust.No (KUNNR)</th>
+            <th>Customer Name</th>
+            <th>Country</th>
+            <th>KAM</th>
+            <th>Account</th>
+            <th>Group</th>
+            <th>Comment</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody id="kamBody"></tbody>
+      </table>
+    </div>
+  </div>
+  <!-- KAM Add/Edit Form -->
+  <div class="kam-panel" id="kamForm" style="display:none;">
+    <div style="font-size:14px;font-weight:700;margin-bottom:14px;color:var(--rp);" id="kamFormTitle">Add KAM</div>
+    <div class="form-grid" style="grid-template-columns:repeat(3,1fr);gap:14px;">
+      <div class="form-group">
+        <label class="form-label">Customer No. (KUNNR)</label>
+        <input class="form-input" id="kamKunnr" placeholder="e.g. 0000001234">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Customer Name</label>
+        <input class="form-input" id="kamName" placeholder="Company name">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Country</label>
+        <input class="form-input" id="kamLand" placeholder="DE" maxlength="3" style="width:80px;">
+      </div>
+      <div class="form-group">
+        <label class="form-label">KAM Name</label>
+        <input class="form-input" id="kamKamName" placeholder="First Last">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Account</label>
+        <input class="form-input" id="kamAccount" placeholder="e.g. Catensys DE">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Group</label>
+        <input class="form-input" id="kamGroup" placeholder="e.g. Tier 1">
+      </div>
+      <div class="form-group" style="grid-column:1/-1;">
+        <label class="form-label">Comment</label>
+        <input class="form-input" id="kamComment">
+      </div>
+    </div>
+    <div style="margin-top:14px;display:flex;gap:10px;">
+      <button class="btn btn-primary" onclick="saveKam()">💾 Save</button>
+      <button class="btn btn-outline" onclick="cancelKam()">Cancel</button>
+    </div>
+  </div>
+</div>
+
+</div><!-- /wrap -->
+
+<script>
+// G-243 (2026-11-26, Live-Test-Fund): fest auf 'http://localhost:8000' verdrahtet -
+// seit der Orchestrator per TLS nur noch https bedient, blockierte der Browser jeden
+// fetch() von dieser https-Seite aus als Mixed Content ("Failed to fetch", OHNE dass
+// ueberhaupt ein Request beim Server ankam - daher auch kein Log-Eintrag). Jetzt wie
+// in den anderen Cockpit-Modulen dynamisch aus window.location.origin abgeleitet, so
+// bleibt es unter http:// UND https:// korrekt.
+const API = window.location.origin;
+
+// ── State ──────────────────────────────────────────────────────────────────
+let currentItems = [];      // raw open items from current run
+let currentSummary = [];    // per-customer aggregated
+let currentKam = [];        // KAM list
+let trendChart, bucketChart;
+let sortItemsKey = 'days'; let sortItemsAsc = false;
+let sortSumKey = 'd180p';   let sortSumAsc  = false;
+let currentRunId = 0;
+let currentBukrsFilter = ''; // '' = alle Buchungskreise anzeigen
+let icExcluded = false; // IC-Kunden (Catensys-Konzern) ausgeschlossen? Default: aus
+let currentTrendData = []; // zuletzt geladene Trend-Datenpunkte (für Excel-Export)
+
+const BUKRS_MAP = {
+  '0435':'DE', '0334':'FR', '0436':'CN', '0437':'SK',
+  '0438':'KR', '0439':'IN', '0440':'US', '0441':'JP',
+};
+const BUKRS_LIST = Object.keys(BUKRS_MAP);
+// G-146 (2026-11-05): full entity name per company code, provided by the
+// user, shown alongside the short code+country form in the Excel export's
+// bold "Company Code: ..." meta-line (G-145) only - e.g.
+// "Company Code: 0435 (DE) - Catensys Germany". Kept separate from
+// BUKRS_MAP (which stays the short country-code form used elsewhere, e.g.
+// subtitles and the Sheet-1 per-company-code table header).
+const BUKRS_NAME_MAP = {
+  '0334': 'Catensys France',
+  '0435': 'Catensys Germany',
+  '0436': 'Catensys China',
+  '0437': 'Catensys Slovakia',
+  '0438': 'Catensys Korea',
+  '0439': 'Catensys India',
+  '0440': 'Catensys US',
+  '0441': 'Catensys Japan',
+};
+
+// G-137 (2026-11-05): "Clearing_Status" scope — document types that
+// represent an incoming customer payment, confirmed with the user from the
+// live blart distribution + sample sgtxt text (DZ=Zahlungseingang,
+// ZP=Payment). Any other blart (RV, YV, AB, DR, RC, RI, SA, DG, YW, DA, …)
+// is excluded from this tab/sheet.
+const CLEARING_DOC_TYPES = ['DZ', 'ZP'];
+
+// G-131 (2026-11-05): Shared color palette for per-currency chart series
+// (trendChart, bucketChart), so the same currency always gets the same
+// color across both charts in a given page load.
+const CUR_COLORS = [
+  'rgba(20,184,166,.85)',  'rgba(59,130,246,.85)',  'rgba(245,158,11,.85)',
+  'rgba(239,68,68,.85)',   'rgba(167,139,250,.85)', 'rgba(52,211,153,.85)',
+  'rgba(248,113,113,.85)', 'rgba(125,211,252,.85)',
+];
+function curColor(idx) { return CUR_COLORS[idx % CUR_COLORS.length]; }
+
+// G-132 (2026-11-05): Stacking/grouping multiple currencies of very
+// different magnitude (e.g. INR vs EUR/USD here, ~1000x+ apart) on one
+// shared linear chart axis made the smaller currencies visually vanish,
+// even though the underlying totals were already correct. Charts now show
+// ONE currency at a time (defaulting to the dominant one), switchable via a
+// small chip row, and use the same per-age-bucket color scheme as the rest
+// of the cockpit (--d30.. --d180p) instead of per-currency colors.
+let trendChartCurrency = '';
+let bucketChartCurrency = '';
+const BUCKET_KEYS = ['d30','d60','d90','d180','d180p'];
+const BUCKET_LABELS = { d30:'< 30 Days', d60:'30–59 Days', d90:'60–89 Days', d180:'90–179 Days', d180p:'≥ 180 Days' };
+const BUCKET_COLORS = { d30:'#34d399', d60:'#2dd4bf', d90:'#38bdf8', d180:'#3b82f6', d180p:'#1e40af' };
+
+// Short text shown under each chart title so it's unambiguous which
+// company-code scope the chart currently reflects (prompted by user
+// confusion in G-132 — the scope WAS already correct, just not visible).
+function bukrsScopeLabel() {
+  if (!currentBukrsFilter) return 'Company Code: All';
+  const country = BUKRS_MAP[currentBukrsFilter] || '';
+  return `Company Code: ${currentBukrsFilter}${country ? ' (' + country + ')' : ''}`;
+}
+
+function renderCurChips(containerId, currencies, selected, onPick) {
+  const container = document.getElementById(containerId);
+  if (!container) return;
+  container.innerHTML = '';
+  if (currencies.length <= 1) return; // picker is pointless with a single currency
+  const label = document.createElement('span');
+  label.className = 'chart-cur-label';
+  label.textContent = 'Currency:';
+  container.appendChild(label);
+  currencies.forEach(cur => {
+    const chip = document.createElement('div');
+    chip.className = 'cur-chip' + (cur === selected ? ' sel' : '');
+    chip.textContent = cur;
+    chip.onclick = () => onPick(cur);
+    container.appendChild(chip);
+  });
+}
+
+// ── Init ───────────────────────────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', async () => {
+  // Set default key_date to today
+  document.getElementById('keyDateInput').value = new Date().toISOString().slice(0,10);
+  // Buchungskreis filter chips
+  buildBukrsFilterChips();
+  await Promise.all([loadRuns(), loadKam()]);
+  await loadTrend();
+});
+
+function buildBukrsFilterChips() {
+  const container = document.getElementById('bukrsFilterChips');
+  container.innerHTML = '';
+  const allChip = document.createElement('div');
+  allChip.className = 'bukrs-chip sel-all sel';
+  allChip.dataset.bukrs = '';
+  allChip.textContent = '⊕ All';
+  allChip.onclick = () => setBukrsFilter('');
+  container.appendChild(allChip);
+  BUKRS_LIST.forEach(bk => {
+    const c = document.createElement('div');
+    c.className = 'bukrs-chip';
+    c.dataset.bukrs = bk;
+    c.textContent = `${bk} (${BUKRS_MAP[bk]})`;
+    c.onclick = () => setBukrsFilter(bk);
+    container.appendChild(c);
+  });
+}
+
+function setBukrsFilter(bk) {
+  currentBukrsFilter = bk;
+  document.querySelectorAll('#bukrsFilterChips .bukrs-chip').forEach(c => {
+    const cBk = c.dataset.bukrs;
+    if (bk === '') {
+      // "Alle" active
+      const isAll = cBk === '';
+      c.classList.toggle('sel', isAll);
+      c.classList.toggle('sel-all', isAll);
+    } else {
+      c.classList.remove('sel-all');
+      c.classList.toggle('sel', cBk === bk);
+    }
+  });
+  // G-132: Buchungskreis-Wechsel kann die dominante Waehrung aendern (z.B.
+  // 0439 = INR-dominiert, eine andere Gesellschaft evtl. EUR-dominiert) -
+  // ausgewaehlte Chart-Waehrung zuruecksetzen, damit wieder automatisch die
+  // dominante Waehrung des neuen Scopes vorausgewaehlt wird.
+  trendChartCurrency = '';
+  bucketChartCurrency = '';
+  updateKpis();
+  renderItems();
+  renderSummary();
+  renderYearTable();
+  renderYearCustomerTable();
+  renderClearingStatus();
+  buildBucketChart();
+  loadTrend(); // G-127: Overdue-Trend-Chart beim Buchungskreis-Wechsel neu laden
+}
+
+// IC-Kunden = Catensys-Konzerngesellschaften (Intercompany-Forderungen).
+// Erkennung bewusst über den Kundennamen (enthält "CATENSYS"), nicht über das
+// SAP-Feld VBUND (Trading Partner) — so ist keine Backend-/BAPI-Änderung nötig.
+function isIcCustomer(name) {
+  return /catensys/i.test(name || '');
+}
+
+// Gemeinsamer Basisfilter (Buchungskreis + optionaler IC-Ausschluss), verwendet von
+// KPIs, allen Tabs und dem Excel-Export, damit überall dieselbe Grundmenge gilt.
+function passesBaseFilter(it) {
+  if (currentBukrsFilter && it.bukrs !== currentBukrsFilter) return false;
+  if (icExcluded && isIcCustomer(it.customer_name)) return false;
+  return true;
+}
+
+function toggleIcExclusion() {
+  icExcluded = document.getElementById('icExcludeToggle').checked;
+  updateKpis();
+  renderItems();
+  renderSummary();
+  renderYearTable();
+  renderYearCustomerTable();
+  renderClearingStatus();
+  buildBucketChart();
+}
+
+function toggleImport() {
+  const body = document.getElementById('importBody');
+  const arrow = document.getElementById('importArrow');
+  const open = body.style.display === 'block';
+  body.style.display = open ? 'none' : 'block';
+  arrow.classList.toggle('open', !open);
+}
+
+// ── Runs ───────────────────────────────────────────────────────────────────
+async function loadRuns() {
+  try {
+    const runs = await fetchJSON(`${API}/ar-overdue/runs`);
+    const sel = document.getElementById('runSelect');
+    sel.innerHTML = '<option value="">— Select Run —</option>';
+    runs.forEach(r => {
+      const opt = document.createElement('option');
+      opt.value = r.id;
+      opt.textContent = `${r.stichtag_fmt || r.stichtag} · ${r.bukrs_list} · ${r.item_count} Items`;
+      sel.appendChild(opt);
+    });
+    if (runs.length > 0) {
+      sel.value = runs[0].id;
+      await loadRun(runs[0].id);
+    }
+  } catch(e) { console.error(e); }
+}
+
+async function loadRun(runId) {
+  if (!runId) return;
+  currentRunId = +runId;
+  try {
+    const data = await fetchJSON(`${API}/ar-overdue/runs/${runId}`);
+    currentItems = data.items || [];
+    document.getElementById('hdrStichtag').textContent = `Key Date: ${data.stichtag_fmt || data.stichtag}`;
+    document.getElementById('importStatus').textContent = `Loaded: Run #${runId}`;
+    // Buchungskreis-Filter anzeigen
+    document.getElementById('bukrsFilterRow').style.display = 'block';
+    // Filter-Chips auf vorhandene Buchungskreise einschränken
+    const availBukrs = new Set(currentItems.map(it => it.bukrs));
+    document.querySelectorAll('#bukrsFilterChips .bukrs-chip').forEach(c => {
+      const cBk = c.dataset.bukrs;
+      c.style.opacity = (!cBk || availBukrs.has(cBk)) ? '1' : '0.35';
+      c.style.pointerEvents = (!cBk || availBukrs.has(cBk)) ? '' : 'none';
+    });
+    updateKpis();
+    renderItems();
+    renderYearTable();
+    renderYearCustomerTable();
+    renderClearingStatus();
+    await loadSummary(runId);
+    await loadTrend();
+    buildBucketChart();
+  } catch(e) { toast('Error loading run', 'err'); }
+}
+
+async function deleteRun() {
+  const id = document.getElementById('runSelect').value;
+  if (!id || !confirm(`Really delete run #${id}?`)) return;
+  await fetchJSON(`${API}/ar-overdue/runs/${id}`, 'DELETE');
+  await loadRuns();
+  toast('Run deleted', 'ok');
+}
+
+// ── Import ─────────────────────────────────────────────────────────────────
+async function startImport() {
+  const bukrs   = BUKRS_LIST.join(','); // immer alle Buchungskreise importieren
+  const keyDate = document.getElementById('keyDateInput').value.replace(/-/g,'');
+  const months  = +document.getElementById('monthsBack').value;
+  const btn = document.getElementById('btnImport');
+  const sp  = document.getElementById('importSpinner');
+  const statusEl = document.getElementById('importStatus');
+  btn.disabled = true; sp.style.display = 'inline-block';
+
+  try {
+    // ── Phase 1: SAP Import (BAPI_AR_ACC_GETOPENITEMS) ────────────────────
+    statusEl.textContent = '1/2 · SAP import running…';
+    const result = await fetchJSON(`${API}/ar-overdue/sync`, 'POST', {
+      bukrs, key_date: keyDate, months_back: months,
+      sap_system: 'SEP', created_by: 'cockpit',
+    });
+
+    // ── Phase 2: Due dates via Z_FI_DUE_DATE ───────────────────────────────
+    statusEl.textContent =
+      `2/2 · ${result.item_count} items imported · calculating due dates…`;
+    const calcResult = await fetchJSON(
+      `${API}/ar-overdue/runs/${result.id}/calc-due`, 'POST', {sap_system: 'SEP'}
+    );
+
+    toast(
+      `Done · ${result.item_count} items · ${calcResult.updated_count} due dates calculated`,
+      'ok'
+    );
+    statusEl.textContent = '';
+    await loadRuns();
+    document.getElementById('runSelect').value = result.id;
+    await loadRun(result.id);
+  } catch(e) {
+    toast('Import failed: ' + e.message, 'err');
+    statusEl.textContent = 'Failed: ' + e.message;
+  } finally {
+    btn.disabled = false; sp.style.display = 'none';
+  }
+}
+
+// ── KPIs ───────────────────────────────────────────────────────────────────
+function updateKpis() {
+  const items = currentItems.filter(passesBaseFilter);
+
+  // G-130 (2026-11-04): Beträge liegen in unterschiedlichen Originalwährungen
+  // vor (EUR, USD, INR, ...) - einfaches Aufsummieren über alle Währungen
+  // hinweg ergibt keinen sinnvollen Wert. Stattdessen: je Kennzahl nach
+  // Währung (waers) gruppiert. Enthält der gefilterte Bestand nur eine
+  // Währung, wird wie bisher eine einzelne Zahl gezeigt (jetzt mit
+  // Währungskürzel); bei mehreren Währungen wird je Kachel eine nach
+  // Betragshöhe sortierte Aufschlüsselung angezeigt statt einer vermengten
+  // Summe.
+  const byCur = {};
+  items.forEach(it => {
+    const cur = it.waers || '?';
+    if (!byCur[cur]) byCur[cur] = {total:0, d30:0, d60:0, d90:0, d180:0, d180p:0};
+    const b = byCur[cur];
+    b.total += it.wrbtr||0;
+    b.d30   += it.d30||0; b.d60 += it.d60||0; b.d90 += it.d90||0;
+    b.d180  += it.d180||0; b.d180p += it.d180p||0;
+  });
+  const currencies = Object.keys(byCur);
+  const multiCur = currencies.length > 1;
+
+  document.getElementById('kpiRow').style.display = 'grid';
+  document.getElementById('kpiCount').textContent = `${items.length} Items`;
+
+  function renderKpiVal(elId, field) {
+    const el = document.getElementById(elId);
+    if (!multiCur) {
+      const cur = currencies[0] || '';
+      const v = cur ? byCur[cur][field] : 0;
+      el.textContent = fmt(v) + (cur ? ' ' + cur : '');
+      return;
+    }
+    const sorted = currencies
+      .map(c => ({cur: c, v: byCur[c][field]}))
+      .filter(x => x.v !== 0)
+      .sort((a, b) => Math.abs(b.v) - Math.abs(a.v));
+    if (!sorted.length) { el.textContent = fmt(0); return; }
+    const shown = sorted.slice(0, 4);
+    const rest = sorted.length - shown.length;
+    el.innerHTML = shown.map(x =>
+      `<div class="kpi-cur-line"><span class="kpi-cur-code">${esc(x.cur)}</span>${fmt(x.v)}</div>`
+    ).join('') + (rest > 0 ? `<div class="kpi-cur-more">+${rest} more currenc${rest > 1 ? 'ies' : 'y'}</div>` : '');
+  }
+
+  renderKpiVal('kpiTotal', 'total');
+  renderKpiVal('kpiD30',   'd30');
+  renderKpiVal('kpiD60',   'd60');
+  renderKpiVal('kpiD90',   'd90');
+  renderKpiVal('kpiD180',  'd180');
+  renderKpiVal('kpiD180P', 'd180p');
+
+  // Anteils-Prozent je Bucket: nur sinnvoll bei genau einer Währung - bei
+  // gemischten Währungen würde ein kombinierter Prozentsatz erneut
+  // unterschiedliche Währungen vermengen, also leer lassen statt irreführend
+  // anzuzeigen.
+  if (!multiCur) {
+    const cur = currencies[0];
+    const b = cur ? byCur[cur] : {d30:0, d60:0, d90:0, d180:0, d180p:0};
+    const overdue = b.d30+b.d60+b.d90+b.d180+b.d180p;
+    const pct = v => overdue > 0 ? `${(v/overdue*100).toFixed(1)} %` : '';
+    document.getElementById('kpiD30p').textContent  = pct(b.d30);
+    document.getElementById('kpiD60p').textContent  = pct(b.d60);
+    document.getElementById('kpiD90p').textContent  = pct(b.d90);
+    document.getElementById('kpiD180p').textContent = pct(b.d180);
+    document.getElementById('kpiD180Pp').textContent= pct(b.d180p);
+  } else {
+    ['kpiD30p','kpiD60p','kpiD90p','kpiD180p','kpiD180Pp'].forEach(id => {
+      document.getElementById(id).textContent = '';
+    });
+  }
+}
+
+// ── Items Table ────────────────────────────────────────────────────────────
+// G-126 (2026-11-04): Extrahiert aus renderItems(), damit exportItemsExcel()
+// exakt dieselbe gefilterte/sortierte Zeilenmenge exportiert, die gerade in der
+// Tabelle zu sehen ist (Suchtext + Altersklasse + KAM-Filter inklusive).
+function getFilteredSortedItems() {
+  const txt = document.getElementById('itemFilter').value.toLowerCase();
+  const bkt = document.getElementById('itemBucketFilter').value;
+  const kam = document.getElementById('itemKamFilter').value;
+
+  let rows = currentItems.filter(it => {
+    if (!passesBaseFilter(it)) return false;
+    const haystack = `${it.kunnr} ${it.customer_name} ${it.belnr} ${it.xblnr} ${it.rebzg} ${it.kam} ${it.blart}`.toLowerCase();
+    if (txt && !haystack.includes(txt)) return false;
+    if (kam && it.kam !== kam) return false;
+    if (bkt) {
+      if (bkt === 'ok'    && !(it.d30===0 && it.d60===0 && it.d90===0 && it.d180===0 && it.d180p===0 && it.days<=0)) return false;
+      if (bkt === 'd30'   && !nz(it.d30)) return false;
+      if (bkt === 'd60'   && !nz(it.d60)) return false;
+      if (bkt === 'd90'   && !nz(it.d90)) return false;
+      if (bkt === 'd180'  && !nz(it.d180)) return false;
+      if (bkt === 'd180p' && !nz(it.d180p)) return false;
+    }
+    return true;
+  });
+
+  rows.sort((a,b) => {
+    let va = a[sortItemsKey]??'', vb = b[sortItemsKey]??'';
+    if (typeof va === 'number') return sortItemsAsc ? va-vb : vb-va;
+    return sortItemsAsc ? String(va).localeCompare(String(vb)) : String(vb).localeCompare(String(va));
+  });
+  return rows;
+}
+
+function renderItems() {
+  const rows = getFilteredSortedItems();
+  const baseCount = currentItems.filter(passesBaseFilter).length;
+  document.getElementById('itemCount').textContent = `${rows.length} of ${baseCount} items`;
+
+  // Update KAM filter
+  const kamFilter = document.getElementById('itemKamFilter');
+  const curKam = kamFilter.value;
+  const kams = [...new Set(currentItems.map(it=>it.kam).filter(Boolean))].sort();
+  kamFilter.innerHTML = '<option value="">All KAM</option>' + kams.map(k=>`<option value="${k}">${k}</option>`).join('');
+  kamFilter.value = curKam;
+
+  const tbody = document.getElementById('itemsBody');
+  if (rows.length === 0) { tbody.innerHTML = `<tr><td colspan="18" class="no-data">No Data</td></tr>`; return; }
+  tbody.innerHTML = rows.slice(0, 2000).map(it => {
+    const bucket = ageBucket(it);
+    return `<tr>
+      <td>${it.bukrs}</td>
+      <td class="text-muted">${it.kunnr}</td>
+      <td>${esc(it.customer_name)}</td>
+      <td>${esc(it.kam)}</td>
+      <td>${fmtDate(it.bldat)}</td>
+      <td>${fmtDate(it.faedt)}</td>
+      <td class="num" style="color:${bucket.color}">${it.days > 0 ? it.days : '—'}</td>
+      <td class="text-muted">${it.belnr}/${it.gjahr}</td>
+      <td class="text-muted">${esc(it.blart)}${it.spgl ? ` <span title="Sonder-GL-Posten (Kennzeichen: ${esc(it.spgl)})" style="display:inline-block;padding:1px 5px;border-radius:4px;font-size:9px;font-weight:700;background:rgba(245,158,11,.18);color:#f59e0b;vertical-align:middle">SpGL</span>` : ''}</td>
+      <td>${esc(it.xblnr)}</td>
+      <td class="text-muted">${esc(it.rebzg)}</td>
+      <td class="num eur">${fmt(it.wrbtr)}</td>
+      <td class="text-muted">${it.waers}</td>
+      <td><span class="badge badge-${bucket.cls}">${bucket.label}</span></td>
+      <td class="edit-cell"><input type="text" value="${esc2(it.comment)}"
+          onchange="saveItemComment('${it.bukrs}','${it.belnr}','${it.gjahr}','${it.buzei}','comment',this.value)"
+          placeholder="Comment…"></td>
+      <td class="edit-cell"><input type="text" value="${esc2(it.responsibility)}"
+          onchange="saveItemComment('${it.bukrs}','${it.belnr}','${it.gjahr}','${it.buzei}','responsibility',this.value)"
+          placeholder="Name…"></td>
+      <td class="edit-cell"><input type="date" value="${it.deadline||''}"
+          onchange="saveItemComment('${it.bukrs}','${it.belnr}','${it.gjahr}','${it.buzei}','deadline',this.value)"></td>
+      <td class="edit-cell"><input type="text" value="${esc2(it.action_items)}"
+          onchange="saveItemComment('${it.bukrs}','${it.belnr}','${it.gjahr}','${it.buzei}','action_items',this.value)"
+          placeholder="Actions…"></td>
+    </tr>`;
+  }).join('');
+}
+
+function filterItems() { renderItems(); }
+function sortItems(key) {
+  if (sortItemsKey === key) sortItemsAsc = !sortItemsAsc;
+  else { sortItemsKey = key; sortItemsAsc = false; }
+  renderItems();
+}
+
+// ── Summary Table ──────────────────────────────────────────────────────────
+async function loadSummary(runId) {
+  try {
+    const data = await fetchJSON(`${API}/ar-overdue/summary?run_id=${runId}`);
+    currentSummary = data.items || [];
+    renderSummary();
+  } catch(e) { console.error(e); }
+}
+
+function renderSummary() {
+  const txt = document.getElementById('sumFilter').value.toLowerCase();
+  const kam = document.getElementById('sumKamFilter').value;
+
+  let rows = currentSummary.filter(it => {
+    if (!passesBaseFilter(it)) return false;
+    const h = `${it.kunnr} ${it.customer_name} ${it.kam}`.toLowerCase();
+    if (txt && !h.includes(txt)) return false;
+    if (kam && it.kam !== kam) return false;
+    return true;
+  });
+
+  // G-131 (2026-11-05): currentSummary enthaelt jetzt eine Zeile je Debitor
+  // UND Waehrung (statt einer blended Zeile je Debitor) - Standardsortierung
+  // nach Betrag funktioniert unveraendert, da jede Zeile bereits in sich
+  // waehrungsrein ist.
+  rows.sort((a,b) => {
+    let va = a[sortSumKey]??'', vb = b[sortSumKey]??'';
+    if (typeof va === 'number') return sortSumAsc ? va-vb : vb-va;
+    return sortSumAsc ? String(va).localeCompare(String(vb)) : String(vb).localeCompare(String(va));
+  });
+
+  document.getElementById('sumCount').textContent = `${rows.length} rows`;
+
+  // KAM filter
+  const kamFilter = document.getElementById('sumKamFilter');
+  const curKam = kamFilter.value;
+  const kams = [...new Set(currentSummary.map(it=>it.kam).filter(Boolean))].sort();
+  kamFilter.innerHTML = '<option value="">All KAM</option>' + kams.map(k=>`<option value="${k}">${k}</option>`).join('');
+  kamFilter.value = curKam;
+
+  const tbody = document.getElementById('sumBody');
+  if (rows.length === 0) { tbody.innerHTML = `<tr><td colspan="16" class="no-data">No Data</td></tr>`; return; }
+  tbody.innerHTML = rows.map(it => `
+    <tr>
+      <td class="text-muted">${esc(it.bukrs)}</td>
+      <td class="text-muted">${it.kunnr}</td>
+      <td>${esc(it.customer_name)}</td>
+      <td>${esc(it.kam)}</td>
+      <td class="text-muted">${esc(it.waers)}</td>
+      <td class="num eur">${fmt(it.total)}</td>
+      <td class="num" style="color:var(--ok)">${nz(it.not_due) ? fmt(it.not_due) : '—'}</td>
+      <td class="num" style="color:var(--d30)">${nz(it.d30) ? fmt(it.d30) : '—'}</td>
+      <td class="num" style="color:var(--d60)">${nz(it.d60) ? fmt(it.d60) : '—'}</td>
+      <td class="num" style="color:var(--d90)">${nz(it.d90) ? fmt(it.d90) : '—'}</td>
+      <td class="num" style="color:var(--d180)">${nz(it.d180) ? fmt(it.d180) : '—'}</td>
+      <td class="num" style="color:var(--d180p);font-weight:${it.d180p>0?700:400};">${nz(it.d180p) ? fmt(it.d180p) : '—'}</td>
+      <td class="edit-cell"><input type="text" value="${esc2(it.comment)}"
+          onchange="saveComment('${it.kunnr}','${it.bukrs}','comment',this.value)"
+          placeholder="Comment…"></td>
+      <td class="edit-cell"><input type="text" value="${esc2(it.responsibility)}"
+          onchange="saveComment('${it.kunnr}','${it.bukrs}','responsibility',this.value)"
+          placeholder="Name…"></td>
+      <td class="edit-cell"><input type="date" value="${it.deadline||''}"
+          onchange="saveComment('${it.kunnr}','${it.bukrs}','deadline',this.value)"></td>
+      <td class="edit-cell"><input type="text" value="${esc2(it.action_items)}"
+          onchange="saveComment('${it.kunnr}','${it.bukrs}','action_items',this.value)"
+          placeholder="Actions…"></td>
+    </tr>`).join('');
+}
+
+function filterSummary() { renderSummary(); }
+function sortSummary(key) {
+  if (sortSumKey === key) sortSumAsc = !sortSumAsc;
+  else { sortSumKey = key; sortSumAsc = false; }
+  renderSummary();
+}
+
+// ── Overdue pro Year (pivot: currency × document year) ──────────────────────
+// G-134 (2026-11-05): replicates a manual Excel pivot the user had built
+// from the Customer Open Items export (rows = currency, columns = document
+// year, values = sum of Amount, with a Total row/column). Grouped by the
+// DOCUMENT date's year (bldat, "YYYYMMDD"), respects the same company-code
+// filter + IC-exclusion as every other tab (passesBaseFilter). The Total
+// row/column intentionally blends currencies without FX conversion, same as
+// a plain Excel pivot would — flagged via the note under the table, since
+// this is the one place in the cockpit that does NOT keep currencies apart.
+function docYear(it) {
+  if (!it.bldat || it.bldat === '00000000' || it.bldat.length < 4) return '?';
+  return it.bldat.slice(0, 4);
+}
+
+function buildYearPivot(items) {
+  const byCur = {};
+  const years = new Set();
+  items.forEach(it => {
+    const cur = it.waers || '?';
+    const year = docYear(it);
+    years.add(year);
+    if (!byCur[cur]) byCur[cur] = {};
+    byCur[cur][year] = (byCur[cur][year] || 0) + (it.wrbtr || 0);
+  });
+  const currencies = Object.keys(byCur).sort((a, b) => {
+    const totA = Object.values(byCur[a]).reduce((s, v) => s + Math.abs(v), 0);
+    const totB = Object.values(byCur[b]).reduce((s, v) => s + Math.abs(v), 0);
+    return totB - totA;
+  });
+  const sortedYears = [...years].filter(y => y !== '?').sort((a, b) => a - b);
+  if (years.has('?')) sortedYears.push('?');
+  return { byCur, currencies, sortedYears };
+}
+
+// G-136 (2026-11-05): second pivot — rows = one per (customer, currency)
+// instead of per currency alone, same document-year columns. Kept split by
+// currency (kunnr+waers, same granularity as the Summary tab) so a cell
+// never blends two currencies the way Table A's Total row does — a
+// customer with both INR and USD items (e.g. Hyundai) gets two rows here,
+// not one blended figure.
+function buildCustomerYearPivot(items) {
+  const rows = {};
+  items.forEach(it => {
+    // G-175: Schluessel inkl. Buchungskreis (vorher nur Kunde+Waehrung ->
+    // Posten verschiedener Buchungskreise wurden in einer Zeile vermischt).
+    const kunnr = it.kunnr || '';
+    const bukrs = it.bukrs || '';
+    const cur = it.waers || '?';
+    const key = bukrs + '|' + kunnr + '|' + cur;
+    if (!rows[key]) {
+      rows[key] = { bukrs, kunnr, customer_name: it.customer_name || '', kam: it.kam || '', waers: cur, byYear: {}, total: 0 };
+    }
+    const year = docYear(it);
+    const amt = it.wrbtr || 0;
+    rows[key].byYear[year] = (rows[key].byYear[year] || 0) + amt;
+    rows[key].total += amt;
+  });
+  return Object.values(rows);
+}
+
+let sortYearCustKey = 'total';
+let sortYearCustAsc = false;
+
+function renderYearCustomerTable() {
+  const items = currentItems.filter(passesBaseFilter);
+  const { sortedYears } = buildYearPivot(items); // same year columns as Table 1
+  const txt = (document.getElementById('yearCustFilter').value || '').toLowerCase();
+
+  let rows = buildCustomerYearPivot(items).filter(r => {
+    if (!txt) return true;
+    return `${r.kunnr} ${r.customer_name} ${r.kam}`.toLowerCase().includes(txt);
+  });
+
+  rows.sort((a, b) => {
+    let va, vb;
+    if (sortYearCustKey === 'total') { va = a.total; vb = b.total; }
+    else if (sortedYears.includes(sortYearCustKey)) { va = a.byYear[sortYearCustKey] || 0; vb = b.byYear[sortYearCustKey] || 0; }
+    else { va = a[sortYearCustKey] ?? ''; vb = b[sortYearCustKey] ?? ''; }
+    if (typeof va === 'number') return sortYearCustAsc ? va - vb : vb - va;
+    return sortYearCustAsc ? String(va).localeCompare(String(vb)) : String(vb).localeCompare(String(va));
+  });
+
+  document.getElementById('yearCustCount').textContent = `${rows.length} rows`;
+
+  const thead = document.getElementById('yearCustTableHead');
+  thead.innerHTML =
+    `<th onclick="sortYearCust('bukrs')">CoCd <span class="sort-arrow">↕</span></th>
+     <th onclick="sortYearCust('kunnr')">Cust.No <span class="sort-arrow">↕</span></th>
+     <th onclick="sortYearCust('customer_name')">Customer Name <span class="sort-arrow">↕</span></th>
+     <th onclick="sortYearCust('kam')">KAM <span class="sort-arrow">↕</span></th>
+     <th onclick="sortYearCust('waers')">Cur <span class="sort-arrow">↕</span></th>
+     ${sortedYears.map(y => `<th class="num" onclick="sortYearCust('${y}')">${y === '?' ? 'Unknown' : y} <span class="sort-arrow">↕</span></th>`).join('')}
+     <th class="num" onclick="sortYearCust('total')">Total <span class="sort-arrow">↕</span></th>`;
+
+  const tbody = document.getElementById('yearCustTableBody');
+  if (!rows.length) {
+    tbody.innerHTML = `<tr><td colspan="${sortedYears.length + 6}" class="no-data">No Data</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = rows.map(r => `
+    <tr>
+      <td class="text-muted">${esc(r.bukrs)}</td>
+      <td class="text-muted">${r.kunnr}</td>
+      <td>${esc(r.customer_name)}</td>
+      <td>${esc(r.kam)}</td>
+      <td class="text-muted">${esc(r.waers)}</td>
+      ${sortedYears.map(y => `<td class="num">${r.byYear[y] ? fmt(r.byYear[y]) : '—'}</td>`).join('')}
+      <td class="num" style="font-weight:700;">${fmt(r.total)}</td>
+    </tr>`).join('');
+}
+
+function filterYearCust() { renderYearCustomerTable(); }
+function sortYearCust(key) {
+  if (sortYearCustKey === key) sortYearCustAsc = !sortYearCustAsc;
+  else { sortYearCustKey = key; sortYearCustAsc = false; }
+  renderYearCustomerTable();
+}
+
+// G-137 (2026-11-05): "Clearing_Status" — same pivot shape as
+// buildCustomerYearPivot() above (one row per customer + currency, columns
+// = document year), but restricted to items whose document type is in
+// CLEARING_DOC_TYPES (DZ + ZP, confirmed with the user). Reuses
+// passesBaseFilter so it still respects the current Buchungskreis filter
+// and IC-exclusion toggle like every other tab.
+let sortClearingKey = 'total';
+let sortClearingAsc = false;
+
+function renderClearingStatus() {
+  const items = currentItems.filter(passesBaseFilter).filter(it => CLEARING_DOC_TYPES.includes(it.blart));
+  const { sortedYears } = buildYearPivot(items);
+  const txt = (document.getElementById('clearingFilter').value || '').toLowerCase();
+
+  let rows = buildCustomerYearPivot(items).filter(r => {
+    if (!txt) return true;
+    return `${r.kunnr} ${r.customer_name} ${r.kam}`.toLowerCase().includes(txt);
+  });
+
+  rows.sort((a, b) => {
+    let va, vb;
+    if (sortClearingKey === 'total') { va = a.total; vb = b.total; }
+    else if (sortedYears.includes(sortClearingKey)) { va = a.byYear[sortClearingKey] || 0; vb = b.byYear[sortClearingKey] || 0; }
+    else { va = a[sortClearingKey] ?? ''; vb = b[sortClearingKey] ?? ''; }
+    if (typeof va === 'number') return sortClearingAsc ? va - vb : vb - va;
+    return sortClearingAsc ? String(va).localeCompare(String(vb)) : String(vb).localeCompare(String(va));
+  });
+
+  const scopeEl = document.getElementById('clearingScope');
+  if (scopeEl) scopeEl.textContent = bukrsScopeLabel();
+  document.getElementById('clearingCount').textContent = `${rows.length} rows`;
+
+  const thead = document.getElementById('clearingTableHead');
+  thead.innerHTML =
+    `<th onclick="sortClearing('bukrs')">CoCd <span class="sort-arrow">↕</span></th>
+     <th onclick="sortClearing('kunnr')">Cust.No <span class="sort-arrow">↕</span></th>
+     <th onclick="sortClearing('customer_name')">Customer Name <span class="sort-arrow">↕</span></th>
+     <th onclick="sortClearing('kam')">KAM <span class="sort-arrow">↕</span></th>
+     <th onclick="sortClearing('waers')">Cur <span class="sort-arrow">↕</span></th>
+     ${sortedYears.map(y => `<th class="num" onclick="sortClearing('${y}')">${y === '?' ? 'Unknown' : y} <span class="sort-arrow">↕</span></th>`).join('')}
+     <th class="num" onclick="sortClearing('total')">Total <span class="sort-arrow">↕</span></th>`;
+
+  const tbody = document.getElementById('clearingTableBody');
+  if (!rows.length) {
+    tbody.innerHTML = `<tr><td colspan="${sortedYears.length + 6}" class="no-data">No Data</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = rows.map(r => `
+    <tr>
+      <td class="text-muted">${esc(r.bukrs)}</td>
+      <td class="text-muted">${r.kunnr}</td>
+      <td>${esc(r.customer_name)}</td>
+      <td>${esc(r.kam)}</td>
+      <td class="text-muted">${esc(r.waers)}</td>
+      ${sortedYears.map(y => `<td class="num">${r.byYear[y] ? fmt(r.byYear[y]) : '—'}</td>`).join('')}
+      <td class="num" style="font-weight:700;">${fmt(r.total)}</td>
+    </tr>`).join('');
+}
+
+function filterClearing() { renderClearingStatus(); }
+function sortClearing(key) {
+  if (sortClearingKey === key) sortClearingAsc = !sortClearingAsc;
+  else { sortClearingKey = key; sortClearingAsc = false; }
+  renderClearingStatus();
+}
+
+function renderYearTable() {
+  const items = currentItems.filter(passesBaseFilter);
+  const { byCur, currencies, sortedYears } = buildYearPivot(items);
+
+  const scopeEl = document.getElementById('yearScope');
+  if (scopeEl) scopeEl.textContent = bukrsScopeLabel();
+  document.getElementById('yearCount').textContent =
+    `${items.length} items · ${currencies.length} currenc${currencies.length === 1 ? 'y' : 'ies'}`;
+
+  const thead = document.getElementById('yearTableHead');
+  thead.innerHTML = '<th style="cursor:default;">Currency</th>' +
+    sortedYears.map(y => `<th class="num" style="cursor:default;">${y === '?' ? 'Unknown' : y}</th>`).join('') +
+    '<th class="num" style="cursor:default;">Total</th>';
+
+  const tbody = document.getElementById('yearTableBody');
+  if (!currencies.length) {
+    tbody.innerHTML = `<tr><td colspan="${sortedYears.length + 2}" class="no-data">No Data</td></tr>`;
+    return;
+  }
+
+  const rows = currencies.map(cur => {
+    const rowTotal = sortedYears.reduce((s, y) => s + (byCur[cur][y] || 0), 0);
+    return `<tr>
+      <td style="font-weight:600;">${esc(cur)}</td>
+      ${sortedYears.map(y => `<td class="num">${byCur[cur][y] ? fmt(byCur[cur][y]) : '—'}</td>`).join('')}
+      <td class="num" style="font-weight:700;">${fmt(rowTotal)}</td>
+    </tr>`;
+  }).join('');
+
+  const yearTotals = sortedYears.map(y => currencies.reduce((s, cur) => s + (byCur[cur][y] || 0), 0));
+  const grandTotal = yearTotals.reduce((s, v) => s + v, 0);
+  const totalRow = `<tr style="background:rgba(20,184,166,.1);">
+    <td style="font-weight:700;">Total</td>
+    ${yearTotals.map(v => `<td class="num" style="font-weight:700;">${fmt(v)}</td>`).join('')}
+    <td class="num" style="font-weight:700;">${fmt(grandTotal)}</td>
+  </tr>`;
+
+  tbody.innerHTML = rows + totalRow;
+}
+
+// Save single comment field (debounced per-field)
+const _commentDraft = {};
+async function saveComment(kunnr, bukrs, field, value) {
+  const key = `${kunnr}:${bukrs}`;
+  if (!_commentDraft[key]) {
+    // Load existing data for this customer from currentSummary
+    const existing = currentSummary.find(it=>it.kunnr===kunnr)||{};
+    _commentDraft[key] = {
+      kunnr, bukrs,
+      comment:        existing.comment||'',
+      responsibility: existing.responsibility||'',
+      deadline:       existing.deadline||'',
+      action_items:   existing.action_items||'',
+      updated_by:     'cockpit',
+    };
+  }
+  _commentDraft[key][field] = value;
+  // Update in-memory summary too. G-131 (2026-11-05): currentSummary now has
+  // one row per customer AND currency, so a customer with several currencies
+  // has several rows sharing the same (customer-level, not currency-level)
+  // comment/responsibility/deadline/action_items - update ALL of that
+  // customer's rows and re-render, not just the row that was edited.
+  const sameCustomerRows = currentSummary.filter(it=>it.kunnr===kunnr);
+  sameCustomerRows.forEach(row => { row[field] = value; });
+  if (sameCustomerRows.length > 1) renderSummary();
+
+  try {
+    await fetchJSON(`${API}/ar-overdue/comments`, 'POST', _commentDraft[key]);
+  } catch(e) { console.error('Comment save error:', e); }
+}
+
+// Save single item-level comment field (debounced per-field, keyed by Buchungskreis +
+// Belegnummer + Geschäftsjahr + Positionsnummer — ein Beleg/Posten, nicht der ganze Kunde).
+const _itemCommentDraft = {};
+async function saveItemComment(bukrs, belnr, gjahr, buzei, field, value) {
+  const key = `${bukrs}:${belnr}:${gjahr}:${buzei}`;
+  if (!_itemCommentDraft[key]) {
+    const existing = currentItems.find(it =>
+      it.bukrs===bukrs && it.belnr===belnr && it.gjahr===gjahr && it.buzei===buzei) || {};
+    _itemCommentDraft[key] = {
+      bukrs, belnr, gjahr, buzei,
+      comment:        existing.comment||'',
+      responsibility: existing.responsibility||'',
+      deadline:       existing.deadline||'',
+      action_items:   existing.action_items||'',
+      updated_by:     'cockpit',
+    };
+  }
+  _itemCommentDraft[key][field] = value;
+  // In-memory aktualisieren
+  const row = currentItems.find(it =>
+    it.bukrs===bukrs && it.belnr===belnr && it.gjahr===gjahr && it.buzei===buzei);
+  if (row) row[field] = value;
+
+  try {
+    await fetchJSON(`${API}/ar-overdue/item-comments`, 'POST', _itemCommentDraft[key]);
+  } catch(e) { console.error('Item comment save error:', e); }
+}
+
+function exportSummaryCSV() {
+  const headers = ['CoCd','Cust.No','Customer Name','KAM','Cur','Total','<30','30-59','60-89','90-179','>=180','Comment','Owner','Deadline','Actions'];
+  const exportData = currentSummary.filter(passesBaseFilter);
+  const rows = exportData.map(it => [
+    it.bukrs, it.kunnr, it.customer_name, it.kam, it.waers,
+    it.total, it.d30, it.d60, it.d90, it.d180, it.d180p,
+    it.comment, it.responsibility, it.deadline, it.action_items,
+  ]);
+  const csv = [headers, ...rows].map(r => r.map(c => `"${String(c||'').replace(/"/g,'""')}"`).join(';')).join('\n');
+  const blob = new Blob(['﻿'+csv], {type:'text/csv;charset=utf-8;'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href=url; a.download=`customer-overdue-summary.csv`; a.click();
+  URL.revokeObjectURL(url);
+}
+
+// Loads the YCONN logo (small, pre-resized variant already used by lieferanten.html's
+// Excel export) as a base64 data-URL for embedding via ExcelJS's addImage. Returns null
+// on any failure so the export can still proceed without the logo.
+async function loadYconnLogoBase64() {
+  try {
+    const resp = await fetch('yconn-logo-small.png');
+    if (!resp.ok) return null;
+    const blob = await resp.blob();
+    return await new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onloadend = () => resolve(reader.result);
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(blob);
+    });
+  } catch (e) { return null; }
+}
+
+// ── Shared styling helpers for the multi-sheet Excel export ─────────────────
+const STATUS_STYLE = {
+  ok:    { font: 'FF1E7E34', fill: 'FFE6F4EA' },
+  d30:   { font: 'FFB45309', fill: 'FFFEF3C7' },
+  d60:   { font: 'FFC2410C', fill: 'FFFFE4D1' },
+  d90:   { font: 'FFC0392B', fill: 'FFFDECEA' },
+  d180:  { font: 'FF991B1B', fill: 'FFFADBD8' },
+  d180p: { font: 'FF7F1D1D', fill: 'FFF5D0CE' },
+};
+const THIN_GREY = { style: 'thin', color: { argb: 'FFD0D7DE' } };
+
+// G-145 (2026-11-05): user asked for the "Company Code: ..." segment of the
+// meta line to stand out - bigger and bold - while the rest of the line
+// (Generated/Key Date/IC Customers/Items/copyright etc.) stays as-is (G-142:
+// whole line lila, one plain size). Splits the full meta+copyright string on
+// the same '   ·   ' separator every call site already joins its parts
+// with, and gives just the segment starting with "Company Code:" a bigger
+// bold run while every other segment (and the separators between them)
+// keeps the original small/lila styling - built as richText so one cell can
+// mix both without touching any of the plain-string call sites that build
+// the `meta` argument.
+function buildMetaRichText(fullText, baseColorArgb) {
+  const SEP = '   ·   ';
+  const baseFont = { size: 9, color: { argb: baseColorArgb } };
+  const emphasisFont = { size: 12, bold: true, color: { argb: baseColorArgb } };
+  const segments = fullText.split(SEP);
+  const runs = [];
+  segments.forEach((seg, i) => {
+    if (i > 0) runs.push({ text: SEP, font: baseFont });
+    runs.push({ text: seg, font: seg.startsWith('Company Code:') ? emphasisFont : baseFont });
+  });
+  return { richText: runs };
+}
+
+// Navy title band (rows 1-2) + meta line (row 3) + 6px spacer (row 4), shared by every
+// sheet so the three tabs form one consistent report.
+// G-144 (2026-11-05): logoBase64 used to be registered ONCE via wb.addImage()
+// and the resulting id re-anchored into every sheet (ws.addImage(sameId,...)).
+// User screenshots showed the logo rendering fine on the first sheets of the
+// 5-tab export but as a blank/empty picture frame (still selectable in Excel
+// - "Picture 1" with handles, just no visible image) on the LAST two sheets
+// ("Customer Open Items", "Summary & Actions"). That could not be reproduced
+// structurally here (LibreOffice happily resolves one shared image id across
+// 5 worksheets), which points at real Microsoft Excel being stricter about a
+// single embedded image being referenced by many worksheet drawings than
+// either LibreOffice or our test harness can catch. Fixed defensively by
+// giving every sheet its OWN independent image registration - reportHeader
+// now takes the raw base64 (not a pre-shared id) and calls wb.addImage()
+// itself, once per sheet, so each sheet's drawing/relationship points at its
+// own copy of the logo with no cross-sheet sharing at all.
+function reportHeader(wb, ws, nCols, logoBase64, title, subtitle, companyCodeLine, meta) {
+  // G-131 (2026-11-05): Logo 2x vergroessert (46px -> 92px) auf Nutzerwunsch;
+  // Kopfzeilen-Hoehe proportional erhoeht, damit das groessere Logo nicht in
+  // die Meta-Zeile (Zeile 3) hineinragt.
+  // G-139 (2026-11-05): Logo nochmal 2x vergroessert (92px -> 184px) auf
+  // Nutzerwunsch; Kopfzeilen-Hoehe erneut proportional (x2) erhoeht, damit
+  // das noch groessere Logo weiterhin nicht in die Meta-Zeile hineinragt.
+  // G-142 (2026-11-05): die Bandhoehe (Zeile1+2) liess einen sichtbaren
+  // Navy-Spalt UNTER dem Logo uebrig, bevor die Meta-Zeile begann (User:
+  // "muss die Hoehe mit dem Logo Hoehe angepasst werden, dass die beide
+  // buendig sind"). Hoehe jetzt exakt auf die Logo-Fusszeile (oberer Versatz
+  // 8px + 184px Logo = 192px = 144pt) reduziert, im selben Verhaeltnis wie
+  // zuvor aufgeteilt - kein Spalt mehr zwischen Logo-Unterkante und Meta-Zeile.
+  // G-148 (2026-11-05): a new dedicated "Company Code: ..." line (see below)
+  // is inserted between title and subtitle on user request - the same
+  // 144pt budget from G-142 now splits three ways instead of two, so the
+  // band still ends exactly at the logo's bottom edge.
+  ws.getRow(1).height = 56;
+  ws.getRow(2).height = 46;
+  ws.getRow(3).height = 42;
+
+  // G-140 (2026-11-05): the bigger logo (G-139) now visually overlapped the
+  // title/subtitle text, which always started at column B regardless of
+  // logo size (user screenshot: "...er Overdue" instead of "Customer
+  // Overdue"). Computed from THIS sheet's own column widths how many
+  // leading columns the logo's pixel footprint covers, and started the text
+  // only after that column boundary.
+  // G-142 (2026-11-05): title/subtitle were left-aligned right after the
+  // logo gap, reading as cramped against the logo rather than a proper
+  // report heading (user: "die Ueberschrift ist mehr Zentrum statt nur kurz
+  // nach dem Logo zu sehen"). Centered them in the remaining width instead.
+  // G-143 (2026-11-05): centering pushed the text too far right (user:
+  // "Ueberschrift muss mehr nach links zu Logo, hoechstens 0,5cm Abstand";
+  // same for the subtitle, "wie die Ueberschrift"). Reverting to G-140's
+  // column-boundary start revealed a second bug on this same pass: text can
+  // only start at a COLUMN boundary, so on sheets whose 2nd column is wide
+  // (the ~30-char customer-name column on "OverDue pro Year",
+  // "Clearing_Status", "Customer Open Items"), the overshoot past the logo
+  // is that whole column's width - verified on a real render to be 2.8cm+,
+  // far past the 0.5cm the user asked for - and that column can't be
+  // narrowed, its width is sized for the customer-name data in the rows
+  // below. Decoupling the text position from column widths entirely fixes
+  // this for every sheet alike: merge the full row into one cell and use a
+  // left `indent` instead, calibrated against a rendered test sheet
+  // (~10px per indent unit) to place the text at a fixed pixel offset from
+  // the left edge that clears the logo plus the <=0.5cm buffer, regardless
+  // of how that sheet's own columns are sized.
+  const LOGO_FOOTPRINT_PX = 184 + 8 + 19; // logo width + left offset (8px) + <=0.5cm breathing room (19px) before the text
+  const PX_PER_INDENT_UNIT = 10; // empirical: measured from a rendered calibration sheet (G-143 notes)
+  const titleIndent = Math.round(LOGO_FOOTPRINT_PX / PX_PER_INDENT_UNIT);
+
+  ws.mergeCells(1, 1, 1, nCols);
+  const titleCell = ws.getCell(1, 1);
+  titleCell.value = title;
+  titleCell.font = { bold: true, size: 16, color: { argb: 'FFFFFFFF' } };
+  titleCell.alignment = { vertical: 'middle', horizontal: 'left', indent: titleIndent };
+
+  // G-148 (2026-11-05): dedicated "Company Code: ... - <entity name>" line
+  // directly under the title, on user request - reverses G-146's "fold it
+  // into the meta line" choice. User pointed at the same screenshot twice,
+  // asking for this as its own line "unter Ueberschrift 'Customer Overdue'
+  // ... mit gleich Format" - same bold/white/indented treatment as the
+  // title band it sits in, one size down.
+  ws.mergeCells(2, 1, 2, nCols);
+  const companyCodeCell = ws.getCell(2, 1);
+  companyCodeCell.value = companyCodeLine;
+  companyCodeCell.font = { bold: true, size: 13, color: { argb: 'FFFFFFFF' } };
+  companyCodeCell.alignment = { vertical: 'middle', horizontal: 'left', indent: titleIndent };
+
+  ws.mergeCells(3, 1, 3, nCols);
+  const subCell = ws.getCell(3, 1);
+  subCell.value = subtitle;
+  subCell.font = { italic: true, size: 10, color: { argb: 'FFD7E3EF' } };
+  subCell.alignment = { vertical: 'middle', horizontal: 'left', indent: titleIndent };
+
+  for (let tr = 1; tr <= 3; tr++) {
+    for (let tc = 1; tc <= nCols; tc++) {
+      ws.getCell(tr, tc).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1B4965' } };
+    }
+  }
+
+  if (logoBase64) {
+    // G-144: register a fresh image id for THIS sheet instead of reusing one
+    // shared across every sheet of the workbook - see comment above.
+    const logoImgId = wb.addImage({ base64: logoBase64, extension: 'png' });
+    ws.addImage(logoImgId, {
+      tl: { col: 0, row: 0, colOff: 76200, rowOff: 76200 },
+      ext: { width: 184, height: 184 },
+      editAs: 'oneCell',
+    });
+  }
+
+  ws.mergeCells(4, 1, 4, nCols);
+  // G-147 (2026-11-05): this row never had an explicit height - fine while
+  // its whole richText string was a uniform 9pt (fit comfortably inside
+  // Excel's default row height), but G-145/146 (back when the "Company
+  // Code: ..." label still lived on this line, before G-148 moved it to its
+  // own row above) added a 12pt bold run into the MIDDLE of the line. User
+  // screenshot showed that run visually floating up and overlapping the
+  // subtitle instead of sitting on the meta line with the rest of the text.
+  // Root cause: Excel does NOT auto-fit a row's height when it contains a
+  // MERGED cell (this row is merged across the whole sheet width) - a
+  // well-known Excel limitation that LibreOffice, used for this file's
+  // visual verification so far, does not reproduce, which is why it looked
+  // fine here but not in real Excel. Kept as an explicit height going
+  // forward (even though G-148 removed the oversized run that triggered
+  // this) since explicit heights are the only thing that reliably survive
+  // a merged cell - never rely on auto-fit here again.
+  ws.getRow(4).height = 18;
+  // G-138 (2026-11-05): copyright notice appended to the meta line, requested
+  // by the user ("mit copyright - Catensys Germany GmbH"). Lives here (not at
+  // each call site) so it applies to every sheet of every Excel export built
+  // via reportHeader() automatically — current and future.
+  // G-141 (2026-11-05): copyright text colored lila/violet on user request.
+  // G-142 (2026-11-05): G-141 only colored the copyright SEGMENT via rich
+  // text, leaving the rest of the line grey; user asked for the complete
+  // line in lila, not just part of it ("Kompleten Text lila Farbe haben und
+  // nicht nur anteilig") — back to a single plain string/font, whole line
+  // now lila.
+  const copyrightTxt = '© ' + new Date().getFullYear() + ' Catensys Germany GmbH';
+  // G-145: richText instead of a plain string, so a "Company Code: ..."
+  // segment can be bigger/bold - see buildMetaRichText() above. G-148 moved
+  // that segment out to its own dedicated row (companyCodeCell above), so
+  // meta no longer contains one; buildMetaRichText degrades gracefully to
+  // uniform styling when no segment matches, so this is left as-is. The
+  // cell's own .font is not used once a cell holds richText (each run
+  // carries its own font), so it's intentionally not set here.
+  ws.getCell(4, 1).value = buildMetaRichText(meta + '   ·   ' + copyrightTxt, 'FF7C3AED');
+  ws.getCell(4, 1).alignment = { indent: 1, vertical: 'middle' };
+  ws.getRow(5).height = 6;
+
+  // Also set as a print footer, so it still appears on printed pages even
+  // once the on-screen meta line scrolls out of view. &K7C3AED is Excel's
+  // header/footer color-escape code (same lila/violet as above).
+  ws.headerFooter = { oddFooter: '&L&K7C3AED' + copyrightTxt + '&R&P / &N' };
+}
+
+function styleHeaderRow(ws, rowIdx, headers, autoFilterCols) {
+  const headerRow = ws.getRow(rowIdx);
+  headers.forEach((h, i) => { headerRow.getCell(i + 1).value = h; });
+  headerRow.eachCell(cell => {
+    cell.font = { bold: true, color: { argb: 'FFFFFFFF' }, size: 10 };
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF24344D' } };
+    cell.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+    cell.border = { bottom: { style: 'medium', color: { argb: 'FF8B949E' } } };
+  });
+  headerRow.height = 20;
+  if (autoFilterCols) {
+    ws.autoFilter = { from: { row: rowIdx, column: 1 }, to: { row: rowIdx, column: autoFilterCols } };
+  }
+}
+
+function styleZebraRow(row, idx) {
+  const zebra = (idx % 2 === 1);
+  row.eachCell(cell => {
+    cell.border = { top: THIN_GREY, left: THIN_GREY, right: THIN_GREY, bottom: THIN_GREY };
+    if (!cell.font) cell.font = { size: 10 };
+    cell.alignment = Object.assign({ indent: 1 }, cell.alignment || {});
+    if (zebra) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF6F8FA' } };
+  });
+}
+
+// G-143 (2026-11-05): static per-sheet column widths (set upfront via
+// ws.columns, before any row exists, sized only for the HEADER text) could
+// end up too narrow for the actual figures that landed in them - e.g. a
+// document-year pivot column sized for "2024" (4 chars) but holding
+// "54.287.946,10" renders as unreadable "####" in Excel. Called once at the
+// end of each sheet, after every row has been written, this re-measures
+// every column from its real content (headers AND data, rows 5+ so the
+// logo/title/meta band in rows 1-4 is never included) and widens — never
+// narrows — accordingly. Only ever grows a column, so it can't undo a width
+// another part of the sheet relies on (e.g. the logo-footprint reservation
+// in reportHeader(), which already ran before this and only needs a
+// minimum, not a maximum).
+function colLetterToNum(letters) {
+  let n = 0;
+  for (let i = 0; i < letters.length; i++) n = n * 26 + (letters.charCodeAt(i) - 64);
+  return n;
+}
+
+function autosizeColumns(ws, opts) {
+  const maxWidth = (opts && opts.maxWidth) || 60;
+  const cols = ws.columns || [];
+  const lastRow = ws.rowCount;
+
+  // Section-title rows (e.g. "Overdue by Document Year & Customer" above
+  // Table B) are merged across several columns but, like any merge, only
+  // actually hold their text in the top-left cell - counting that full
+  // sentence against just that one column would blow it out to the width
+  // cap. Any cell that is the master of a merge spanning 2+ columns is
+  // skipped from the per-column scan below; its width need is already
+  // spread across the whole merged range, not any single column in it.
+  const wideMergeMasters = new Set();
+  const mergeRanges = (ws.model && ws.model.merges) || [];
+  mergeRanges.forEach(rangeStr => {
+    const m = /^([A-Z]+)(\d+):([A-Z]+)(\d+)$/.exec(rangeStr);
+    if (!m) return;
+    const c1 = colLetterToNum(m[1]), c2 = colLetterToNum(m[3]);
+    if (c2 > c1) wideMergeMasters.add(m[2] + ',' + c1); // row,col of the merge's top-left cell
+  });
+
+  for (let c = 1; c <= cols.length; c++) {
+    let maxLen = (cols[c - 1] && cols[c - 1].width) || 8;
+    for (let r = 6; r <= lastRow; r++) {
+      if (wideMergeMasters.has(r + ',' + c)) continue;
+      const cell = ws.getRow(r).getCell(c);
+      let v = cell.value;
+      if (v == null || v === '') continue;
+      if (typeof v === 'object' && Array.isArray(v.richText)) v = v.richText.map(x => x.text).join('');
+      // Footnote rows (e.g. "Note: 'Total' sums across all currencies...")
+      // are long sentences that only live in column 1 but are meant to read
+      // across the whole table width visually - counting them would blow
+      // column 1 out to the width cap on every table that has one. Belt-and-
+      // suspenders alongside the wide-merge check above (notes ARE merged,
+      // but this also covers any that might not be in the future).
+      if (typeof v === 'string' && v.startsWith('Note:')) continue;
+      const txt = typeof v === 'number'
+        ? v.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) // approximates the '#,##0.00' numFmt used throughout
+        : String(v);
+      if (txt.length > maxLen) maxLen = txt.length;
+    }
+    ws.getColumn(c).width = Math.min(maxWidth, maxLen + 2);
+  }
+}
+
+// Professional ExcelJS-based export covering all five tabs in one workbook — one sheet
+// each for "Overdue Trend" (trend-over-time + current bucket breakdown), "OverDue pro
+// Year" (currency × document-year pivot, G-134), "Clearing_Status" (customer payments
+// not yet cleared, Doc.Type DZ + ZP, G-137), "Customer Open Items" and "Summary &
+// Actions" — in the same navy/YCONN-logo design as the Vendor Payment-Terms-Reconciliation
+// export on lieferanten.html. Every sheet respects the current Buchungskreis filter and
+// the IC-exclusion toggle. Falls back to the plain CSV export of the Summary tab if
+// ExcelJS failed to load or the build fails.
+async function exportFullExcel() {
+  if (!currentItems.length && !currentSummary.length) { toast('No data to export.', 'err'); return; }
+  if (typeof ExcelJS === 'undefined') {
+    exportSummaryCSV();
+    toast('ExcelJS not loaded – exported Summary as CSV only.', 'warn');
+    return;
+  }
+
+  try {
+    // G-144: logoBase64 is passed straight into reportHeader() now, which
+    // registers its own fresh wb.addImage() per sheet rather than sharing
+    // one id across all of them - see reportHeader()'s comment.
+    const logoBase64 = await loadYconnLogoBase64();
+    const wb = new ExcelJS.Workbook();
+    wb.creator = 'YCONN';
+    wb.created = new Date();
+
+    const stichtagTxt = (document.getElementById('hdrStichtag').textContent || '').replace('Key Date: ', '') || '–';
+    const bukrsTxt = currentBukrsFilter ? `${currentBukrsFilter} (${BUKRS_MAP[currentBukrsFilter] || ''})` : 'all';
+    // G-146/G-148: the full entity name, e.g. "0435 (DE) - Catensys Germany",
+    // kept separate from bukrsTxt itself, which stays the short form used
+    // elsewhere (subtitles, Sheet-1's per-company-code table header). G-148
+    // moved this out of the meta line into its own dedicated row under the
+    // title (companyCodeLine, passed into reportHeader()) - see its comment
+    // there for why.
+    const companyCodeLine = 'Company Code: ' + (currentBukrsFilter && BUKRS_NAME_MAP[currentBukrsFilter]
+      ? `${bukrsTxt} - ${BUKRS_NAME_MAP[currentBukrsFilter]}`
+      : bukrsTxt);
+    const icTxt = icExcluded ? 'excluded' : 'included';
+    const genTxt = 'Generated: ' + new Date().toLocaleString('de-DE') +
+      '   ·   Key Date: ' + stichtagTxt +
+      '   ·   IC Customers (Catensys): ' + icTxt;
+
+    // G-127 (2026-11-04): Sheet 1 zeigt den Trend je Buchungskreis UND Gesamt.
+    // G-133 (2026-11-05): ...urspruenglich UNABHAENGIG vom aktuell oben
+    // ausgewaehlten Buchungskreis-Filter, was Nutzer verwirrt hat ("nur 0439
+    // ausgewaehlt, aber Excel Export Reiter 'Overdue Trend' zeigt andere
+    // Gesellschaften/Werte") - Tabelle A und B unten respektieren den Filter
+    // jetzt: ist ein einzelner Buchungskreis ausgewaehlt, zeigen beide
+    // Tabellen AUSSCHLIESSLICH diesen; ohne Filter (Buchungskreis "Alle")
+    // bleibt das bisherige Verhalten (alle Buchungskreise + Gesamt / alle
+    // Waehrungen) unveraendert. Dafuer wird /ar-overdue/trend weiterhin
+    // einmal ungefiltert (Gesamt) und einmal je Buchungskreis abgefragt.
+    const [totalTrendData, ...perBukrsArr] = await Promise.all([
+      fetchJSON(`${API}/ar-overdue/trend?limit=12`),
+      ...BUKRS_LIST.map(bk => fetchJSON(`${API}/ar-overdue/trend?limit=12&bukrs=${encodeURIComponent(bk)}`)),
+    ]);
+    const perBukrsTrend = {};
+    BUKRS_LIST.forEach((bk, i) => { perBukrsTrend[bk] = perBukrsArr[i] || []; });
+    // G-133: die fuer Tabelle A/B tatsaechlich verwendete Datenreihe - bei
+    // aktivem Buchungskreis-Filter nur die Runs dieses einen Buchungskreises,
+    // sonst wie bisher die ungefilterte Gesamtreihe.
+    const scopedTrendData = currentBukrsFilter ? (perBukrsTrend[currentBukrsFilter] || []) : totalTrendData;
+    const trendScopeTxt = currentBukrsFilter
+      ? `${currentBukrsFilter} (${BUKRS_MAP[currentBukrsFilter] || ''})`
+      : 'Total, All Company Codes';
+
+    // ══ Sheet 1: Overdue Trend ══════════════════════════════════════════════
+    {
+      const nCols = 1 + BUKRS_LIST.length + 1; // Stichtag + je Buchungskreis + Gesamt
+      // G-141 (2026-11-05): colored sheet tabs requested by the user
+      // ("Tabelle farbig anpassen", screenshot with "Farbig" arrows pointing
+      // at the tab bar) — one distinct color per sheet, drawn from the
+      // cockpit's own brand palette, so the tabs are visually distinguishable
+      // at a glance.
+      const ws = wb.addWorksheet('Overdue Trend', { views: [{ state: 'frozen', ySplit: 6 }], properties: { tabColor: { argb: 'FF14B8A6' } } });
+      ws.columns = [{width:14}, ...BUKRS_LIST.map(() => ({width:12})), {width:16}];
+      ws.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
+      reportHeader(wb, ws, nCols, logoBase64,
+        'Customer Overdue — Trend',
+        'Overdue amounts by key date' +
+          (currentBukrsFilter ? ` · Company Code ${trendScopeTxt}` : ' · by company code and total') +
+          ' · latest runs',
+        companyCodeLine,
+        genTxt + '   ·   Runs: ' + scopedTrendData.length);
+
+      // ── Table A: by company code and total (NOTE: each company-code/total
+      // cell still blends all original currencies of that company code's
+      // items, same as before G-127 — see Table B below for the
+      // currency-correct breakdown). G-133: with a single company code
+      // selected above the cockpit, only that one column is shown instead of
+      // every company code. ──
+      const bukrsHeaders = currentBukrsFilter
+        ? ['Key Date', trendScopeTxt]
+        : ['Key Date', ...BUKRS_LIST.map(bk => `${bk} (${BUKRS_MAP[bk]})`), 'Total'];
+      styleHeaderRow(ws, 6, bukrsHeaders, bukrsHeaders.length);
+      if (currentBukrsFilter) {
+        scopedTrendData.forEach((d, idx) => {
+          const row = ws.addRow([ d.stichtag_fmt || d.stichtag, d.total_overdue || 0 ]);
+          styleZebraRow(row, idx);
+          row.getCell(2).numFmt = '#,##0.00';
+          row.getCell(2).alignment = { indent: 1, horizontal: 'right' };
+          row.getCell(2).font = { size: 10, bold: true };
+        });
+      } else {
+        const perBkMaps = {};
+        BUKRS_LIST.forEach(bk => {
+          perBkMaps[bk] = new Map(perBukrsTrend[bk].map(d => [d.run_id, d.total_overdue || 0]));
+        });
+        totalTrendData.forEach((d, idx) => {
+          const vals = BUKRS_LIST.map(bk => perBkMaps[bk].get(d.run_id) || 0);
+          const gesamt = d.total_overdue || 0;
+          const row = ws.addRow([ d.stichtag_fmt || d.stichtag, ...vals, gesamt ]);
+          styleZebraRow(row, idx);
+          for (let c = 2; c <= nCols; c++) {
+            row.getCell(c).numFmt = '#,##0.00';
+            row.getCell(c).alignment = { indent: 1, horizontal: 'right' };
+          }
+          row.getCell(nCols).font = { size: 10, bold: true };
+        });
+      }
+
+      // ── Table B: Trend by Age Bucket, by Currency ──
+      // G-131 (2026-11-05): Previously one blended row per run, summing
+      // d30..d180p across ALL original currencies (EUR, USD, INR, ...) into
+      // a single meaningless "Gesamt überfällig" figure. The backend's
+      // /ar-overdue/trend now also returns a "by_currency" breakdown per
+      // run; this table uses it to render one block of rows per currency
+      // (sorted by magnitude), each with its own age-bucket columns and its
+      // own "Total Overdue" column — no cross-currency total is shown,
+      // consistent with the KPI tiles and Table C below.
+      // G-133 (2026-11-05): now sourced from scopedTrendData, so with a
+      // company-code filter active this only lists THAT company's
+      // currencies instead of every currency across all company codes.
+      let r = 6 + scopedTrendData.length + 2;
+      ws.mergeCells(r, 1, r, 4);
+      ws.getCell(r, 1).value = `Trend by Age Bucket, by Currency (${trendScopeTxt})`;
+      ws.getCell(r, 1).font = { bold: true, size: 11, color: { argb: 'FF24344D' } };
+      r += 1;
+      const trendBucketHeaderRow = ws.getRow(r);
+      const trendBucketHeaders = ['Key Date', 'Currency', '< 30 Days', '30–59 Days', '60–89 Days', '90–179 Days', '≥ 180 Days', 'Total Overdue'];
+      trendBucketHeaders.forEach((h, i) => { trendBucketHeaderRow.getCell(i + 1).value = h; });
+      trendBucketHeaderRow.eachCell(cell => {
+        cell.font = { bold: true, color: { argb: 'FFFFFFFF' }, size: 10 };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF24344D' } };
+        cell.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+      });
+      r += 1;
+      const trendCurrencies = [...new Set(scopedTrendData.flatMap(d => Object.keys(d.by_currency || {})))]
+        .sort((a, b) => {
+          const totA = scopedTrendData.reduce((s, d) => s + Math.abs((d.by_currency?.[a]?.total_overdue) || 0), 0);
+          const totB = scopedTrendData.reduce((s, d) => s + Math.abs((d.by_currency?.[b]?.total_overdue) || 0), 0);
+          return totB - totA;
+        });
+      let bucketRowIdx = 0;
+      trendCurrencies.forEach(cur => {
+        scopedTrendData.forEach(d => {
+          const b = (d.by_currency && d.by_currency[cur]) || { d30:0, d60:0, d90:0, d180:0, d180p:0, total_overdue:0 };
+          const row = ws.getRow(r);
+          const vals = [d.stichtag_fmt || d.stichtag, cur, b.d30||0, b.d60||0, b.d90||0, b.d180||0, b.d180p||0, b.total_overdue||0];
+          vals.forEach((v, i) => { row.getCell(i + 1).value = v; });
+          row.eachCell((cell, colNum) => {
+            cell.border = { top: THIN_GREY, left: THIN_GREY, right: THIN_GREY, bottom: THIN_GREY };
+            cell.font = { size: 10 };
+            if (colNum >= 3) {
+              cell.numFmt = '#,##0.00';
+              cell.alignment = { indent: 1, horizontal: 'right' };
+            }
+            if (bucketRowIdx % 2 === 1) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF6F8FA' } };
+          });
+          row.getCell(8).font = { size: 10, bold: true };
+          r += 1;
+          bucketRowIdx += 1;
+        });
+      });
+      r += 1;
+
+      // ── Table C: Current Age Bucket Distribution (Filtered Run) ──
+      // G-130 (2026-11-04): Amounts are in different original currencies
+      // (EUR, USD, INR, ...) - the previous "Betrag (EUR)" column blindly
+      // summed all currencies together even though they weren't actually in
+      // EUR. Now: one bucket table with its own subtotal per currency,
+      // matching the multi-currency breakdown of the KPI tiles in the
+      // cockpit.
+      ws.mergeCells(r, 1, r, 4);
+      ws.getCell(r, 1).value = 'Current Age Bucket Distribution (Filtered Run)';
+      ws.getCell(r, 1).font = { bold: true, size: 11, color: { argb: 'FF24344D' } };
+      r += 1;
+      const miniHeaderRow = ws.getRow(r);
+      ['Age Bucket', 'Currency', 'Amount', '% of Currency Total'].forEach((h, i) => { miniHeaderRow.getCell(i + 1).value = h; });
+      miniHeaderRow.eachCell(cell => {
+        cell.font = { bold: true, color: { argb: 'FFFFFFFF' }, size: 10 };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF24344D' } };
+        cell.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+      });
+      r += 1;
+
+      const bucketItems = currentItems.filter(passesBaseFilter);
+      const byCurBucket = {};
+      bucketItems.forEach(it => {
+        const cur = it.waers || '?';
+        if (!byCurBucket[cur]) byCurBucket[cur] = { d30:0, d60:0, d90:0, d180:0, d180p:0 };
+        const b = byCurBucket[cur];
+        b.d30+=it.d30||0; b.d60+=it.d60||0; b.d90+=it.d90||0; b.d180+=it.d180||0; b.d180p+=it.d180p||0;
+      });
+      const curList = Object.keys(byCurBucket).sort((a, b) => {
+        const totA = Object.values(byCurBucket[a]).reduce((s, v) => s + Math.abs(v), 0);
+        const totB = Object.values(byCurBucket[b]).reduce((s, v) => s + Math.abs(v), 0);
+        return totB - totA;
+      });
+      const bucketDefs = [
+        ['< 30 Days', 'd30'], ['30–59 Days', 'd60'], ['60–89 Days', 'd90'],
+        ['90–179 Days', 'd180'], ['≥ 180 Days', 'd180p'],
+      ];
+      curList.forEach(cur => {
+        const b = byCurBucket[cur];
+        const curTotal = b.d30 + b.d60 + b.d90 + b.d180 + b.d180p;
+        bucketDefs.forEach(([label, key]) => {
+          const val = b[key];
+          const row = ws.getRow(r);
+          row.getCell(1).value = label;
+          row.getCell(2).value = cur;
+          row.getCell(3).value = val;
+          row.getCell(3).numFmt = '#,##0.00';
+          row.getCell(4).value = curTotal !== 0 ? (val / curTotal) : 0;
+          row.getCell(4).numFmt = '0.0%';
+          row.eachCell(cell => {
+            cell.border = { top: THIN_GREY, left: THIN_GREY, right: THIN_GREY, bottom: THIN_GREY };
+            cell.font = { size: 10, color: { argb: STATUS_STYLE[key].font } };
+            cell.alignment = { indent: 1 };
+          });
+          r += 1;
+        });
+        const totalRow = ws.getRow(r);
+        totalRow.getCell(1).value = `Total Overdue (${cur})`;
+        totalRow.getCell(2).value = cur;
+        totalRow.getCell(3).value = curTotal;
+        totalRow.getCell(3).numFmt = '#,##0.00';
+        totalRow.getCell(4).value = curTotal !== 0 ? 1 : 0;
+        totalRow.getCell(4).numFmt = '0.0%';
+        totalRow.eachCell(cell => {
+          cell.border = { top: THIN_GREY, left: THIN_GREY, right: THIN_GREY, bottom: THIN_GREY };
+          cell.font = { size: 10, bold: true };
+          cell.alignment = { indent: 1 };
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF6F8FA' } };
+        });
+        r += 1;
+      });
+
+      // G-143 (2026-11-05): auto-fit column widths from the actual data
+      // just written, so large numbers never render as unreadable "####"
+      // (user screenshot: column D showing "##############" because its
+      // static width was sized only for the header text, not the figures
+      // that ended up in it).
+      autosizeColumns(ws);
+    }
+
+    // ══ Sheet 2: OverDue pro Year ═════════════════════════════════════════
+    // G-134 (2026-11-05): currency × document-year pivot (sum of Amount),
+    // replicating a manual Excel pivot the user had built from the Customer
+    // Open Items export. Respects the current Buchungskreis filter + IC
+    // exclusion like every other sheet. The Total row/column intentionally
+    // blends currencies without FX conversion (same as a plain Excel pivot)
+    // — flagged via a note row under the table, same caveat as Table A on
+    // the Overdue Trend sheet.
+    // G-136 (2026-11-05): added Table B below - same breakdown but per
+    // CUSTOMER and year ("nach Belegung Währung" - explicitly also split by
+    // currency, like Table A). One row per (customer, currency) so no cell
+    // ever blends currencies, unlike Table A's Total row.
+    {
+      const yearItems = currentItems.filter(passesBaseFilter);
+      const { byCur, currencies, sortedYears } = buildYearPivot(yearItems);
+      // Table B (customer × year) needs 4 leading columns (Cust.No, Name,
+      // KAM, Currency) instead of Table A's 1 (Currency) - the sheet's
+      // column grid is sized for the wider table; Table A just uses the
+      // first 1+years+1 of those columns for its own layout.
+      const nColsA = 1 + sortedYears.length + 1;
+      const nColsB = 5 + sortedYears.length + 1;
+      const nCols = Math.max(nColsA, nColsB);
+
+      const ws = wb.addWorksheet('OverDue pro Year', { views: [{ state: 'frozen', ySplit: 6 }], properties: { tabColor: { argb: 'FF1F6FEB' } } });
+      ws.columns = [{width:14}, {width:30}, {width:18}, {width:12}, ...sortedYears.map(() => ({width:16})), {width:18}];
+      ws.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
+      reportHeader(wb, ws, nCols, logoBase64,
+        'Customer Overdue — by Document Year',
+        'Open item amount by document year, currency and customer' +
+          (currentBukrsFilter ? ` · Company Code ${bukrsTxt}` : ' · all company codes'),
+        companyCodeLine,
+        genTxt + '   ·   Items: ' + yearItems.length);
+
+      const yearHeaders = ['Currency', ...sortedYears.map(y => y === '?' ? 'Unknown' : y), 'Total'];
+      styleHeaderRow(ws, 6, yearHeaders, nColsA);
+
+      if (!currencies.length) {
+        ws.getCell(7, 1).value = 'No data';
+        ws.getCell(7, 1).font = { italic: true, size: 10, color: { argb: 'FF8B949E' } };
+      } else {
+        currencies.forEach((cur, idx) => {
+          const rowTotal = sortedYears.reduce((s, y) => s + (byCur[cur][y] || 0), 0);
+          const row = ws.addRow([ cur, ...sortedYears.map(y => byCur[cur][y] || 0), rowTotal ]);
+          styleZebraRow(row, idx);
+          for (let c = 2; c <= nColsA; c++) {
+            row.getCell(c).numFmt = '#,##0.00';
+            row.getCell(c).alignment = { indent: 1, horizontal: 'right' };
+          }
+          row.getCell(nColsA).font = { size: 10, bold: true };
+        });
+
+        const yearTotals = sortedYears.map(y => currencies.reduce((s, cur) => s + (byCur[cur][y] || 0), 0));
+        const grandTotal = yearTotals.reduce((s, v) => s + v, 0);
+        const totalRow = ws.addRow([ 'Total', ...yearTotals, grandTotal ]);
+        totalRow.eachCell(cell => {
+          cell.font = { size: 10, bold: true };
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEAF6F4' } };
+          cell.border = { top: THIN_GREY, left: THIN_GREY, right: THIN_GREY, bottom: THIN_GREY };
+        });
+        for (let c = 2; c <= nColsA; c++) {
+          totalRow.getCell(c).numFmt = '#,##0.00';
+          totalRow.getCell(c).alignment = { indent: 1, horizontal: 'right' };
+        }
+
+        const noteRow = ws.addRow([
+          `Note: "Total" sums across all currencies above without FX conversion (${currencies.join(', ')}).`
+        ]);
+        noteRow.getCell(1).font = { italic: true, size: 9, color: { argb: 'FF57606A' } };
+
+        // ── Table B: Overdue by Document Year & Customer (per currency) ──
+        let r = ws.rowCount + 2;
+        ws.mergeCells(r, 1, r, 4);
+        ws.getCell(r, 1).value = 'Overdue by Document Year & Customer';
+        ws.getCell(r, 1).font = { bold: true, size: 11, color: { argb: 'FF24344D' } };
+        r += 1;
+        const custHeaders = ['Company Code', 'Customer No.', 'Customer Name', 'KAM', 'Currency',
+          ...sortedYears.map(y => y === '?' ? 'Unknown' : y), 'Total'];
+        const custHeaderRow = ws.getRow(r);
+        custHeaders.forEach((h, i) => { custHeaderRow.getCell(i + 1).value = h; });
+        custHeaderRow.eachCell(cell => {
+          cell.font = { bold: true, color: { argb: 'FFFFFFFF' }, size: 10 };
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF24344D' } };
+          cell.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+        });
+        r += 1;
+
+        const custRows = buildCustomerYearPivot(yearItems).sort((a, b) => b.total - a.total);
+        custRows.forEach((cr, idx) => {
+          const row = ws.getRow(r);
+          const vals = [cr.bukrs, cr.kunnr, cr.customer_name, cr.kam, cr.waers,
+            ...sortedYears.map(y => cr.byYear[y] || 0), cr.total];
+          vals.forEach((v, i) => { row.getCell(i + 1).value = v; });
+          row.eachCell((cell, colNum) => {
+            cell.border = { top: THIN_GREY, left: THIN_GREY, right: THIN_GREY, bottom: THIN_GREY };
+            cell.font = { size: 10 };
+            if (colNum >= 6) {
+              cell.numFmt = '#,##0.00';
+              cell.alignment = { indent: 1, horizontal: 'right' };
+            }
+            if (idx % 2 === 1) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF6F8FA' } };
+          });
+          row.getCell(custHeaders.length).font = { size: 10, bold: true };
+          r += 1;
+        });
+      }
+
+      // G-143 (2026-11-05): auto-fit column widths — see Sheet 1 note above.
+      autosizeColumns(ws);
+    }
+
+    // ══ Sheet 3: Clearing_Status ═══════════════════════════════════════════
+    // G-137 (2026-11-05): "Customer payments not yet cleared", replicating a
+    // manual Excel pivot the user built (sheet "Clearing_Status": rows =
+    // Cust.No/Customer Name/KAM/Currency, columns = document year, values =
+    // sum of Amount, bottom row = Gesamtergebnis/Total). Scope confirmed
+    // with the user from the live blart distribution: only document types
+    // DZ (Zahlungseingang) + ZP (Payment) count as "not yet cleared
+    // payments" — see CLEARING_DOC_TYPES. Same shape as Table B on the
+    // "OverDue pro Year" sheet (one row per customer + currency, never
+    // blended); only the Total row blends currencies, flagged via a note.
+    {
+      const clearingItems = currentItems.filter(passesBaseFilter)
+        .filter(it => CLEARING_DOC_TYPES.includes(it.blart));
+      const { sortedYears } = buildYearPivot(clearingItems);
+      const nCols = 5 + sortedYears.length + 1;
+
+      const ws = wb.addWorksheet('Clearing_Status', { views: [{ state: 'frozen', ySplit: 6 }], properties: { tabColor: { argb: 'FF7C3AED' } } });
+      ws.columns = [{width:14}, {width:30}, {width:18}, {width:12}, ...sortedYears.map(() => ({width:16})), {width:18}];
+      ws.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
+      reportHeader(wb, ws, nCols, logoBase64,
+        'Customer Overdue — Clearing Status',
+        'Customer payments not yet cleared (Doc.Type DZ + ZP) by document year, currency and customer' +
+          (currentBukrsFilter ? ` · Company Code ${bukrsTxt}` : ' · all company codes'),
+        companyCodeLine,
+        genTxt + '   ·   Items: ' + clearingItems.length);
+
+      const clearingHeaders = ['Company Code', 'Customer No.', 'Customer Name', 'KAM', 'Currency',
+        ...sortedYears.map(y => y === '?' ? 'Unknown' : y), 'Total'];
+      styleHeaderRow(ws, 6, clearingHeaders, nCols);
+
+      const clearingRows = buildCustomerYearPivot(clearingItems).sort((a, b) => b.total - a.total);
+      if (!clearingRows.length) {
+        ws.getCell(7, 1).value = 'No data';
+        ws.getCell(7, 1).font = { italic: true, size: 10, color: { argb: 'FF8B949E' } };
+      } else {
+        clearingRows.forEach((cr, idx) => {
+          const row = ws.addRow([cr.bukrs, cr.kunnr, cr.customer_name, cr.kam, cr.waers,
+            ...sortedYears.map(y => cr.byYear[y] || 0), cr.total]);
+          styleZebraRow(row, idx);
+          for (let c = 6; c <= nCols; c++) {
+            row.getCell(c).numFmt = '#,##0.00';
+            row.getCell(c).alignment = { indent: 1, horizontal: 'right' };
+          }
+          row.getCell(nCols).font = { size: 10, bold: true };
+        });
+
+        const yearTotals = sortedYears.map(y => clearingRows.reduce((s, cr) => s + (cr.byYear[y] || 0), 0));
+        const grandTotal = clearingRows.reduce((s, cr) => s + cr.total, 0);
+        const totalRow = ws.addRow(['Total', '', '', '', '', ...yearTotals, grandTotal]);
+        totalRow.eachCell(cell => {
+          cell.font = { size: 10, bold: true };
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEAF6F4' } };
+          cell.border = { top: THIN_GREY, left: THIN_GREY, right: THIN_GREY, bottom: THIN_GREY };
+        });
+        for (let c = 6; c <= nCols; c++) {
+          totalRow.getCell(c).numFmt = '#,##0.00';
+          totalRow.getCell(c).alignment = { indent: 1, horizontal: 'right' };
+        }
+
+        const clearingCurs = [...new Set(clearingRows.map(r => r.waers))];
+        const noteRow = ws.addRow([
+          `Note: "Total" sums across all currencies above without FX conversion (${clearingCurs.join(', ')}). Scope: Doc.Type DZ + ZP only.`
+        ]);
+        noteRow.getCell(1).font = { italic: true, size: 9, color: { argb: 'FF57606A' } };
+      }
+
+      // G-143 (2026-11-05): auto-fit column widths — see Sheet 1 note above.
+      autosizeColumns(ws);
+    }
+
+    // ══ Sheet 4: Customer Open Items ════════════════════════════════════════
+    {
+      const itemCols = [
+        { header: 'CoCd',         width: 10 },
+        { header: 'Cust.No',      width: 14 },
+        { header: 'Customer Name', width: 30 },
+        { header: 'KAM',          width: 16 },
+        { header: 'Doc. Date',    width: 13 },
+        { header: 'Due Date',     width: 13 },
+        { header: 'Days Ovd.',    width: 11 },
+        { header: 'Doc. No.',     width: 16 },
+        { header: 'Doc.Type',     width: 10 },
+        { header: 'Invoice No.',  width: 16 },
+        { header: 'DU-No.',       width: 14 },
+        { header: 'Amount',       width: 14 },
+        { header: 'Currency',     width: 9 },
+        { header: 'Status',       width: 16 },
+        { header: 'Comment',      width: 28 },
+        { header: 'Owner',        width: 20 },
+        { header: 'Deadline',     width: 13 },
+        { header: 'Actions',      width: 28 },
+      ];
+      const nCols = itemCols.length;
+      const ws = wb.addWorksheet('Customer Open Items', { views: [{ state: 'frozen', ySplit: 6 }], properties: { tabColor: { argb: 'FFF59E0B' } } });
+      ws.columns = itemCols.map(c => ({ width: c.width }));
+      ws.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
+
+      const itemRows = currentItems.filter(passesBaseFilter).sort((a, b) => {
+        let va = a[sortItemsKey]??'', vb = b[sortItemsKey]??'';
+        if (typeof va === 'number') return sortItemsAsc ? va-vb : vb-va;
+        return sortItemsAsc ? String(va).localeCompare(String(vb)) : String(vb).localeCompare(String(va));
+      });
+
+      reportHeader(wb, ws, nCols, logoBase64,
+        'Customer Overdue — Open Items',
+        'Open customer receivables by document · BAPI_AR_ACC_GETOPENITEMS',
+        companyCodeLine,
+        genTxt + '   ·   Items: ' + itemRows.length);
+
+      styleHeaderRow(ws, 6, itemCols.map(c => c.header), nCols);
+
+      itemRows.forEach((it, idx) => {
+        const bucket = ageBucket(it);
+        const row = ws.addRow([
+          it.bukrs, it.kunnr, it.customer_name, it.kam || '–',
+          fmtDate(it.bldat), fmtDate(it.faedt),
+          it.days > 0 ? it.days : 0,
+          `${it.belnr}/${it.gjahr}`, (it.blart || '') + _spglSuffix(it), it.xblnr || '', it.rebzg || '',
+          it.wrbtr || 0, it.waers || '', bucket.label,
+          it.comment || '', it.responsibility || '', it.deadline || '', it.action_items || '',
+        ]);
+        styleZebraRow(row, idx);
+        row.getCell(7).numFmt = '0';
+        row.getCell(7).alignment = { indent: 1, horizontal: 'right' };
+        row.getCell(12).numFmt = '#,##0.00';
+        row.getCell(12).alignment = { indent: 1, horizontal: 'right' };
+        const st = STATUS_STYLE[bucket.cls];
+        row.getCell(14).font = { size: 10, bold: true, color: { argb: st.font } };
+        row.getCell(14).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: st.fill } };
+      });
+
+      // G-143 (2026-11-05): auto-fit column widths — see Sheet 1 note above.
+      autosizeColumns(ws);
+    }
+
+    // ══ Sheet 5: Summary & Actions ══════════════════════════════════════════
+    {
+      // G-131 (2026-11-05): currentSummary now has one row per customer AND
+      // currency (see ar_overdue_summary() backend change) instead of one
+      // blended row per customer. Added a "Currency" column and renamed
+      // "Gesamt (EUR)" -> "Total", since the figure is no longer silently
+      // mislabeled as EUR - it's genuinely in the row's own currency now.
+      const sumCols = [
+        { header: 'Company Code',  width: 14 },
+        { header: 'Customer No.',  width: 14 },
+        { header: 'Customer Name', width: 32 },
+        { header: 'KAM',           width: 18 },
+        { header: 'Currency',      width: 10 },
+        { header: 'Total',         width: 16 },
+        { header: 'Not Due',       width: 13 },
+        { header: '< 30 Days',     width: 13 },
+        { header: '30–59 Days',    width: 13 },
+        { header: '60–89 Days',    width: 13 },
+        { header: '90–179 Days',   width: 13 },
+        { header: '≥ 180 Days',    width: 13 },
+        { header: 'Comment',       width: 28 },
+        { header: 'Owner',         width: 20 },
+        { header: 'Deadline',      width: 13 },
+        { header: 'Actions',       width: 28 },
+      ];
+      const nCols = sumCols.length;
+      const ws = wb.addWorksheet('Summary & Actions', { views: [{ state: 'frozen', ySplit: 6 }], properties: { tabColor: { argb: 'FF10B981' } } });
+      ws.columns = sumCols.map(c => ({ width: c.width }));
+      ws.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
+
+      const rows = currentSummary.filter(passesBaseFilter);
+      reportHeader(wb, ws, nCols, logoBase64,
+        'Customer Overdue — Summary & Actions',
+        'Overdue customer receivables by customer · BAPI_AR_ACC_GETOPENITEMS',
+        companyCodeLine,
+        genTxt + '   ·   Rows: ' + rows.length);
+
+      styleHeaderRow(ws, 6, sumCols.map(c => c.header), nCols);
+
+      const bucketColor = { not_due: 'FF1A7F37', d30: 'FFB45309', d60: 'FFC2410C', d90: 'FFC0392B', d180: 'FF991B1B', d180p: 'FF7F1D1D' };
+      rows.forEach((it, idx) => {
+        const row = ws.addRow([
+          it.bukrs || '–', it.kunnr, it.customer_name, it.kam || '–', it.waers || '',
+          it.total || 0, it.not_due||0, it.d30||0, it.d60||0, it.d90||0, it.d180||0, it.d180p||0,
+          it.comment||'', it.responsibility||'', it.deadline||'', it.action_items||'',
+        ]);
+        styleZebraRow(row, idx);
+        row.getCell(6).numFmt = '#,##0.00';
+        row.getCell(6).font = { size: 10, bold: true };
+        row.getCell(6).alignment = { indent: 1, horizontal: 'right' };
+        // G-175: Kundennummer immer als Text (10-stellig, fuehrende Nullen)
+        row.getCell(2).value = String(it.kunnr || ''); row.getCell(2).numFmt = '@';
+        [[7,'not_due'],[8,'d30'],[9,'d60'],[10,'d90'],[11,'d180'],[12,'d180p']].forEach(([col, key]) => {
+          const c = row.getCell(col);
+          c.numFmt = '#,##0.00';
+          c.alignment = { indent: 1, horizontal: 'right' };
+          c.font = nz(it[key])
+            ? { size: 10, bold: (key === 'd180' || key === 'd180p'), color: { argb: bucketColor[key] } }
+            : { size: 10, color: { argb: 'FF8B949E' } };
+        });
+      });
+
+      // G-143 (2026-11-05): auto-fit column widths — see Sheet 1 note above.
+      autosizeColumns(ws);
+    }
+
+    const buf = await wb.xlsx.writeBuffer();
+    const blob = new Blob([buf], { type: 'application/octet-stream' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `Customer_Overdue_Report_${new Date().toISOString().slice(0,10)}.xlsx`;
+    a.click();
+    URL.revokeObjectURL(url);
+  } catch (e) {
+    console.error('Excel export failed:', e);
+    exportSummaryCSV();
+    toast('Excel export failed – exported Summary as CSV only: ' + e.message, 'err');
+  }
+}
+
+// G-126 (2026-11-04): Einzel-Sheet-Export nur für den Tab "Customer Open Items",
+// im selben navy/YCONN-Logo-Design wie exportFullExcel(), aber auf Basis der
+// AKTUELL im Tab gesetzten Filter (Suchtext, Altersklasse, KAM) statt der
+// kompletten Grundmenge — exportiert also genau das, was gerade in der Tabelle
+// zu sehen ist.
+function itemsExportCSVFallback() {
+  const headers = ['CoCd','Cust.No','Customer Name','KAM','Doc. Date','Due Date','Days Ovd.','Doc. No.','Doc.Type','Invoice No.','DU-No.','Amount','Currency','Status','Comment','Owner','Deadline','Actions'];
+  const rows = getFilteredSortedItems().map(it => {
+    const bucket = ageBucket(it);
+    return [
+      it.bukrs, it.kunnr, it.customer_name, it.kam||'',
+      fmtDate(it.bldat), fmtDate(it.faedt), it.days>0?it.days:0,
+      `${it.belnr}/${it.gjahr}`, (it.blart||'') + _spglSuffix(it), it.xblnr||'', it.rebzg||'',
+      it.wrbtr||0, it.waers||'', bucket.label,
+      it.comment||'', it.responsibility||'', it.deadline||'', it.action_items||'',
+    ];
+  });
+  const csv = [headers, ...rows].map(r => r.map(c => `"${String(c??'').replace(/"/g,'""')}"`).join(';')).join('\n');
+  const blob = new Blob(['﻿'+csv], {type:'text/csv;charset=utf-8;'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `Customer_Open_Items_${new Date().toISOString().slice(0,10)}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+async function exportItemsExcel() {
+  const itemRows = getFilteredSortedItems();
+  if (!itemRows.length) { toast('No data to export (check filters).', 'err'); return; }
+  if (typeof ExcelJS === 'undefined') {
+    itemsExportCSVFallback();
+    toast('ExcelJS not loaded – exported as CSV.', 'warn');
+    return;
+  }
+
+  try {
+    // G-144: logoBase64 is passed straight into reportHeader() now, which
+    // registers its own fresh wb.addImage() per sheet rather than sharing
+    // one id across all of them - see reportHeader()'s comment.
+    const logoBase64 = await loadYconnLogoBase64();
+    const wb = new ExcelJS.Workbook();
+    wb.creator = 'YCONN';
+    wb.created = new Date();
+
+    const stichtagTxt = (document.getElementById('hdrStichtag').textContent || '').replace('Key Date: ', '') || '–';
+    const bukrsTxt = currentBukrsFilter ? `${currentBukrsFilter} (${BUKRS_MAP[currentBukrsFilter] || ''})` : 'all';
+    // G-146/G-148: see the comment at exportFullExcel()'s own companyCodeLine.
+    const companyCodeLine = 'Company Code: ' + (currentBukrsFilter && BUKRS_NAME_MAP[currentBukrsFilter]
+      ? `${bukrsTxt} - ${BUKRS_NAME_MAP[currentBukrsFilter]}`
+      : bukrsTxt);
+    const icTxt = icExcluded ? 'excluded' : 'included';
+
+    const bktLabels = { '':'all age buckets', ok:'Not Due', d30:'<30 Days', d60:'30–59 Days', d90:'60–89 Days', d180:'90–179 Days', d180p:'≥180 Days' };
+    const txtFilter = document.getElementById('itemFilter').value.trim();
+    const bktFilter = bktLabels[document.getElementById('itemBucketFilter').value] || 'all age buckets';
+    const kamFilter = document.getElementById('itemKamFilter').value || 'all';
+    const filterTxt = 'Filter: ' + bktFilter + '   ·   KAM: ' + kamFilter
+      + (txtFilter ? '   ·   Search: "' + txtFilter + '"' : '');
+
+    const genTxt = 'Generated: ' + new Date().toLocaleString('de-DE') +
+      '   ·   Key Date: ' + stichtagTxt +
+      '   ·   IC Customers (Catensys): ' + icTxt +
+      '   ·   ' + filterTxt +
+      '   ·   Items: ' + itemRows.length;
+
+    const itemCols = [
+      { header: 'CoCd',         width: 10 },
+      { header: 'Cust.No',      width: 14 },
+      { header: 'Customer Name', width: 30 },
+      { header: 'KAM',          width: 16 },
+      { header: 'Doc. Date',    width: 13 },
+      { header: 'Due Date',     width: 13 },
+      { header: 'Days Ovd.',    width: 11 },
+      { header: 'Doc. No.',     width: 16 },
+      { header: 'Doc.Type',     width: 10 },
+      { header: 'Invoice No.',  width: 16 },
+      { header: 'DU-No.',       width: 14 },
+      { header: 'Amount',       width: 14 },
+      { header: 'Currency',     width: 9 },
+      { header: 'Status',       width: 16 },
+      { header: 'Comment',      width: 28 },
+      { header: 'Owner',        width: 20 },
+      { header: 'Deadline',     width: 13 },
+      { header: 'Actions',      width: 28 },
+    ];
+    const nCols = itemCols.length;
+    const ws = wb.addWorksheet('Customer Open Items', { views: [{ state: 'frozen', ySplit: 6 }], properties: { tabColor: { argb: 'FFF59E0B' } } });
+    ws.columns = itemCols.map(c => ({ width: c.width }));
+    ws.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
+
+    reportHeader(wb, ws, nCols, logoBase64,
+      'Customer Overdue — Open Items',
+      'Open customer receivables by document · BAPI_AR_ACC_GETOPENITEMS',
+      companyCodeLine,
+      genTxt);
+
+    styleHeaderRow(ws, 6, itemCols.map(c => c.header), nCols);
+
+    itemRows.forEach((it, idx) => {
+      const bucket = ageBucket(it);
+      const row = ws.addRow([
+        it.bukrs, it.kunnr, it.customer_name, it.kam || '–',
+        fmtDate(it.bldat), fmtDate(it.faedt),
+        it.days > 0 ? it.days : 0,
+        `${it.belnr}/${it.gjahr}`, (it.blart || '') + _spglSuffix(it), it.xblnr || '', it.rebzg || '',
+        it.wrbtr || 0, it.waers || '', bucket.label,
+        it.comment || '', it.responsibility || '', it.deadline || '', it.action_items || '',
+      ]);
+      styleZebraRow(row, idx);
+      row.getCell(7).numFmt = '0';
+      row.getCell(7).alignment = { indent: 1, horizontal: 'right' };
+      row.getCell(12).numFmt = '#,##0.00';
+      row.getCell(12).alignment = { indent: 1, horizontal: 'right' };
+      const st = STATUS_STYLE[bucket.cls];
+      row.getCell(14).font = { size: 10, bold: true, color: { argb: st.font } };
+      row.getCell(14).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: st.fill } };
+    });
+
+    // G-143 (2026-11-05): auto-fit column widths — see Sheet 1 note above.
+    autosizeColumns(ws);
+
+    const buf = await wb.xlsx.writeBuffer();
+    const blob = new Blob([buf], { type: 'application/octet-stream' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `Customer_Open_Items_${new Date().toISOString().slice(0,10)}.xlsx`;
+    a.click();
+    URL.revokeObjectURL(url);
+  } catch (e) {
+    console.error('Excel export (Open Items) failed:', e);
+    itemsExportCSVFallback();
+    toast('Excel export failed – exported as CSV: ' + e.message, 'err');
+  }
+}
+
+// ── Trend Chart ────────────────────────────────────────────────────────────
+async function loadTrend() {
+  try {
+    // G-127 (2026-11-04): currentBukrsFilter muss mitgegeben werden, sonst
+    // zeigt der Overdue-Trend-Chart immer die Summe ueber alle Buchungskreise,
+    // auch wenn oben ein einzelner Buchungskreis ausgewählt ist.
+    const qs = currentBukrsFilter ? `&bukrs=${encodeURIComponent(currentBukrsFilter)}` : '';
+    const data = await fetchJSON(`${API}/ar-overdue/trend?limit=12${qs}`);
+    currentTrendData = data;
+    buildTrendChart(data);
+  } catch(e) { console.error(e); }
+}
+
+// G-132 (2026-11-05): G-131 stacked every currency's total_overdue into one
+// chart (one segment per currency). That broke down once currencies of very
+// different magnitude were mixed (here: INR ~1000x+ larger than EUR/USD for
+// company 0439) - the smaller currencies were technically rendered but
+// visually invisible next to INR. Now the chart shows exactly ONE currency
+// at a time (data.by_currency[cur]), picked via the chip row above the
+// chart and defaulting to the dominant one, stacked by AGE BUCKET instead -
+// reverting to the clearer pre-G131 per-bucket coloring.
+function buildTrendChart(data) {
+  const scopeEl = document.getElementById('trendChartScope');
+  if (scopeEl) scopeEl.textContent = bukrsScopeLabel();
+
+  const labels = data.map(d => d.stichtag_fmt || d.stichtag);
+  const currencies = [...new Set(data.flatMap(d => Object.keys(d.by_currency || {})))]
+    .sort((a, b) => {
+      const totA = data.reduce((s, d) => s + Math.abs((d.by_currency?.[a]?.total_overdue) || 0), 0);
+      const totB = data.reduce((s, d) => s + Math.abs((d.by_currency?.[b]?.total_overdue) || 0), 0);
+      return totB - totA;
+    });
+  if (!currencies.includes(trendChartCurrency)) trendChartCurrency = currencies[0] || '';
+  renderCurChips('trendCurRow', currencies, trendChartCurrency, cur => {
+    trendChartCurrency = cur;
+    buildTrendChart(currentTrendData);
+  });
+
+  const cur = trendChartCurrency;
+  const curSuffix = cur ? ` (${cur})` : '';
+  const datasets = BUCKET_KEYS.map(k => ({
+    label: BUCKET_LABELS[k],
+    data: data.map(d => (d.by_currency && d.by_currency[cur] && d.by_currency[cur][k]) || 0),
+    backgroundColor: BUCKET_COLORS[k],
+    stack: 'total',
+  }));
+  const cfg = {
+    type:'bar',
+    data:{labels, datasets},
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      plugins:{
+        legend:{labels:{color:'#8b949e',font:{size:11}}},
+        tooltip:{callbacks:{label:ctx=>`${ctx.dataset.label}${curSuffix}: ${fmtRaw(ctx.raw)}`}},
+      },
+      scales:{
+        x:{stacked:true, ticks:{color:'#8b949e'}, grid:{color:'rgba(48,54,61,.5)'}},
+        y:{stacked:true, ticks:{color:'#8b949e', callback:v=>fmtRaw(v)}, grid:{color:'rgba(48,54,61,.5)'}},
+      },
+    }
+  };
+  if (trendChart) trendChart.destroy();
+  trendChart = new Chart(document.getElementById('trendChart'), cfg);
+}
+
+// G-132 (2026-11-05): same fix as buildTrendChart() above, applied to the
+// bucket doughnut - shows exactly one currency's age-bucket breakdown at a
+// time (picked via the chip row, defaulting to the dominant currency),
+// reverting to the original doughnut-by-age-bucket design from before G131.
+function buildBucketChart() {
+  const scopeEl = document.getElementById('bucketChartScope');
+  if (scopeEl) scopeEl.textContent = bukrsScopeLabel();
+
+  const items = currentItems.filter(passesBaseFilter);
+  const byCur = {};
+  items.forEach(it => {
+    const cur = it.waers || '?';
+    if (!byCur[cur]) byCur[cur] = { d30:0, d60:0, d90:0, d180:0, d180p:0 };
+    const b = byCur[cur];
+    b.d30+=it.d30||0; b.d60+=it.d60||0; b.d90+=it.d90||0; b.d180+=it.d180||0; b.d180p+=it.d180p||0;
+  });
+  const currencies = Object.keys(byCur).sort((a, b) => {
+    const totA = Object.values(byCur[a]).reduce((s, v) => s + Math.abs(v), 0);
+    const totB = Object.values(byCur[b]).reduce((s, v) => s + Math.abs(v), 0);
+    return totB - totA;
+  });
+  if (!currencies.includes(bucketChartCurrency)) bucketChartCurrency = currencies[0] || '';
+  renderCurChips('bucketCurRow', currencies, bucketChartCurrency, cur => {
+    bucketChartCurrency = cur;
+    buildBucketChart();
+  });
+
+  const cur = bucketChartCurrency;
+  const b = byCur[cur] || { d30:0, d60:0, d90:0, d180:0, d180p:0 };
+  const curSuffix = cur ? ` ${cur}` : '';
+  const cfg = {
+    type:'doughnut',
+    data:{
+      labels: BUCKET_KEYS.map(k => BUCKET_LABELS[k]),
+      datasets:[{
+        data: BUCKET_KEYS.map(k => b[k]),
+        backgroundColor: BUCKET_KEYS.map(k => BUCKET_COLORS[k]),
+        borderWidth: 0,
+      }],
+    },
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      plugins:{
+        legend:{position:'right',labels:{color:'#8b949e',font:{size:11}}},
+        tooltip:{callbacks:{label:ctx=>`${ctx.label}: ${fmtRaw(ctx.raw)}${curSuffix}`}},
+      },
+    }
+  };
+  if (bucketChart) bucketChart.destroy();
+  bucketChart = new Chart(document.getElementById('bucketChart'), cfg);
+}
+
+// ── KAM Excel Import ───────────────────────────────────────────────────────
+async function importKamFromExcel(input) {
+  const file = input.files[0];
+  if (!file) return;
+  const statusEl = document.getElementById('kamImportStatus');
+  statusEl.style.display = 'inline';
+  statusEl.style.color = 'var(--warn)';
+  statusEl.textContent = '⏳ Reading Excel …';
+  try {
+    const buf = await file.arrayBuffer();
+    const wb  = XLSX.read(buf, {type:'array'});
+    // Sheet "iKAM-List" suchen
+    const sheetName = wb.SheetNames.find(n => /ikam|kam.list/i.test(n)) || wb.SheetNames[0];
+    const ws   = wb.Sheets[sheetName];
+    const rows = XLSX.utils.sheet_to_json(ws, {header:1, defval:''});
+    // Header-Zeile suchen (enthält KUNNR)
+    let hdrIdx = rows.findIndex(r => String(r[0]).toUpperCase().includes('KUNNR') ||
+                                      String(r[0]).toUpperCase().includes('KNMT'));
+    if (hdrIdx < 0) hdrIdx = 0;
+    // Spaltenmapping: KUNNR, Name, Land, KAM, Account, Gruppe, Kommentar
+    const entries = [];
+    for (let i = hdrIdx + 1; i < rows.length; i++) {
+      const r = rows[i];
+      const kunnrRaw = String(r[0] ?? '').trim();
+      if (!kunnrRaw || kunnrRaw === '0') continue;
+      const kunnr = kunnrRaw.replace(/[^0-9]/g,'').padStart(10,'0');
+      if (!kunnr || kunnr === '0000000000') continue;
+      const kamName = String(r[3] ?? '').trim();
+      if (!kamName || kamName === 'n/a' || kamName === '#N/A') continue;
+      entries.push({
+        kunnr,
+        customer_name: String(r[1] ?? '').trim(),
+        land1:         String(r[2] ?? '').trim().slice(0,3),
+        kam_name:      kamName,
+        account:       String(r[4] ?? '').trim(),
+        account_group: String(r[5] ?? '').trim(),
+        comments:      String(r[6] ?? '').trim(),
+      });
+    }
+    if (entries.length === 0) {
+      statusEl.style.color = 'var(--err)';
+      statusEl.textContent = '⚠ No valid entries found';
+      return;
+    }
+    statusEl.textContent = `⏳ Importing ${entries.length} entries …`;
+    const resp = await fetch(`${API}/ar-overdue/kam/bulk`, {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({entries, overwrite: true}),
+    });
+    const result = await resp.json();
+    if (!resp.ok) throw new Error(result.detail || 'Error');
+    statusEl.style.color = 'var(--ok)';
+    statusEl.textContent = `✓ ${result.total} KAMs imported (${result.inserted} new, ${result.updated} updated)`;
+    await loadKam();
+    // Reset file input
+    input.value = '';
+  } catch(err) {
+    statusEl.style.color = 'var(--err)';
+    statusEl.textContent = `✗ Error: ${err.message}`;
+  }
+}
+
+// ── KAM Table ──────────────────────────────────────────────────────────────
+async function loadKam() {
+  try {
+    currentKam = await fetchJSON(`${API}/ar-overdue/kam`);
+    renderKam();
+  } catch(e) { console.error(e); }
+}
+
+function renderKam() {
+  const txt = document.getElementById('kamFilter').value.toLowerCase();
+  const rows = currentKam.filter(k => {
+    return !txt || `${k.kunnr} ${k.customer_name} ${k.kam_name}`.toLowerCase().includes(txt);
+  });
+  document.getElementById('kamCount').textContent = `${rows.length} entries`;
+  const tbody = document.getElementById('kamBody');
+  if (rows.length === 0) { tbody.innerHTML = `<tr><td colspan="8" class="no-data">No KAM entries</td></tr>`; return; }
+  tbody.innerHTML = rows.map(k => `
+    <tr>
+      <td>${k.kunnr}</td>
+      <td>${esc(k.customer_name)}</td>
+      <td>${esc(k.land1)}</td>
+      <td style="font-weight:600;">${esc(k.kam_name)}</td>
+      <td>${esc(k.account)}</td>
+      <td>${esc(k.account_group)}</td>
+      <td>${esc(k.comments)}</td>
+      <td>
+        <button class="btn btn-outline btn-sm" onclick="editKam(${k.id})">✏️</button>
+        <button class="btn btn-danger btn-sm" onclick="deleteKam(${k.id})">🗑</button>
+      </td>
+    </tr>`).join('');
+}
+function filterKam() { renderKam(); }
+
+let _kamEditId = null;
+function openKamAdd() {
+  _kamEditId = null;
+  document.getElementById('kamFormTitle').textContent = 'Add KAM';
+  ['kamKunnr','kamName','kamLand','kamKamName','kamAccount','kamGroup','kamComment'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('kamForm').style.display = 'block';
+}
+function editKam(id) {
+  _kamEditId = id;
+  const k = currentKam.find(x=>x.id===id);
+  if (!k) return;
+  document.getElementById('kamFormTitle').textContent = 'Edit KAM';
+  document.getElementById('kamKunnr').value    = k.kunnr;
+  document.getElementById('kamName').value     = k.customer_name;
+  document.getElementById('kamLand').value     = k.land1;
+  document.getElementById('kamKamName').value  = k.kam_name;
+  document.getElementById('kamAccount').value  = k.account;
+  document.getElementById('kamGroup').value    = k.account_group;
+  document.getElementById('kamComment').value  = k.comments;
+  document.getElementById('kamForm').style.display = 'block';
+}
+async function saveKam() {
+  const body = {
+    kunnr:         document.getElementById('kamKunnr').value.trim(),
+    customer_name: document.getElementById('kamName').value.trim(),
+    land1:         document.getElementById('kamLand').value.trim(),
+    kam_name:      document.getElementById('kamKamName').value.trim(),
+    account:       document.getElementById('kamAccount').value.trim(),
+    account_group: document.getElementById('kamGroup').value.trim(),
+    comments:      document.getElementById('kamComment').value.trim(),
+  };
+  if (!body.kunnr) { toast('KUNNR is required', 'err'); return; }
+  await fetchJSON(`${API}/ar-overdue/kam`, 'POST', body);
+  await loadKam();
+  document.getElementById('kamForm').style.display = 'none';
+  toast('KAM saved', 'ok');
+}
+async function deleteKam(id) {
+  if (!confirm('Delete KAM entry?')) return;
+  await fetchJSON(`${API}/ar-overdue/kam/${id}`, 'DELETE');
+  await loadKam();
+  toast('KAM deleted', 'ok');
+}
+function cancelKam() { document.getElementById('kamForm').style.display = 'none'; }
+
+// ── Tabs ───────────────────────────────────────────────────────────────────
+function switchTab(name, btn) {
+  document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('tab-'+name).classList.add('active');
+  btn.classList.add('active');
+}
+
+// ── Helpers ────────────────────────────────────────────────────────────────
+// G-175 (2026-11-12): Bucket-Betraege sind bei Gutschriften/Zahlungen/
+// Ausgleichsbelegen (RC, RI, AB, SA, DZ, ZP ...) NEGATIV. Vorher wurde auf
+// "> 0" geprueft -> jeder negative Posten bekam faelschlich "Not Due",
+// egal wie alt. Jetzt zaehlt jeder Betrag <> 0 (Vorzeichen egal).
+function nz(v) { return Math.abs(Number(v) || 0) > 0.005; }
+function ageBucket(it) {
+  if (nz(it.d180p)) return {cls:'d180p', label:'≥180 Days', color:'var(--d180p)'};
+  if (nz(it.d180))  return {cls:'d180',  label:'90–179 Days', color:'var(--d180)'};
+  if (nz(it.d90))   return {cls:'d90',   label:'60–89 Days', color:'var(--d90)'};
+  if (nz(it.d60))   return {cls:'d60',   label:'30–59 Days', color:'var(--d60)'};
+  if (nz(it.d30))   return {cls:'d30',   label:'<30 Days', color:'var(--d30)'};
+  return {cls:'ok', label:'Not Due', color:'var(--ok)'};
+}
+
+function fmt(v) {
+  if (v===undefined||v===null||v==='') return '—';
+  return new Intl.NumberFormat('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2}).format(v);
+}
+function fmtRaw(v) {
+  if (!v) return '0';
+  if (Math.abs(v) >= 1000000) return `${(v/1000000).toFixed(1)} M`;
+  if (Math.abs(v) >= 1000)    return `${(v/1000).toFixed(0)} K`;
+  return new Intl.NumberFormat('de-DE',{maximumFractionDigits:0}).format(v);
+}
+function fmtDate(s) {
+  if (!s || s==='00000000') return '—';
+  if (s.length===8) return `${s.slice(6)}.${s.slice(4,6)}.${s.slice(0,4)}`;
+  return s;
+}
+function esc(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+// G-244 (2026-11-26, Nutzer-Wunsch): macht Sonder-GL-Posten (SP_GL_IND, siehe
+// worker/handlers.py batch_fbl5n_ar_aging) auch im Excel-/CSV-Export sichtbar,
+// analog zum 'SpGL'-Badge in der Live-Tabelle.
+function _spglSuffix(it) { return it && it.spgl ? ' (SpGL)' : ''; }
+function esc2(s){ return String(s||'').replace(/"/g,'&quot;'); }
+
+async function fetchJSON(url, method='GET', body) {
+  const opts = {method, headers:{'Content-Type':'application/json'}};
+  if (body) opts.body = JSON.stringify(body);
+  const r = await fetch(url, opts);
+  if (!r.ok) {
+    const err = await r.json().catch(()=>({}));
+    throw new Error(err.detail || err.message || r.statusText);
+  }
+  return r.json();
+}
+
+function toast(msg, type='ok') {
+  const el = document.createElement('div');
+  el.className = `toast toast-${type}`; el.textContent = msg;
+  document.body.appendChild(el);
+  setTimeout(()=>el.remove(), 3500);
+}
+</script>
+</body>
+</html>
