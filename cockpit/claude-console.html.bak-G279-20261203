@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script>
+if(location.protocol==='file:'){
+  var _fn=(location.pathname.split('/').pop()||location.pathname.split('\\').pop());
+  location.replace('https://localhost:8000/cockpit/'+_fn);
+}
+</script>
+<title>YCONN | Claude-Konsole</title>
+<!-- G-277 (2026-12-01): Programmier- und Kommunikationskonsole mit Claude.
+     Backend: orchestrator/claude_console.py (/claude_console/*). Claude liest nur;
+     Aenderungen/Befehle werden vorgeschlagen und erst per Klick ausgefuehrt. -->
+<script src="auth.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#0b0e14;--bg2:#11151c;--bg3:#1a1f29;--border:#2a3140;--text:#d7dde8;--muted:#7d8799;
+  --green:#7ee787;--red:#ff7b72;--blue:#79c0ff;--purple:#d2a8ff;--orange:#ffa657;--yellow:#e3b341}
+html,body{height:100%;background:var(--bg);color:var(--text);
+  font-family:"Cascadia Mono","Consolas","SFMono-Regular",Menlo,monospace;font-size:13.5px;line-height:1.55}
+#app{display:flex;flex-direction:column;height:100vh}
+#top{display:flex;align-items:center;gap:12px;padding:8px 14px;background:var(--bg2);border-bottom:1px solid var(--border);
+  font-family:-apple-system,"Segoe UI",sans-serif;font-size:13px}
+#top a{color:var(--blue);text-decoration:none}
+#top .title{font-weight:700}
+#top .sp{flex:1}
+.chip{padding:2px 9px;border-radius:10px;border:1px solid var(--border);font-size:11.5px;color:var(--muted)}
+.chip.ok{color:var(--green);border-color:rgba(126,231,135,.4)}
+.chip.err{color:var(--red);border-color:rgba(255,123,114,.4)}
+#out{flex:1;overflow-y:auto;padding:14px 18px 6px}
+.line{white-space:pre-wrap;word-break:break-word}
+.dim{color:var(--muted)}
+.usr{color:var(--text);margin-top:10px}
+.usr .pr{color:var(--green);font-weight:700}
+.tool{color:var(--muted);font-size:12.5px}
+.tool .n{color:var(--purple)}
+.tool.bad .n{color:var(--red)}
+.ai{margin:6px 0 4px;padding-left:12px;border-left:2px solid #3b2f5c}
+.ai pre{background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:8px 10px;margin:6px 0;overflow-x:auto;white-space:pre}
+.ai code{background:var(--bg3);padding:0 4px;border-radius:3px;color:var(--orange)}
+.ai pre code{background:none;padding:0;color:var(--text)}
+.ai b{color:#fff}
+.err{color:var(--red)}
+.ok{color:var(--green)}
+.prop{border:1px solid #4b3f7a;border-radius:8px;margin:8px 0;background:#141224;overflow:hidden}
+.prop .h{display:flex;gap:10px;align-items:center;padding:7px 10px;background:#1c1833;font-size:12.5px}
+.prop .h .t{color:var(--purple);font-weight:700}
+.prop .h .d{color:var(--text);flex:1}
+.prop .body{padding:6px 10px;max-height:340px;overflow:auto;font-size:12.5px}
+.prop .body div{white-space:pre}
+.prop .minus{color:var(--red);background:rgba(255,123,114,.07)}
+.prop .plus{color:var(--green);background:rgba(126,231,135,.07)}
+.prop .cmd{color:var(--yellow)}
+.prop .res{padding:6px 10px;border-top:1px solid var(--border);white-space:pre-wrap;font-size:12px;max-height:260px;overflow:auto}
+.btn{font-family:inherit;font-size:12px;padding:3px 10px;border-radius:5px;border:1px solid var(--border);background:var(--bg3);color:var(--text);cursor:pointer}
+.btn.run{border-color:rgba(126,231,135,.5);color:var(--green)}
+.btn.no{border-color:rgba(255,123,114,.45);color:var(--red)}
+.btn:disabled{opacity:.45;cursor:default}
+#inbar{display:flex;align-items:flex-start;gap:8px;padding:10px 18px 12px;border-top:1px solid var(--border);background:var(--bg2)}
+#prompt{color:var(--green);font-weight:700;white-space:nowrap;padding-top:2px}
+#in{flex:1;background:transparent;border:none;outline:none;color:var(--text);font:inherit;resize:none;min-height:22px;max-height:220px}
+#hint{font-size:11px;color:var(--muted);padding:0 18px 8px;background:var(--bg2);font-family:-apple-system,"Segoe UI",sans-serif}
+.spin{color:var(--purple)}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="top">
+    <a href="startseite.html">← Startseite</a>
+    <span class="title">⌨ YCONN × Claude – Programmierkonsole</span>
+    <span class="sp"></span>
+    <span class="chip" id="chipLogin">Verbinde…</span>
+    <span class="chip" id="chipModel">Modell –</span>
+    <span class="chip" id="chipTok">0 Token</span>
+  </div>
+  <div id="out"></div>
+  <div id="inbar">
+    <span id="prompt">user@yconn:~/sap-robots$</span>
+    <textarea id="in" rows="1" autofocus spellcheck="false" placeholder="Auftrag an Claude oder /help"></textarea>
+  </div>
+  <div id="hint">Enter = senden · Shift+Enter = neue Zeile · ↑/↓ = Verlauf · /help · Claude liest nur – Änderungen und Befehle erst nach Klick auf „▶ Ausführen“.</div>
+</div>
+<script>
+const ORC = location.origin;
+const out = document.getElementById('out'), inp = document.getElementById('in');
+let messages = [];          // Claude-API-Verlauf
+let pendingNotes = [];      // Ergebnisse ausgeführter Vorschläge → gehen mit der nächsten Nachricht an Claude
+let model = '';
+let busy = false;
+let totalTok = 0;
+let hist = [], histPos = -1;
+try { hist = JSON.parse(sessionStorage.getItem('cc_hist') || '[]'); } catch(e) {}
+
+const user = (window.AUTH && AUTH.user) || (()=>{ try { return JSON.parse(localStorage.getItem('yconn_user')||sessionStorage.getItem('yconn_user')); } catch(e){ return null; } })();
+const uname = (user && (user.sap_username || user.username || user.name)) || 'user';
+document.getElementById('prompt').textContent = `${uname}@yconn:~/sap-robots$`;
+if (window.AUTH && AUTH.requireRole) { try { AUTH.requireRole(['Admin','System']); } catch(e) {} }
+
+function esc(s){ return String(s??'').replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function scroll(){ out.scrollTop = out.scrollHeight; }
+function line(html, cls){ const d=document.createElement('div'); d.className='line '+(cls||''); d.innerHTML=html; out.appendChild(d); scroll(); return d; }
+
+function md(text){
+  // minimal Markdown: ```code```, `inline`, **fett**
+  const parts = String(text||'').split(/```/);
+  return parts.map((p,i)=>{
+    if (i%2===1) { const nl=p.indexOf('\n'); const body = nl>=0 && /^[\w+-]*$/.test(p.slice(0,nl).trim()) ? p.slice(nl+1) : p; return `<pre><code>${esc(body.replace(/\n$/,''))}</code></pre>`; }
+    return esc(p).replace(/`([^`\n]+)`/g,'<code>$1</code>').replace(/\*\*([^*\n]+)\*\*/g,'<b>$1</b>');
+  }).join('');
+}
+
+function banner(){
+  line(`<span style="color:var(--purple);font-weight:700">YCONN × Claude</span> <span class="dim">— Programmier- &amp; Kommunikationskonsole · Projekt sap-robots</span>`);
+  line(`<span class="dim">────────────────────────────────────────────────────────────────────</span>`);
+}
+
+async function status(){
+  const cl=document.getElementById('chipLogin'), cm=document.getElementById('chipModel');
+  try{
+    const r = await fetch(`${ORC}/claude_console/status`);
+    if(!r.ok) throw new Error((await r.json().catch(()=>({}))).detail || r.status);
+    const s = await r.json();
+    if(!model) model = s.model;
+    cm.textContent = 'Modell ' + model;
+    if(s.api_key_set){
+      cl.textContent='✓ Angemeldet bei Claude'; cl.className='chip ok';
+      line(`<span class="ok">✓ Angemeldet bei Claude</span> <span class="dim">(API-Key ${esc(s.key_hint)} aus KI-Konfiguration · Modell ${esc(model)} · Projekt ${esc(s.root)})</span>`);
+    } else {
+      cl.textContent='✗ Kein API-Key'; cl.className='chip err';
+      line(`<span class="err">✗ Kein Claude-API-Key hinterlegt.</span> <span class="dim">Bitte im Cockpit unter KI-Konfiguration (Anbieter „claude“) eintragen und /status ausführen.</span>`);
+    }
+    return s;
+  }catch(e){
+    cl.textContent='✗ Keine Verbindung'; cl.className='chip err';
+    line(`<span class="err">✗ Konsole nicht erreichbar: ${esc(e.message)}</span> <span class="dim">(Orchestrator neu gestartet? Zugriff nur direkt am Server/localhost.)</span>`);
+  }
+}
+
+function help(){
+  line(`<span class="dim">Befehle:
+  /help            diese Hilfe
+  /clear           Bildschirm und Gespräch zurücksetzen
+  /status          Anmeldung bei Claude prüfen
+  /model [id]      Modell anzeigen/ändern (z. B. /model claude-opus-4-5)
+  /pending         offene Vorschläge anzeigen
+Alles andere geht als Auftrag an Claude, z. B.:
+  „Erkläre mir die Funktion calcSchedule in cockpit/ifrs16.html“
+  „Finde, wo die Zinsbuchung für VV9 gebaut wird, und schlage einen Fix für … vor“
+  „Führe den Bridge-Test aus“  → Claude schlägt den Befehl vor, du klickst ▶ Ausführen</span>`);
+}
+
+function renderProposal(p){
+  const box=document.createElement('div'); box.className='prop'; box.id='prop_'+p.id;
+  let body='';
+  if(p.type==='edit'){
+    const o=(p.old_str||'').split('\n'), n=(p.new_str||'').split('\n');
+    body = (p.old_str ? o.map(l=>`<div class="minus">- ${esc(l)}</div>`).join('') : '<div class="dim">(neue Datei)</div>')
+         + n.map(l=>`<div class="plus">+ ${esc(l)}</div>`).join('');
+  } else {
+    body = `<div class="dim">cwd: ${esc(p.cwd)}</div><div class="cmd">&gt; ${esc(p.command)}</div>`;
+  }
+  box.innerHTML = `<div class="h"><span class="t">#${p.id} ${p.type==='edit'?'Dateiänderung '+esc(p.path):'Befehl'}</span>
+      <span class="d">${esc(p.description||'')}</span>
+      <button class="btn run" onclick="applyProp('${p.id}',this)">▶ Ausführen</button>
+      <button class="btn no" onclick="rejectProp('${p.id}',this)">✕ Verwerfen</button></div>
+    <div class="body">${body}</div>`;
+  out.appendChild(box); scroll();
+}
+
+async function applyProp(id, btn){
+  const box=document.getElementById('prop_'+id);
+  box.querySelectorAll('button').forEach(b=>b.disabled=true);
+  const res=document.createElement('div'); res.className='res dim'; res.textContent='⏳ wird ausgeführt…'; box.appendChild(res); scroll();
+  try{
+    const r=await fetch(`${ORC}/claude_console/apply/${id}`,{method:'POST'});
+    const j=await r.json();
+    if(!r.ok) throw new Error(j.detail||r.status);
+    res.className='res '+(j.ok?'ok':'err'); res.textContent=(j.ok?'✓ ':'✗ ')+j.result;
+    pendingNotes.push(`[Konsole] Vorschlag #${id} wurde vom Benutzer AUSGEFÜHRT. Ergebnis:\n${String(j.result).slice(0,6000)}`);
+  }catch(e){
+    res.className='res err'; res.textContent='✗ '+e.message;
+    pendingNotes.push(`[Konsole] Vorschlag #${id} ist FEHLGESCHLAGEN: ${e.message}`);
+  }
+  scroll();
+}
+async function rejectProp(id){
+  const box=document.getElementById('prop_'+id);
+  box.querySelectorAll('button').forEach(b=>b.disabled=true);
+  await fetch(`${ORC}/claude_console/reject/${id}`,{method:'POST'}).catch(()=>{});
+  const res=document.createElement('div'); res.className='res dim'; res.textContent='✕ verworfen'; box.appendChild(res);
+  pendingNotes.push(`[Konsole] Vorschlag #${id} wurde vom Benutzer VERWORFEN.`);
+  scroll();
+}
+
+async function send(text){
+  line(`<span class="pr">${esc(document.getElementById('prompt').textContent)}</span> ${esc(text)}`,'usr');
+  const content = (pendingNotes.length ? pendingNotes.join('\n\n')+'\n\n' : '') + text;
+  pendingNotes = [];
+  messages.push({role:'user', content});
+  busy=true; inp.disabled=true;
+  const frames='⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'; let f=0; const t0=Date.now();
+  const sp=line('','spin'); const iv=setInterval(()=>{ sp.textContent=`${frames[f++%frames.length]} Claude arbeitet… ${Math.round((Date.now()-t0)/1000)} s`; },100);
+  try{
+    const r=await fetch(`${ORC}/claude_console/chat`,{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({messages, model})});
+    const j=await r.json();
+    if(!r.ok) throw new Error(j.detail||r.status);
+    messages=j.messages;
+    sp.remove();
+    (j.tool_log||[]).forEach(t=>line(`  › <span class="n">${esc(t.tool)}</span> ${esc(t.arg)}`,'tool'+(t.ok?'':' bad')));
+    if(j.reply) line(md(j.reply),'ai');
+    (j.proposals||[]).forEach(renderProposal);
+    totalTok += (j.usage?.input_tokens||0)+(j.usage?.output_tokens||0);
+    document.getElementById('chipTok').textContent = totalTok.toLocaleString('de-DE')+' Token';
+  }catch(e){
+    sp.remove();
+    messages.pop();   // fehlgeschlagene Nachricht nicht im Verlauf lassen
+    line(`✗ ${esc(e.message)}`,'err');
+  }
+  clearInterval(iv);
+  busy=false; inp.disabled=false; inp.focus();
+}
+
+async function handle(raw){
+  const text=raw.trim(); if(!text) return;
+  hist.push(text); hist=hist.slice(-200); histPos=-1;
+  try{ sessionStorage.setItem('cc_hist', JSON.stringify(hist)); }catch(e){}
+  if(text.startsWith('/')){
+    const [cmd,...args]=text.split(/\s+/);
+    line(`<span class="pr">${esc(document.getElementById('prompt').textContent)}</span> ${esc(text)}`,'usr');
+    if(cmd==='/help') return help();
+    if(cmd==='/clear'){ out.innerHTML=''; messages=[]; pendingNotes=[]; banner(); return line('<span class="dim">Gespräch zurückgesetzt.</span>'); }
+    if(cmd==='/status') return status();
+    if(cmd==='/model'){ if(args[0]){ model=args[0]; document.getElementById('chipModel').textContent='Modell '+model; } return line(`<span class="dim">Modell: ${esc(model)}</span>`); }
+    if(cmd==='/pending'){
+      const s=await fetch(`${ORC}/claude_console/status`).then(r=>r.json()).catch(()=>({pending:[]}));
+      if(!s.pending?.length) return line('<span class="dim">Keine offenen Vorschläge.</span>');
+      return s.pending.forEach(renderProposal);
+    }
+    return line(`<span class="err">Unbekannter Befehl ${esc(cmd)}</span> – /help`);
+  }
+  await send(text);
+}
+
+inp.addEventListener('keydown', e=>{
+  if(e.key==='Enter' && !e.shiftKey){ e.preventDefault(); if(busy) return; const v=inp.value; inp.value=''; autoGrow(); handle(v); }
+  else if(e.key==='ArrowUp' && !inp.value.includes('\n') && hist.length){ e.preventDefault(); histPos = histPos<0 ? hist.length-1 : Math.max(0,histPos-1); inp.value=hist[histPos]; }
+  else if(e.key==='ArrowDown' && histPos>=0){ e.preventDefault(); histPos++; if(histPos>=hist.length){ histPos=-1; inp.value=''; } else inp.value=hist[histPos]; }
+});
+function autoGrow(){ inp.style.height='auto'; inp.style.height=Math.min(220,inp.scrollHeight)+'px'; }
+inp.addEventListener('input', autoGrow);
+document.getElementById('out').addEventListener('click', ()=>{ if(!getSelection().toString()) inp.focus(); });
+
+banner(); status().then(()=>line('<span class="dim">Tippe /help für Befehle oder gib Claude direkt einen Auftrag.</span>'));
+</script>
+</body>
+</html>

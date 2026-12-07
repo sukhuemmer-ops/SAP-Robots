@@ -9201,6 +9201,127 @@ def gui_fb01_ifrs16_interest(task: dict, payload: dict) -> dict:
 # BAPI IFRS16 INTEREST – BAPI_ACC_DOCUMENT_POST (ersetzt GUI-Handler)
 # ACC_PRINCIPLE='IFRS' + LEDGER_GRP='0L' → nur IFRS-Ledger (0L)
 # ---------------------------------------------------------------------------
+# ---------------------------------------------------------------------------
+# G-268 (2026-12-01): IFRS16 - tatsaechlich gebuchte Miete aus SAP lesen
+# ---------------------------------------------------------------------------
+def bapi_ifrs16_rent_read(task: dict, payload: dict) -> dict:
+    """Liest die in SAP gebuchten Mietbelege (Sachkonto, Default 670050) via
+    RFC_READ_TABLE auf BSIS (Sachkonten-Einzelposten), damit das IFRS16-Cockpit
+    Mieterhoehungen aus der tatsaechlich gebuchten Miete erkennen kann.
+
+    Payload:
+      bukrs      : Buchungskreis (Pflicht)
+      gl         : Sachkonto(en), kommagetrennt, Default '670050'
+                   (G-269: 670050 Leasing vehicles, 670000 Occupancy costs)
+      date_from  : YYYY-MM-DD (Default: heute - 24 Monate)
+      date_to    : YYYY-MM-DD (Default: heute)
+
+    Rueckgabe: {"ok": True, "items": [{belnr,gjahr,buzei,budat,bldat,blart,shkzg,
+               amount(+Soll/-Haben),waers,sgtxt,zuonr,lifnr,vendor}], "count": n}
+    Die Neutralisierungsbuchungen des Cockpits (Soll 489001 / Haben 670050) sind
+    Haben-Posten (shkzg='H') und koennen im Cockpit herausgefiltert werden.
+    """
+    from datetime import date as _date, datetime as _dt
+
+    sap_auth  = payload.get("_sap_auth") or {}
+    bukrs     = str(payload.get("bukrs", "")).strip()
+    gl_list   = [g.strip().zfill(10) for g in str(payload.get("gl", "670050")).split(",") if g.strip()] or ["0000670050"]
+    gl        = ",".join(g.lstrip("0") for g in gl_list)
+    today     = _date.today()
+    def _d(v, dflt):
+        try:
+            return _dt.strptime(str(v)[:10], "%Y-%m-%d").date()
+        except Exception:
+            return dflt
+    d_from = _d(payload.get("date_from"), _date(today.year - 2, today.month, 1))
+    d_to   = _d(payload.get("date_to"), today)
+    if not bukrs:
+        return {"ok": False, "message": "Buchungskreis fehlt"}
+
+    fields = ["BUKRS", "HKONT", "GJAHR", "BELNR", "BUZEI", "BUDAT", "BLDAT", "BLART",
+              "SHKZG", "WRBTR", "DMBTR", "WAERS", "SGTXT", "ZUONR"]
+    conn = _rfc_connection_with_auth(sap_auth)
+    try:
+        rows = []
+        for _gl in gl_list:
+            opts = [
+                {"TEXT": f"BUKRS = '{bukrs}' AND HKONT = '{_gl}'"},
+                {"TEXT": f"AND BUDAT >= '{d_from.strftime('%Y%m%d')}'"},
+                {"TEXT": f"AND BUDAT <= '{d_to.strftime('%Y%m%d')}'"},
+            ]
+            try:
+                rows += _rfc_read_all(conn, "BSIS", fields, opts, page_size=5000, max_total=50000)
+            except Exception as exc:
+                log.info("IFRS16 RENT READ: BSIS %s leer/nicht lesbar (%s)", _gl, exc)
+            # Bereits ausgeglichene Posten (falls Konto OP-gefuehrt ist) zusaetzlich aus BSAS
+            try:
+                rows += _rfc_read_all(conn, "BSAS", fields, opts, page_size=5000, max_total=50000)
+            except Exception as exc:
+                log.info("IFRS16 RENT READ: BSAS %s nicht lesbar/leer (%s)", _gl, exc)
+
+        # Lieferant je Beleg (Kreditorenzeile KOART='K' in BSEG) - optional
+        vendor_by_doc: dict = {}
+        docs = sorted({(r.get("BELNR", ""), r.get("GJAHR", "")) for r in rows})
+        try:
+            for i in range(0, len(docs), 20):
+                chunk = docs[i:i+20]
+                o = [{"TEXT": f"BUKRS = '{bukrs}' AND KOART = 'K' AND ("}]
+                for j, (b, g) in enumerate(chunk):
+                    o.append({"TEXT": f"{'OR ' if j else ''}( BELNR = '{b}' AND GJAHR = '{g}' )"})
+                o.append({"TEXT": ")"})
+                for v in _rfc_read(conn, "BSEG", ["BELNR", "GJAHR", "LIFNR"], o, maxrows=500):
+                    vendor_by_doc[(v.get("BELNR", ""), v.get("GJAHR", ""))] = v.get("LIFNR", "").lstrip("0")
+            names: dict = {}
+            lifnrs = sorted({x for x in vendor_by_doc.values() if x})
+            for i in range(0, len(lifnrs), 20):
+                o = []
+                for j, l in enumerate(lifnrs[i:i+20]):
+                    o.append({"TEXT": f"{'OR ' if j else ''}LIFNR = '{l.zfill(10) if l.isdigit() else l}'"})
+                for v in _rfc_read(conn, "LFA1", ["LIFNR", "NAME1"], o, maxrows=100):
+                    names[v.get("LIFNR", "").lstrip("0")] = v.get("NAME1", "")
+        except Exception as exc:
+            log.warning("IFRS16 RENT READ: Lieferanten nicht ermittelbar (%s)", exc)
+            names = {}
+    finally:
+        try:
+            conn.close()
+        except Exception:
+            pass
+
+    items = []
+    seen = set()
+    for r in rows:
+        key = (r.get("BELNR"), r.get("GJAHR"), r.get("BUZEI"))
+        if key in seen:
+            continue
+        seen.add(key)
+        def _amt(v):
+            try:
+                v = str(v).strip()
+                neg = v.endswith("-")
+                f = float(v.rstrip("-").replace(",", "") or 0)
+                return -f if neg else f
+            except Exception:
+                return 0.0
+        wrbtr = _amt(r.get("WRBTR"))
+        sign  = 1 if r.get("SHKZG") == "S" else -1
+        def _iso(x):
+            x = str(x or "")
+            return f"{x[0:4]}-{x[4:6]}-{x[6:8]}" if len(x) >= 8 and x[:8].isdigit() else x
+        lif = vendor_by_doc.get((r.get("BELNR", ""), r.get("GJAHR", "")), "")
+        items.append({
+            "belnr": r.get("BELNR", ""), "gjahr": r.get("GJAHR", ""), "buzei": r.get("BUZEI", ""),
+            "hkont": str(r.get("HKONT", "")).lstrip("0"),
+            "budat": _iso(r.get("BUDAT")), "bldat": _iso(r.get("BLDAT")), "blart": r.get("BLART", ""),
+            "shkzg": r.get("SHKZG", ""), "amount": round(sign * abs(wrbtr), 2),
+            "waers": r.get("WAERS", ""), "sgtxt": r.get("SGTXT", ""), "zuonr": r.get("ZUONR", ""),
+            "lifnr": lif, "vendor": names.get(lif, ""),
+        })
+    items.sort(key=lambda x: (x["budat"], x["belnr"]))
+    log.info("IFRS16 RENT READ %s/%s %s..%s: %d Posten", bukrs, gl, d_from, d_to, len(items))
+    return {"ok": True, "items": items, "count": len(items), "gl": gl, "bukrs": bukrs}
+
+
 def bapi_ifrs16_interest(task: dict, payload: dict) -> dict:
     """IFRS16 GL-Buchung (Zins/Neutralisierung/Korrektur) via BAPI_ACC_DOCUMENT_POST.
 
@@ -11127,6 +11248,658 @@ def ic_konsolidierung_pull(task: dict, payload: dict) -> dict:
             pass
 
 
+# ══════════════════════════════════════════════════════════════════════════
+# SUB-LEDGER / GL ABSTIMMUNG  (G-241, 2026-12-04)
+# ══════════════════════════════════════════════════════════════════════════
+
+def subledger_rm11_handler(task: dict, payload: dict) -> dict:
+    """
+    G-241 (2026-12-04): RM11 (RFSSLD00) – Differenz Nebenbuch ↔ Hauptbuch.
+
+    Liest BSAS (ausgeglichene Debitoren-/Kreditoren-Posten) bzw. ANLC (Anlagen-
+    Werte) aus SAP via RFC_READ_TABLE und vergleicht mit den Salden aus BSIS/BSAS
+    auf den korrespondierenden Abstimmkonten in GLT0.
+
+    Abstimmkonten-Mapping je Art (payload.recon_type):
+      D → Abstimmkonto aus KNA1/KNB1 (Feld AKONT) – Standard: 140000
+      K → Abstimmkonto aus LFB1 (Feld AKONT)       – Standard: 160000
+      A → Abstimmkonto aus T095 (Feld KTKON)        – Standard: 080000-084999
+      ALL → alle drei Arten
+
+    Payload:  bukrs, recon_type (D/K/A/ALL), key_date, currency, diffs_only
+    Returns:  { status, items: [{art, recon_konto, bezeichnung,
+                                  nebenbuch, hauptbuch, differenz}] }
+    """
+    from datetime import datetime as _dt
+
+    sap_auth    = payload.get("_sap_auth")
+    bukrs       = str(payload.get("bukrs") or "0334").strip().zfill(4)
+    recon_type  = str(payload.get("recon_type") or "ALL").upper()
+    key_date    = str(payload.get("key_date") or _dt.now().strftime("%Y-%m-%d")).strip()
+    currency    = str(payload.get("currency") or "LC").upper()
+    diffs_only  = bool(payload.get("diffs_only", True))
+
+    # SAP-Datumsformat YYYYMMDD
+    sap_date = key_date.replace("-", "")
+    gjahr    = sap_date[:4]
+
+    conn = _rfc_connection_with_auth(sap_auth)
+    items: list = []
+
+    def _read_glt0_saldo(konto: str) -> float:
+        """GLT0: Summe aller Perioden bis zum Stichtag-Monat."""
+        konto10 = konto.strip().zfill(10)
+        monat   = int(sap_date[4:6]) if len(sap_date) >= 6 else 12
+        try:
+            rows = _rfc_read_all(
+                conn, "GLT0",
+                ["BUKRS", "RACCT", "RYEAR", "RPMAX", "HSL01", "HSL02", "HSL03",
+                 "HSL04", "HSL05", "HSL06", "HSL07", "HSL08", "HSL09", "HSL10",
+                 "HSL11", "HSL12", "HSLVT"],
+                [{"TEXT": f"BUKRS = '{bukrs}' AND RACCT = '{konto10}' AND RYEAR = '{gjahr}'"}],
+                page_size=100, max_total=200,
+            )
+            if not rows:
+                return 0.0
+            # Vortrag + Perioden 1..monat aufsummieren
+            total = 0.0
+            for r in rows:
+                try:
+                    total += float(str(r.get("HSLVT") or "0").replace(",", "."))
+                except Exception:
+                    pass
+                for p in range(1, monat + 1):
+                    try:
+                        total += float(str(r.get(f"HSL{p:02d}") or "0").replace(",", "."))
+                    except Exception:
+                        pass
+            return total
+        except Exception as e:
+            log.warning("RM11: GLT0-Lese-Fehler Konto %s: %s", konto, e)
+            return 0.0
+
+    def _read_nebenbuch_saldo_dk(tabelle: str, akont_feld: str,
+                                  recon_konten: list[str]) -> dict[str, float]:
+        """
+        Liest BSIK/BSAK (Kreditoren) oder BSID/BSAD (Debitoren) und summiert
+        die Salden je Abstimmkonto (AKONT aus LFB1/KNB1).
+        Strategie: RFC_READ_TABLE auf BSIK/BSID (offene Posten) →
+        zugehöriges Abstimmkonto kommt aus der Stammdatentabelle.
+        Vereinfachung: wir lesen BSEG WHERE BUKRS+GJAHR+HKONT (Abstimmkonto)
+        und summieren DMBTR (Hauswährung) gemäß SHKZG (H=Haben=negativ).
+        """
+        saldo_per_konto: dict[str, float] = {}
+        for konto in recon_konten:
+            konto10 = konto.strip().zfill(10)
+            try:
+                rows = _rfc_read_all(
+                    conn, "BSEG",
+                    ["BUKRS", "BELNR", "GJAHR", "HKONT", "SHKZG", "DMBTR"],
+                    [{"TEXT": f"BUKRS = '{bukrs}' AND HKONT = '{konto10}' AND GJAHR = '{gjahr}'"}],
+                    page_size=5000, max_total=50000,
+                )
+                saldo = 0.0
+                for r in rows:
+                    try:
+                        betrag = float(str(r.get("DMBTR") or "0").replace(",", "."))
+                        if str(r.get("SHKZG", "")).strip() == "H":
+                            betrag = -betrag
+                        saldo += betrag
+                    except Exception:
+                        pass
+                saldo_per_konto[konto] = saldo
+            except Exception as e:
+                _es = str(e)
+                if "TABLE_WITHOUT_DATA" not in _es:
+                    log.warning("RM11: BSEG-Lese-Fehler Konto %s: %s", konto, e)
+                saldo_per_konto[konto] = 0.0
+        return saldo_per_konto
+
+    # ── Abstimmkonten aus SAP ermitteln ──────────────────────────────────
+    recon_konten_d: list[str] = []
+    recon_konten_k: list[str] = []
+    recon_konten_a: list[str] = []
+
+    if recon_type in ("D", "ALL"):
+        # KNB1: Debitoren-Stamm → AKONT
+        try:
+            rows_knb1 = _rfc_read_all(
+                conn, "KNB1", ["BUKRS", "KUNNR", "AKONT"],
+                [{"TEXT": f"BUKRS = '{bukrs}'"}],
+                page_size=5000, max_total=100000,
+            )
+            recon_konten_d = list({r.get("AKONT", "").strip() for r in rows_knb1 if r.get("AKONT", "").strip()})
+        except Exception as e:
+            log.warning("RM11: KNB1-Lese-Fehler: %s", e)
+            recon_konten_d = ["140000", "141000"]
+
+    if recon_type in ("K", "ALL"):
+        # LFB1: Kreditoren-Stamm → AKONT
+        try:
+            rows_lfb1 = _rfc_read_all(
+                conn, "LFB1", ["BUKRS", "LIFNR", "AKONT"],
+                [{"TEXT": f"BUKRS = '{bukrs}'"}],
+                page_size=5000, max_total=100000,
+            )
+            recon_konten_k = list({r.get("AKONT", "").strip() for r in rows_lfb1 if r.get("AKONT", "").strip()})
+        except Exception as e:
+            log.warning("RM11: LFB1-Lese-Fehler: %s", e)
+            recon_konten_k = ["160000", "161000"]
+
+    if recon_type in ("A", "ALL"):
+        # T095: Anlagen-Abstimmkonten
+        try:
+            rows_t095 = _rfc_read_all(
+                conn, "T095", ["BUKRS", "KTKON"],
+                [{"TEXT": f"BUKRS = '{bukrs}'"}],
+                page_size=1000, max_total=5000,
+            )
+            recon_konten_a = list({r.get("KTKON", "").strip() for r in rows_t095 if r.get("KTKON", "").strip()})
+        except Exception as e:
+            log.warning("RM11: T095-Lese-Fehler: %s", e)
+            recon_konten_a = ["080000", "084100"]
+
+    # Kontobezeichnungen aus SKB1
+    skat_lookup: dict[str, str] = {}
+    all_konten = recon_konten_d + recon_konten_k + recon_konten_a
+    if all_konten:
+        try:
+            chunk = all_konten[:30]  # RFC_READ_TABLE Zeilenlimit
+            cond_parts = [f"SAKNR = '{k.strip().zfill(10)}'" for k in chunk]
+            cond = " OR ".join(cond_parts)
+            rows_skat = _rfc_read_all(
+                conn, "SKAT", ["SAKNR", "TXT50"],
+                [{"TEXT": f"SPRAS = 'D' AND KTOPL = 'INT' AND ( {cond} )"}],
+                page_size=200, max_total=200,
+            )
+            for r in rows_skat:
+                skat_lookup[r.get("SAKNR", "").strip().lstrip("0")] = r.get("TXT50", "").strip()
+        except Exception as e:
+            log.warning("RM11: SKAT-Lese-Fehler: %s", e)
+
+    # ── Vergleich berechnen ───────────────────────────────────────────────
+    art_config = []
+    if recon_type in ("D", "ALL"):
+        art_config.append(("D", recon_konten_d))
+    if recon_type in ("K", "ALL"):
+        art_config.append(("K", recon_konten_k))
+    if recon_type in ("A", "ALL"):
+        art_config.append(("A", recon_konten_a))
+
+    for art, konten in art_config:
+        nebenbuch_map = _read_nebenbuch_saldo_dk("BSEG", "AKONT", konten)
+        for konto in konten:
+            nb_saldo = nebenbuch_map.get(konto, 0.0)
+            gl_saldo = _read_glt0_saldo(konto)
+            diff     = round(nb_saldo - gl_saldo, 2)
+            if diffs_only and abs(diff) < 0.01:
+                continue
+            bezeichnung = skat_lookup.get(konto.lstrip("0"), "")
+            items.append({
+                "art":          art,
+                "recon_konto":  konto,
+                "bezeichnung":  bezeichnung,
+                "nebenbuch":    round(nb_saldo, 2),
+                "hauptbuch":    round(gl_saldo, 2),
+                "differenz":    diff,
+            })
+
+    log.info("RM11: BK %s, %d Abstimmkonten analysiert, %d Ergebnisse (diffs_only=%s).",
+             bukrs, len(all_konten), len(items), diffs_only)
+    return {"status": "ok", "items": items}
+
+
+def subledger_grni_handler(task: dict, payload: dict) -> dict:
+    """
+    G-241 rev.2 (2026-12-04): MR11 GR/IR – offene WE/RE-Positionen.
+
+    Spiegelt SAP-Transaktion MR11 (Maintain GR/IR Clearing Account):
+    Liest Einkaufsbelege (EKKO) für den Buchungskreis und liest dann die
+    Warenbewegungshistorie (EKBE) je Bestellposition.
+
+    Für jede Bestellposition wird berechnet:
+      WE-Wert  = Summe WRBTR wo BEWTP='E' (Wareneingänge, inkl. Stornos)
+      RE-Wert  = Summe WRBTR wo BEWTP='Q' (Rechnungseingänge, inkl. Stornos)
+      Differenz = WE-Wert - RE-Wert
+
+    Positionen mit abs(Differenz) >= min_amt werden zurückgegeben.
+
+    Payload:  bukrs, po_date_from (YYYY-MM-DD), po_date_to (YYYY-MM-DD),
+              key_date (YYYY-MM-DD), lifnr (optional), min_amt (EUR)
+    Returns:  { status, items: [{ebeln, ebelp, po_datum, lieferant,
+                                  material, kurztext, menge_we, menge_re,
+                                  diff_menge, we_wert, re_wert, diff_wert, alter}] }
+    """
+    from datetime import datetime as _dt, date as _date
+
+    sap_auth     = payload.get("_sap_auth")
+    bukrs        = str(payload.get("bukrs") or "0334").strip().zfill(4)
+    key_date     = str(payload.get("key_date") or _dt.now().strftime("%Y-%m-%d")).strip()
+    min_amt      = float(payload.get("min_amt") or 0.01)
+    lifnr_filter = str(payload.get("lifnr") or "").strip()
+
+    # PO-Datumsbereich (Standard: letzte 2 Jahre bis Stichtag)
+    try:
+        kd = _dt.strptime(key_date, "%Y-%m-%d").date()
+    except Exception:
+        kd = _date.today()
+
+    raw_from = payload.get("po_date_from") or ""
+    raw_to   = payload.get("po_date_to")   or ""
+    po_from  = raw_from.replace("-", "") if raw_from else str(kd.year - 1) + "0101"
+    po_to    = raw_to.replace("-", "")   if raw_to   else kd.strftime("%Y%m%d")
+
+    sap_key_date = kd.strftime("%Y%m%d")
+
+    conn = _rfc_connection_with_auth(sap_auth)
+    items: list = []
+    from collections import defaultdict as _dd
+
+    # ── Schritt 1: WERKS-Liste für Buchungskreis via T001K ───────────────
+    # T001K: Bewertungskreise (BWKEY = WERKS in Standard-ECC, BUKRS-Zuordnung).
+    # EKBE hat ein WERKS-Feld → direkter BK-Filter über WERKS möglich.
+    # (EKKO hat kein zuverlässiges BUKRS-Feld in diesem SAP-System.)
+    werks_list: list[str] = []
+    try:
+        rows_t001k = _rfc_read_all(
+            conn, "T001K",
+            ["BWKEY", "BUKRS"],
+            [{"TEXT": f"BUKRS = '{bukrs}'"}],
+            page_size=500, max_total=1000,
+        )
+        werks_list = [r.get("BWKEY", "").strip() for r in rows_t001k if r.get("BWKEY", "").strip()]
+    except Exception as e:
+        log.warning("GRNI: T001K-Lese-Fehler: %s", e)
+
+    _debug = {"bukrs": bukrs, "werks": werks_list, "po_from": po_from, "po_to": po_to}
+    log.info("GRNI: T001K → %d WERKS für BK %s: %s", len(werks_list), bukrs, werks_list)
+
+    # ── Schritt 2: EKBE – EINE RFC-Abfrage je WERKS (kein OR!) ───────────
+    # Dieses SAP-System blockiert "AND ( WERKS = 'x' OR WERKS = 'y' )" als
+    # "verdächtige WHERE-Bedingung". Lösung: separater _rfc_read_all-Aufruf
+    # pro WERKS. BUDAT-Bereich: 3 Jahre zurück (kein po_from auf BUDAT-Ebene,
+    # da po_from das Bestelldatum ist, nicht das WE-Datum).
+    from datetime import timedelta as _td
+    budat_min = (kd - _td(days=3*366)).strftime("%Y%m%d")
+
+    ekbe_rows: list = []
+    ekbe_fields = ["EBELN", "EBELP", "BEWTP", "BWART",
+                   "BUDAT", "MENGE", "WRBTR", "DMBTR", "MATNR", "WERKS"]
+
+    if werks_list:
+        for w in werks_list:
+            # Je Werk ein einfacher AND-Filter, kein OR → kein Sicherheitsfehler
+            cond = f"BUDAT >= '{budat_min}' AND BUDAT <= '{sap_key_date}' AND WERKS = '{w}'"
+            try:
+                rows = _rfc_read_all(conn, "EKBE", ekbe_fields,
+                                     [{"TEXT": cond}],
+                                     page_size=5000, max_total=100000)
+                ekbe_rows.extend(rows)
+            except Exception as e:
+                if "TABLE_WITHOUT_DATA" not in str(e):
+                    log.warning("GRNI: EKBE-WERKS-Fehler (WERKS=%s): %s", w, e)
+    else:
+        log.warning("GRNI: Keine WERKS für BK %s – Fallback ohne WERKS-Filter.", bukrs)
+        try:
+            ekbe_rows = _rfc_read_all(
+                conn, "EKBE", ekbe_fields,
+                [{"TEXT": f"BUDAT >= '{budat_min}' AND BUDAT <= '{sap_key_date}'"}],
+                page_size=5000, max_total=50000)
+        except Exception as e:
+            log.warning("GRNI: EKBE-Fallback-Fehler: %s", e)
+
+    _debug["ekbe_rows"] = len(ekbe_rows)
+    log.info("GRNI: %d EKBE-Zeilen gelesen.", len(ekbe_rows))
+
+    if not ekbe_rows:
+        return {"status": "ok", "items": [], "_debug": _debug}
+
+    # ── Schritt 3: Aggregation ALLER EKBE-Zeilen (ohne EKKO-Filter) ────────
+    # Erst alles aggregieren, dann nur die Diff-EBELNs einzeln aus EKKO
+    # laden. Das vermeidet 900+ OR-Chunk-Abfragen auf EKKO (die alle mit
+    # "DB_Error: Der Parser lieferte den Fehler" scheitern).
+    agg: dict = _dd(lambda: {
+        "we_wert": 0.0, "re_wert": 0.0,
+        "we_menge": 0.0, "re_menge": 0.0,
+        "budat_last": "", "matnr": "", "werks": "",
+    })
+    for r in ekbe_rows:
+        ebeln = r.get("EBELN", "").strip()
+        ebelp = r.get("EBELP", "").strip()
+        if not ebeln:
+            continue
+        bewtp = r.get("BEWTP", "").strip()
+        budat = r.get("BUDAT", "").strip()
+        wrbtr_raw = str(r.get("WRBTR") or r.get("DMBTR") or "0")
+        menge_raw = str(r.get("MENGE") or "0")
+        try:
+            wrbtr = float(wrbtr_raw.replace(",", "."))
+            menge = float(menge_raw.replace(",", "."))
+        except Exception:
+            wrbtr, menge = 0.0, 0.0
+        key = (ebeln, ebelp)
+        if budat > agg[key]["budat_last"]: agg[key]["budat_last"] = budat
+        if r.get("MATNR"): agg[key]["matnr"] = r.get("MATNR", "").strip()
+        if r.get("WERKS"): agg[key]["werks"] = r.get("WERKS", "").strip()
+        if bewtp == "E":
+            agg[key]["we_wert"]  += wrbtr
+            agg[key]["we_menge"] += menge
+        elif bewtp == "Q":
+            agg[key]["re_wert"]  += wrbtr
+            agg[key]["re_menge"] += menge
+
+    # ── Schritt 4: Diff-EBELNs ermitteln ────────────────────────────────
+    diff_ebelns = {k[0] for k, v in agg.items()
+                   if abs(v["we_wert"] - v["re_wert"]) >= min_amt}
+    _debug["agg_total"]   = len(agg)
+    _debug["diff_ebelns"] = len(diff_ebelns)
+    log.info("GRNI: %d (EBELN,EBELP) aggregiert, %d Diff-EBELNs (min_amt=%.2f)",
+             len(agg), len(diff_ebelns), min_amt)
+
+    # ── Schritt 5: EKKO einzeln pro Diff-EBELN (KEIN OR!) ───────────────
+    # Dieses SAP blockiert auch "EBELN='x' OR EBELN='y'" ohne Klammern.
+    # Nur Single-EBELN-Queries laufen sicher: "EBELN = 'xxxxxxxxxx'".
+    # Da diff_ebelns typischerweise klein ist (<50), sind die Einzelabfragen
+    # performant genug.
+    ekko_map: dict = {}
+    for ebeln in diff_ebelns:
+        try:
+            rows_ekko = _rfc_read_all(
+                conn, "EKKO", ["EBELN", "EKORG", "LIFNR", "BEDAT"],
+                [{"TEXT": f"EBELN = '{ebeln}'"}],
+                page_size=10, max_total=50)
+            for r in rows_ekko:
+                ebeln_k = r.get("EBELN", "").strip()
+                bedat   = r.get("BEDAT", "").strip()
+                if po_from <= bedat <= po_to:
+                    ekko_map[ebeln_k] = r
+                elif not po_from and not po_to:
+                    ekko_map[ebeln_k] = r
+        except Exception as e:
+            log.warning("GRNI: EKKO-Einzelfehler (EBELN=%s): %s", ebeln, e)
+
+    # Optional: Lieferantenfilter client-seitig
+    if lifnr_filter:
+        ekko_map = {k: v for k, v in ekko_map.items()
+                    if v.get("LIFNR", "").strip() == lifnr_filter}
+
+    _debug["ekko_filtered"] = len(ekko_map)
+    log.info("GRNI: %d Bestellungen nach PO-Datum-Filter.", len(ekko_map))
+
+    # EBELNs außerhalb des PO-Datumfilters aus agg entfernen
+    if po_from or po_to:
+        agg = {k: v for k, v in agg.items() if k[0] in ekko_map}
+
+    # ── Schritt 6: EKPO – Kurztext, einzeln pro EBELN ───────────────────
+    ekpo_map: dict = {}
+    for ebeln in {k[0] for k in agg.keys()}:
+        try:
+            rows_ekpo = _rfc_read_all(
+                conn, "EKPO", ["EBELN", "EBELP", "MATNR", "TXZ01", "WERKS"],
+                [{"TEXT": f"EBELN = '{ebeln}'"}],
+                page_size=100, max_total=500)
+            for r in rows_ekpo:
+                ekpo_map[(r["EBELN"].strip(), r["EBELP"].strip())] = r
+        except Exception as e:
+            log.warning("GRNI: EKPO-Einzelfehler (EBELN=%s): %s", ebeln, e)
+
+    # ── Schritt 7: LFA1 – Lieferantennamen, einzeln pro LIFNR ───────────
+    lifnr_set = {v.get("LIFNR", "").strip() for v in ekko_map.values()
+                 if v.get("LIFNR", "").strip()}
+    lfa1_map: dict[str, str] = {}
+    for lifnr in lifnr_set:
+        try:
+            rows_lfa1 = _rfc_read_all(conn, "LFA1", ["LIFNR", "NAME1"],
+                [{"TEXT": f"LIFNR = '{lifnr}'"}], page_size=10, max_total=50)
+            for r in rows_lfa1:
+                lfa1_map[r.get("LIFNR", "").strip()] = r.get("NAME1", "").strip()
+        except Exception as e:
+            log.warning("GRNI: LFA1-Fehler (LIFNR=%s): %s", lifnr, e)
+
+    # ── Schritt 8: Differenz-Items zusammenstellen ───────────────────────
+    for (ebeln, ebelp), vals in agg.items():
+        diff_wert  = round(vals["we_wert"] - vals["re_wert"], 2)
+        diff_menge = round(vals["we_menge"] - vals["re_menge"], 3)
+        if abs(diff_wert) < min_amt:
+            continue
+        ekko_info = ekko_map.get(ebeln, {})
+        ekpo_info = ekpo_map.get((ebeln, ebelp), {})
+        lifnr     = ekko_info.get("LIFNR", "").strip()
+        lieferant = lfa1_map.get(lifnr, lifnr)
+        matnr     = (ekpo_info.get("MATNR") or vals["matnr"] or "").strip()
+        kurztext  = (ekpo_info.get("TXZ01") or "").strip()
+        werks     = (ekpo_info.get("WERKS") or vals["werks"] or "").strip()
+        bedat_sap = ekko_info.get("BEDAT", "").strip()
+        po_datum  = (f"{bedat_sap[:4]}-{bedat_sap[4:6]}-{bedat_sap[6:]}"
+                     if len(bedat_sap) == 8 else bedat_sap)
+        budat_last = vals["budat_last"]
+        try:
+            alter = (kd - _dt.strptime(budat_last, "%Y%m%d").date()).days
+        except Exception:
+            alter = 0
+        items.append({
+            "ebeln": ebeln, "ebelp": ebelp, "po_datum": po_datum,
+            "lieferant": lieferant, "material": matnr, "kurztext": kurztext,
+            "werk": werks,
+            "menge_we":  round(vals["we_menge"], 3),
+            "menge_re":  round(vals["re_menge"], 3),
+            "diff_menge": diff_menge,
+            "we_wert":   round(vals["we_wert"], 2),
+            "re_wert":   round(vals["re_wert"], 2),
+            "diff_wert": diff_wert,
+            "alter":     alter,
+        })
+
+    items.sort(key=lambda x: abs(x["diff_wert"]), reverse=True)
+    log.info("GRNI: BK %s, %d Positionen mit WE/RE-Differenz (min_amt=%.2f). Debug=%s",
+             bukrs, len(items), min_amt, _debug)
+    return {"status": "ok", "items": items, "_debug": _debug}
+
+
+def subledger_mb5l_handler(task: dict, payload: dict) -> dict:
+    """
+    G-241 MB5L (2026-12-04): List of Stock Values – Materialbestandswerte vs. GL-Konten.
+
+    Spiegelt SAP-Transaktion MB5L (RM07MBST / SAPLKKBL):
+      MM-Seite   = Summe MBEW.SALK3 je Bewertungsklasse (BKLAS) für BWKEY des BK
+      GL-Seite   = GLT0-Saldo der korrespondierenden Bestandskonten (BSX-Konten)
+      Differenz  = MM-Seite - GL-Seite   (sollte 0 sein)
+
+    Konten-Mapping:
+      T001  BUKRS → KTOPL
+      T030  KTOPL + KTOSL='BSX' + BKLAS → KONTS (Bestandskonto)
+      T001K BUKRS → BWKEY (Bewertungskreis = Werk)
+      MBEW  BWKEY + MATNR → BKLAS + SALK3 (aktueller Bestandswert in HW)
+
+    Payload:  bukrs, key_date (YYYY-MM-DD), diffs_only (bool)
+    Returns:  { status, items: [{gl_konto, bklas, bezeichnung,
+                                  mm_wert, gl_wert, differenz, waers}],
+                _debug: {...} }
+    """
+    from datetime import datetime as _dt
+
+    sap_auth  = payload.get("_sap_auth")
+    bukrs     = str(payload.get("bukrs") or "0334").strip().zfill(4)
+    key_date  = str(payload.get("key_date") or _dt.now().strftime("%Y-%m-%d")).strip()
+    diffs_only = bool(payload.get("diffs_only", False))
+
+    try:
+        kd = _dt.strptime(key_date, "%Y-%m-%d")
+    except Exception:
+        kd = _dt.now()
+    gjahr  = str(kd.year)
+    monat  = kd.month
+
+    conn  = _rfc_connection_with_auth(sap_auth)
+    items: list = []
+    _debug: dict = {"bukrs": bukrs, "key_date": key_date}
+
+    # ── Schritt 1: BWKEY-Liste für Buchungskreis via T001K ───────────────
+    bwkey_list: list[str] = []
+    try:
+        rows_t001k = _rfc_read_all(
+            conn, "T001K", ["BWKEY", "BUKRS"],
+            [{"TEXT": f"BUKRS = '{bukrs}'"}],
+            page_size=500, max_total=1000,
+        )
+        bwkey_list = [r.get("BWKEY", "").strip() for r in rows_t001k if r.get("BWKEY", "").strip()]
+    except Exception as e:
+        log.warning("MB5L: T001K-Fehler: %s", e)
+    _debug["bwkey"] = bwkey_list
+    log.info("MB5L: BK %s → %d BWKEY: %s", bukrs, len(bwkey_list), bwkey_list)
+
+    if not bwkey_list:
+        return {"status": "ok", "items": [], "_debug": _debug}
+
+    # ── Schritt 2: Kontenplan (KTOPL) aus T001 ───────────────────────────
+    ktopl = "INT"
+    try:
+        rows_t001 = _rfc_read_all(
+            conn, "T001", ["BUKRS", "KTOPL"],
+            [{"TEXT": f"BUKRS = '{bukrs}'"}],
+            page_size=10, max_total=10,
+        )
+        if rows_t001:
+            ktopl = rows_t001[0].get("KTOPL", "INT").strip() or "INT"
+    except Exception as e:
+        log.warning("MB5L: T001-Fehler: %s", e)
+    _debug["ktopl"] = ktopl
+
+    # ── Schritt 3: BSX-Bestandskonten aus T030 ───────────────────────────
+    # T030: Automatische Kontenfindung – KTOSL='BSX' = Wareneingang/Bestandsbuchung
+    bklas_to_konto: dict[str, str] = {}
+    try:
+        rows_t030 = _rfc_read_all(
+            conn, "T030", ["KTOPL", "KTOSL", "BKLAS", "KONTS"],
+            [{"TEXT": f"KTOPL = '{ktopl}' AND KTOSL = 'BSX'"}],
+            page_size=500, max_total=2000,
+        )
+        for r in rows_t030:
+            bk = r.get("BKLAS", "").strip()
+            ko = r.get("KONTS", "").strip()
+            if bk and ko:
+                bklas_to_konto[bk] = ko
+    except Exception as e:
+        log.warning("MB5L: T030-Fehler: %s", e)
+    _debug["bklas_konten"] = len(bklas_to_konto)
+    log.info("MB5L: %d BSX-Konten aus T030 (KTOPL=%s).", len(bklas_to_konto), ktopl)
+
+    # ── Schritt 4: MBEW lesen – Materialbestandswerte ─────────────────────
+    # MBEW: BWKEY (Bewertungskreis), MATNR, BKLAS (Bewertungsklasse),
+    #       SALK3 (Bestandswert HW gesamt), LBKUM (Bestandsmenge bewertend)
+    # WICHTIG: Wie bei EKBE – kein OR und KEINE Klammern um WHERE-Bedingung!
+    # Ein RFC-Aufruf je BWKEY → "BWKEY = 'C095'" (kein "( BWKEY = 'C095' )")
+    mbew_rows: list = []
+    for w in bwkey_list:
+        cond = f"BWKEY = '{w}'"   # kein Klammer-Wrapper!
+        try:
+            rows = _rfc_read_all(
+                conn, "MBEW",
+                ["BWKEY", "MATNR", "BKLAS", "LBKUM", "SALK3", "WAERS"],
+                [{"TEXT": cond}],
+                page_size=5000, max_total=200000,
+            )
+            mbew_rows.extend(rows)
+            log.info("MB5L: MBEW BWKEY=%s → %d Zeilen.", w, len(rows))
+        except Exception as e:
+            # Alle Fehler loggen (auch TABLE_WITHOUT_DATA), damit wir sehen was passiert
+            log.warning("MB5L: MBEW-Fehler BWKEY=%s: %s", w, e)
+    _debug["mbew_rows"] = len(mbew_rows)
+    log.info("MB5L: %d MBEW-Zeilen gesamt.", len(mbew_rows))
+
+    # ── Schritt 5: MM-Seite aggregieren je Bestandskonto ─────────────────
+    from collections import defaultdict as _dd
+    mm_by_konto: dict[str, float] = _dd(float)
+    bklas_by_konto: dict[str, list] = _dd(list)
+    waers_by_konto: dict[str, str] = {}
+
+    for r in mbew_rows:
+        bklas = r.get("BKLAS", "").strip()
+        konto = bklas_to_konto.get(bklas, "")
+        if not konto:
+            continue
+        salk3_raw = str(r.get("SALK3") or "0")
+        try:
+            salk3 = float(salk3_raw.replace(",", "."))
+        except Exception:
+            salk3 = 0.0
+        mm_by_konto[konto] += salk3
+        if bklas not in bklas_by_konto[konto]:
+            bklas_by_konto[konto].append(bklas)
+        if not waers_by_konto.get(konto):
+            waers_by_konto[konto] = r.get("WAERS", "").strip()
+
+    # ── Schritt 6: Kontobezeichnungen aus SKAT (je Konto einzeln, kein OR!) ─
+    # SKAT: verdächtige WHERE-Bedingung bei "AND ( SAKNR = '...' OR ... )"
+    # Lösung: ein Aufruf je Konto, kein Klammer-Wrapper.
+    # KTOPL kommt aus T001 (hier: 'ZIKR', NICHT hardcoded 'INT')
+    skat_lookup: dict[str, str] = {}
+    all_konten = list(mm_by_konto.keys())
+    for k in all_konten[:30]:
+        k10 = k.strip().zfill(10)
+        cond = f"SPRAS = 'D' AND KTOPL = '{ktopl}' AND SAKNR = '{k10}'"
+        try:
+            rows_skat = _rfc_read_all(
+                conn, "SKAT", ["SAKNR", "TXT50"],
+                [{"TEXT": cond}],
+                page_size=5, max_total=5,
+            )
+            for r in rows_skat:
+                skat_lookup[r.get("SAKNR", "").strip().lstrip("0")] = r.get("TXT50", "").strip()
+        except Exception as e:
+            log.warning("MB5L: SKAT-Fehler Konto %s: %s", k, e)
+
+    # ── Schritt 7: GL-Seite aus GLT0 ─────────────────────────────────────
+    def _gl_saldo(konto: str) -> float:
+        konto10 = konto.strip().zfill(10)
+        try:
+            rows = _rfc_read_all(
+                conn, "GLT0",
+                ["BUKRS", "RACCT", "RYEAR", "RPMAX",
+                 "HSLVT"] + [f"HSL{p:02d}" for p in range(1, 13)],
+                [{"TEXT": f"BUKRS = '{bukrs}' AND RACCT = '{konto10}' AND RYEAR = '{gjahr}'"}],
+                page_size=50, max_total=50,
+            )
+            total = 0.0
+            for r in rows:
+                try:
+                    total += float(str(r.get("HSLVT") or "0").replace(",", "."))
+                except Exception:
+                    pass
+                for p in range(1, monat + 1):
+                    try:
+                        total += float(str(r.get(f"HSL{p:02d}") or "0").replace(",", "."))
+                    except Exception:
+                        pass
+            return total
+        except Exception as e:
+            log.warning("MB5L: GLT0-Fehler Konto %s: %s", konto, e)
+            return 0.0
+
+    # ── Schritt 8: Ergebnis zusammenstellen ──────────────────────────────
+    for konto, mm_wert in mm_by_konto.items():
+        gl_wert  = _gl_saldo(konto)
+        differenz = round(mm_wert - gl_wert, 2)
+        if diffs_only and abs(differenz) < 0.01:
+            continue
+        bezeichnung = skat_lookup.get(konto.lstrip("0"), "")
+        bklas_str   = ", ".join(sorted(bklas_by_konto.get(konto, [])))
+        items.append({
+            "gl_konto":    konto,
+            "bklas":       bklas_str,
+            "bezeichnung": bezeichnung,
+            "mm_wert":     round(mm_wert, 2),
+            "gl_wert":     round(gl_wert, 2),
+            "differenz":   differenz,
+            "waers":       waers_by_konto.get(konto, ""),
+        })
+
+    items.sort(key=lambda x: abs(x["differenz"]), reverse=True)
+    log.info("MB5L: BK %s, %d Konten, %d Ergebnisse (diffs_only=%s). Debug=%s",
+             bukrs, len(all_konten), len(items), diffs_only, _debug)
+    return {"status": "ok", "items": items, "_debug": _debug}
+
+
 # ---------------------------------------------------------------------------
 # Handler-Dispatch-Tabelle
 # ---------------------------------------------------------------------------
@@ -11173,6 +11946,7 @@ HANDLERS: dict[tuple[str, str], callable] = {
     ("BAPI", "FB01_IFRS16_DEBUG"):       gui_fb01_ifrs16_debug,     # Schritt-für-Schritt-Diagnose
     ("BAPI", "FB01_IFRS16_INTEREST"):    bapi_ifrs16_interest,   # BAPI (LDGRP='IFRS' + ACC_PRINCIPLE='IFRS')
     ("BAPI", "FB01_IFRS16_REPAYMENT"):   bapi_ifrs16_interest,   # gleiche GL-Logik, BAPI
+    ("BAPI", "IFRS16_RENT_READ"):        bapi_ifrs16_rent_read,  # G-268: gebuchte Miete (670050) aus SAP lesen
     ("BAPI", "FB01_IFRS16_CORRECTION"):  bapi_ifrs16_interest,   # Korrektur via BAPI
     ("BAPI", "FB01_IFRS16_SLB"):         fb01_ifrs16_slb,
     ("GUI",  "AS01_CREATE"):             gui_as01_create_asset,
@@ -11181,6 +11955,9 @@ HANDLERS: dict[tuple[str, str], callable] = {
     ("BAPI", "INDIA_EXPORT_GENERATE"):     india_export_generate,
     ("BAPI", "INDIA_EXPORT_GENERATE_PDF"): india_export_generate_pdf,
     ("BAPI", "IC_KONSOLIDIERUNG_PULL"): ic_konsolidierung_pull,
+    ("BAPI", "SUBLEDGER_RM11"):         subledger_rm11_handler,
+    ("BAPI", "SUBLEDGER_GRNI"):         subledger_grni_handler,
+    ("BAPI", "SUBLEDGER_MB5L"):         subledger_mb5l_handler,
 }
 
 

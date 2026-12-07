@@ -366,6 +366,20 @@ class AiConfig(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 
+class ConsoleAccount(Base):
+    """G-281 (2026-12-03): zusaetzliche, eigenstaendige Claude-Zugaenge NUR fuer die
+    Claude-Konsole (orchestrator/claude_console.py). Getrennt von der globalen
+    KI-Konfiguration (AiConfig/ai_config), die z.B. vom Sprachassistenten genutzt wird,
+    damit mehrere Benutzer in der Konsole parallel mit ihrem EIGENEN API-Key arbeiten
+    koennen, ohne sich gegenseitig den globalen Zugang zu ueberschreiben."""
+    __tablename__ = "console_accounts"
+    id:         Mapped[int] = mapped_column(primary_key=True)
+    label:      Mapped[str] = mapped_column(String(128))             # z.B. "huemmkma@catensys.com"
+    api_key:    Mapped[str] = mapped_column(Text,        default="")
+    model:      Mapped[str] = mapped_column(String(128), default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
 class SapUser(Base):
     """SAP-Benutzer fuer die Benutzerverwaltung im Cockpit.
     Passwort wird NICHT gespeichert – Eingabe erfolgt zur Laufzeit."""
@@ -6344,6 +6358,44 @@ def get_ai_config_full(db: Session = Depends(get_db)):
     return {"provider": row.provider, "api_key": key, "model": row.model}
 
 
+# ── G-281 (2026-12-03): zusaetzliche Claude-Zugaenge fuer die parallele Nutzung
+#    der Claude-Konsole (mehrere Benutzer/Tabs, je eigener API-Key) ─────────────
+
+@app.get("/claude_console/accounts", tags=["Claude-Konsole"])
+def cc_list_accounts(db: Session = Depends(get_db)):
+    """Liste aller zusaetzlichen Konsolen-Zugaenge (API-Key maskiert)."""
+    rows = db.query(ConsoleAccount).order_by(ConsoleAccount.id).all()
+    return [{
+        "id": r.id, "label": r.label,
+        "key_hint": ("…" + r.api_key[-4:]) if len(r.api_key) > 4 else ("*" * len(r.api_key)),
+        "model": r.model,
+    } for r in rows]
+
+
+@app.post("/claude_console/accounts", tags=["Claude-Konsole"])
+def cc_add_account(label: str = Body(...), api_key: str = Body(...), model: str = Body(""), db: Session = Depends(get_db)):
+    """Neuen Konsolen-Zugang anlegen. Der API-Key wird vom Benutzer selbst eingegeben
+    und ausschliesslich serverseitig gespeichert/verwendet."""
+    label = (label or "").strip()
+    api_key = (api_key or "").strip()
+    if not label or not api_key:
+        raise HTTPException(400, "Bezeichnung und API-Key sind erforderlich.")
+    row = ConsoleAccount(label=label, api_key=api_key, model=(model or "").strip(), updated_at=datetime.utcnow())
+    db.add(row)
+    db.commit()
+    return {"ok": True, "id": row.id, "label": row.label}
+
+
+@app.delete("/claude_console/accounts/{account_id}", tags=["Claude-Konsole"])
+def cc_delete_account(account_id: int, db: Session = Depends(get_db)):
+    row = db.query(ConsoleAccount).filter(ConsoleAccount.id == account_id).first()
+    if not row:
+        raise HTTPException(404, "Zugang nicht gefunden.")
+    db.delete(row)
+    db.commit()
+    return {"ok": True}
+
+
 @app.get("/ai_config/test", tags=["KI-Konfiguration"])
 def test_ai_config(db: Session = Depends(get_db)):
     """Testet die gespeicherte KI-Konfiguration mit einem Mini-Aufruf."""
@@ -10221,6 +10273,305 @@ def ic_konsolidierung_pull_route(body: IcKonsolidierungPullIn):
     return result
 
 
+# ══════════════════════════════════════════════════════════════════════════
+# IC-KONSOLIDIERUNG – IMPORT (G-243, 03.12.2026)
+# Zieht SAP-Daten via Bridge, speichert Header + Pairs in orchestrator.db
+# ══════════════════════════════════════════════════════════════════════════
+
+class IcImportRun(Base):
+    __tablename__ = "ic_import_runs"
+    id          : Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    label       : Mapped[str] = mapped_column(String(128), default="")
+    gjahr       : Mapped[str] = mapped_column(String(4),   default="")
+    period_bis  : Mapped[str] = mapped_column(String(2),   default="")
+    comp_codes  : Mapped[str] = mapped_column(String(256), default="")
+    sap_system  : Mapped[str] = mapped_column(String(16),  default="SEQ")
+    row_count   : Mapped[int] = mapped_column(Integer,     default=0)
+    pair_count  : Mapped[int] = mapped_column(Integer,     default=0)
+    mismatch_cnt: Mapped[int] = mapped_column(Integer,     default=0)
+    status      : Mapped[str] = mapped_column(String(16),  default="ok")
+    created_by  : Mapped[str] = mapped_column(String(128), default="")
+    created_at  : Mapped[str] = mapped_column(String(32),  default="")
+    meta_json   : Mapped[str] = mapped_column(Text,        default="{}")
+
+
+class IcImportLine(Base):
+    __tablename__ = "ic_import_lines"
+    id          : Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    run_id      : Mapped[int] = mapped_column(Integer, nullable=False)
+    category    : Mapped[str] = mapped_column(String(32),  default="")
+    bukrs       : Mapped[str] = mapped_column(String(10),  default="")
+    partner     : Mapped[str] = mapped_column(String(10),  default="")
+    waehrung    : Mapped[str] = mapped_column(String(5),   default="")
+    leg1_betrag : Mapped[float] = mapped_column(Float,     default=0.0)
+    leg2_betrag : Mapped[float] = mapped_column(Float,     default=0.0)
+    differenz   : Mapped[float] = mapped_column(Float,     default=0.0)
+    abweichung  : Mapped[int]   = mapped_column(Integer,   default=0)   # 0/1
+
+
+with engine.connect() as _conn:
+    _conn.execute(text(
+        "CREATE TABLE IF NOT EXISTS ic_import_runs ("
+        "id           INTEGER PRIMARY KEY AUTOINCREMENT,"
+        "label        TEXT NOT NULL DEFAULT '',"
+        "gjahr        TEXT NOT NULL DEFAULT '',"
+        "period_bis   TEXT NOT NULL DEFAULT '',"
+        "comp_codes   TEXT NOT NULL DEFAULT '',"
+        "sap_system   TEXT NOT NULL DEFAULT 'SEQ',"
+        "row_count    INTEGER NOT NULL DEFAULT 0,"
+        "pair_count   INTEGER NOT NULL DEFAULT 0,"
+        "mismatch_cnt INTEGER NOT NULL DEFAULT 0,"
+        "status       TEXT NOT NULL DEFAULT 'ok',"
+        "created_by   TEXT NOT NULL DEFAULT '',"
+        "created_at   TEXT NOT NULL DEFAULT '',"
+        "meta_json    TEXT NOT NULL DEFAULT '{}'"
+        ")"
+    ))
+    _conn.execute(text(
+        "CREATE TABLE IF NOT EXISTS ic_import_lines ("
+        "id           INTEGER PRIMARY KEY AUTOINCREMENT,"
+        "run_id       INTEGER NOT NULL,"
+        "category     TEXT NOT NULL DEFAULT '',"
+        "bukrs        TEXT NOT NULL DEFAULT '',"
+        "partner      TEXT NOT NULL DEFAULT '',"
+        "waehrung     TEXT NOT NULL DEFAULT '',"
+        "leg1_betrag  REAL NOT NULL DEFAULT 0.0,"
+        "leg2_betrag  REAL NOT NULL DEFAULT 0.0,"
+        "differenz    REAL NOT NULL DEFAULT 0.0,"
+        "abweichung   INTEGER NOT NULL DEFAULT 0"
+        ")"
+    ))
+    _conn.commit()
+
+
+class IcImportIn(BaseModel):
+    gjahr      : str         = ""
+    period_bis : str         = ""
+    comp_codes : str         = ""
+    label      : str         = ""
+    maxrows    : int         = 20000
+    sap_auth   : dict | None = None
+
+
+@app.post("/ic-konsolidierung/import", tags=["Reporting"])
+def ic_konsolidierung_import(body: IcImportIn):
+    """
+    G-243 (03.12.2026): SAP-Daten per RFC ziehen und dauerhaft in
+    ic_import_runs / ic_import_lines speichern.
+    Gibt die neue Run-ID und Kurzstatistik zurück.
+    """
+    import json as _json
+    payload = {
+        "gjahr":      body.gjahr,
+        "period_bis": body.period_bis,
+        "comp_codes": body.comp_codes,
+        "maxrows":    body.maxrows,
+        "_sap_auth":  body.sap_auth,
+    }
+    result = _bridge_post("/ic-konsolidierung/pull", payload, timeout=300)
+    if result.get("status") == "error":
+        raise HTTPException(502, f"IC-Import fehlgeschlagen: {result.get('message','?')}")
+
+    cats   = result.get("categories") or {}
+    meta   = result.get("meta") or {}
+    now    = datetime.utcnow().isoformat(timespec="seconds")
+
+    # Pairs zählen
+    all_pairs   = [(cat, p) for cat, cdata in cats.items() for p in (cdata.get("pairs") or [])]
+    pair_count  = len(all_pairs)
+    mismatch_cnt= sum(1 for _, p in all_pairs if p.get("abweichung"))
+    row_count   = meta.get("bseg_row_count") or meta.get("row_count") or 0
+
+    label = (body.label or "").strip() or f"IC-Import {body.gjahr}/{body.period_bis}"
+
+    with SessionLocal() as db:
+        run = IcImportRun(
+            label        = label,
+            gjahr        = body.gjahr,
+            period_bis   = body.period_bis,
+            comp_codes   = body.comp_codes,
+            sap_system   = "SEQ",
+            row_count    = row_count,
+            pair_count   = pair_count,
+            mismatch_cnt = mismatch_cnt,
+            status       = "ok",
+            created_by   = "",
+            created_at   = now,
+            meta_json    = _json.dumps(meta, ensure_ascii=False),
+        )
+        db.add(run); db.flush()   # run.id verfügbar
+
+        for cat, p in all_pairs:
+            db.add(IcImportLine(
+                run_id      = run.id,
+                category    = cat,
+                bukrs       = p.get("bukrs", ""),
+                partner     = p.get("partner", ""),
+                waehrung    = p.get("waehrung", ""),
+                leg1_betrag = float(p.get("leg1_betrag") or 0),
+                leg2_betrag = float(p.get("leg2_betrag") or 0),
+                differenz   = float(p.get("differenz") or 0),
+                abweichung  = 1 if p.get("abweichung") else 0,
+            ))
+        db.commit(); db.refresh(run)
+        return {
+            "id":          run.id,
+            "label":       run.label,
+            "gjahr":       run.gjahr,
+            "period_bis":  run.period_bis,
+            "row_count":   run.row_count,
+            "pair_count":  run.pair_count,
+            "mismatch_cnt":run.mismatch_cnt,
+            "created_at":  run.created_at,
+            "categories":  cats,   # vollständige Daten für sofortige UI-Anzeige
+            "meta":        meta,
+        }
+
+
+@app.get("/ic-konsolidierung/imports", tags=["Reporting"])
+def ic_konsolidierung_imports_list():
+    """G-243: Liste aller gespeicherten IC-Import-Runs (neueste zuerst)."""
+    with SessionLocal() as db:
+        rows = db.execute(text(
+            "SELECT id,label,gjahr,period_bis,comp_codes,sap_system,"
+            "row_count,pair_count,mismatch_cnt,status,created_by,created_at "
+            "FROM ic_import_runs ORDER BY created_at DESC LIMIT 200"
+        )).fetchall()
+        return [dict(r._mapping) for r in rows]
+
+
+@app.get("/ic-konsolidierung/imports/{run_id}", tags=["Reporting"])
+def ic_konsolidierung_import_detail(run_id: int):
+    """G-243: Drilldown – alle Pairs eines gespeicherten Imports."""
+    with SessionLocal() as db:
+        hdr = db.execute(
+            text("SELECT * FROM ic_import_runs WHERE id=:id"), {"id": run_id}
+        ).fetchone()
+        if not hdr:
+            raise HTTPException(404, "Import nicht gefunden")
+        lines = db.execute(
+            text("SELECT * FROM ic_import_lines WHERE run_id=:id ORDER BY category,bukrs"),
+            {"id": run_id}
+        ).fetchall()
+        return {
+            "run":   dict(hdr._mapping),
+            "lines": [dict(r._mapping) for r in lines],
+        }
+
+
+@app.delete("/ic-konsolidierung/imports/{run_id}", tags=["Reporting"])
+def ic_konsolidierung_import_delete(run_id: int):
+    """G-244 (03.12.2026): Löschen eines IC-Import-Runs und seiner Pairs."""
+    with SessionLocal() as db:
+        # Header prüfen
+        hdr = db.execute(
+            text("SELECT id FROM ic_import_runs WHERE id=:id"), {"id": run_id}
+        ).fetchone()
+        if not hdr:
+            raise HTTPException(404, "Import nicht gefunden")
+        # Pairs löschen
+        db.execute(text("DELETE FROM ic_import_lines WHERE run_id=:id"), {"id": run_id})
+        # Header löschen
+        db.execute(text("DELETE FROM ic_import_runs WHERE id=:id"), {"id": run_id})
+        db.commit()
+        log.info("IC-Import #%d gelöscht (G-244).", run_id)
+        return {"status": "deleted", "id": run_id}
+
+
+# ══════════════════════════════════════════════════════════════════════════
+# SUB-LEDGER / GL ABSTIMMUNG  (G-241, 2026-12-04, Nutzer-Wunsch)
+# RM11 (RFSSLD00) – Differenz Nebenbuch ↔ Hauptbuch
+# GRNI          – Offene WE/RE-Positionen (Goods Received Not Invoiced)
+# ══════════════════════════════════════════════════════════════════════════
+
+class SubledgerRM11In(BaseModel):
+    bukrs       : str  = "0334"
+    recon_type  : str  = "ALL"   # D / K / A / ALL
+    key_date    : str  = ""      # ISO-Date YYYY-MM-DD
+    currency    : str  = "LC"    # LC / DC / LC2
+    diffs_only  : bool = True
+    sap_auth    : dict | None = None
+
+
+class SubledgerGRNIIn(BaseModel):
+    bukrs         : str        = "0334"
+    key_date      : str        = ""
+    po_date_from  : str        = ""    # YYYY-MM-DD, Default: Vorjahr-01-01
+    po_date_to    : str        = ""    # YYYY-MM-DD, Default: Stichtag
+    lifnr         : str        = ""    # optional Lieferantenfilter
+    min_amt       : float      = 0.01
+    sap_auth      : dict | None = None
+
+
+@app.post("/subledger/rm11", tags=["Reporting"])
+def subledger_rm11(body: SubledgerRM11In):
+    """
+    G-241 (2026-12-04): Ruft RFSSLD00 / RM11 über die SAP-Bridge auf und
+    gibt den Differenzbericht Nebenbuch ↔ Hauptbuch zurück.
+    Rückgabe: { items: [ { art, recon_konto, bezeichnung,
+                            nebenbuch, hauptbuch, differenz } ] }
+    """
+    payload = {
+        "bukrs":      body.bukrs,
+        "recon_type": body.recon_type,
+        "key_date":   body.key_date,
+        "currency":   body.currency,
+        "diffs_only": body.diffs_only,
+        "_sap_auth":  body.sap_auth,
+    }
+    result = _bridge_post("/subledger/rm11", payload, timeout=300)
+    if result.get("status") == "error":
+        raise HTTPException(502, f"RM11 fehlgeschlagen: {result.get('message', '?')}")
+    return result
+
+
+@app.post("/subledger/grni", tags=["Reporting"])
+def subledger_grni(body: SubledgerGRNIIn):
+    """
+    G-241 (2026-12-04): Liest offene WE/RE-Positionen (GRNI) aus SAP via Bridge.
+    Rückgabe: { items: [ { beleg, datum, lieferant, bestellung, material,
+                            menge_we, betrag, alter } ] }
+    """
+    payload = {
+        "bukrs":        body.bukrs,
+        "key_date":     body.key_date,
+        "po_date_from": body.po_date_from,
+        "po_date_to":   body.po_date_to,
+        "lifnr":        body.lifnr,
+        "min_amt":      body.min_amt,
+        "_sap_auth":    body.sap_auth,
+    }
+    result = _bridge_post("/subledger/grni", payload, timeout=300)
+    if result.get("status") == "error":
+        raise HTTPException(502, f"GRNI fehlgeschlagen: {result.get('message', '?')}")
+    return result
+
+
+class SubledgerMB5LIn(BaseModel):
+    bukrs: str = "0334"
+    key_date: str = ""
+    diffs_only: bool = False
+    sap_auth: dict | None = None
+
+
+@app.post("/subledger/mb5l", tags=["Reporting"])
+def subledger_mb5l(body: SubledgerMB5LIn):
+    """
+    G-241 MB5L (2026-12-04): Materialbestandswerte (MM) vs. GL-Bestandskonten.
+    Spiegelt SAP-Transaktion MB5L (RM07MBST / SAPLKKBL).
+    """
+    payload = {
+        "bukrs":      body.bukrs,
+        "key_date":   body.key_date,
+        "diffs_only": body.diffs_only,
+        "_sap_auth":  body.sap_auth,
+    }
+    result = _bridge_post("/subledger/mb5l", payload, timeout=180)
+    if result.get("status") == "error":
+        raise HTTPException(502, f"MB5L fehlgeschlagen: {result.get('message', '?')}")
+    return result
+
+
 @app.post("/sales/runs", tags=["Sales"])
 def sales_save(body: SalesSaveIn):
     import json as _json
@@ -10586,6 +10937,14 @@ class Ifrs16Contract(Base):
     cost_center          : Mapped[str]   = mapped_column(String(32),  default="")
     status               : Mapped[str]   = mapped_column(String(16),  default="active")
     notes                : Mapped[str]   = mapped_column(Text,        default="")
+    # G-268 (2026-12-01): Mieterhoehungen als JSON-Liste [{"date":"YYYY-MM-DD","payment":1234.56,"pct":3.0}]
+    rent_escalations     : Mapped[str]   = mapped_column(Text,        default="")
+    # G-270 (2026-12-01): mietfreie Monate ab Vertragsbeginn (Zahlung = 0)
+    rent_free_months     : Mapped[int]   = mapped_column(Integer,     default=0)
+    # G-275 (2026-12-01): abweichende (pauschale) erste Rate; 0 = keine Abweichung
+    first_payment        : Mapped[float] = mapped_column(Float,       default=0.0)
+    # G-276 (2026-12-01): Zahlungszeitpunkt 0 = Monatsende (nachschuessig), 1 = Monatsanfang (vorschuessig)
+    payment_in_advance   : Mapped[int]   = mapped_column(Integer,     default=0)
     created_at           : Mapped[str]   = mapped_column(String(32),  default="")
     updated_at           : Mapped[str]   = mapped_column(String(32),  default="")
 
@@ -10685,6 +11044,16 @@ with engine.connect() as _conn:
             ('0435', 1, :ts), ('0440', 1, :ts),
             ('0436', 0, :ts), ('0437', 0, :ts), ('0438', 0, :ts), ('0439', 0, :ts)
     """), {"ts": datetime.utcnow().isoformat()})
+    # G-268 (2026-12-01): Spalte fuer Mieterhoehungen (Index/Staffel) nachruesten.
+    _ifrs_cols = [r[1] for r in _conn.execute(text("PRAGMA table_info(ifrs16_contracts)")).fetchall()]
+    if "rent_escalations" not in _ifrs_cols:
+        _conn.execute(text("ALTER TABLE ifrs16_contracts ADD COLUMN rent_escalations TEXT NOT NULL DEFAULT ''"))
+    if "rent_free_months" not in _ifrs_cols:   # G-270
+        _conn.execute(text("ALTER TABLE ifrs16_contracts ADD COLUMN rent_free_months INTEGER NOT NULL DEFAULT 0"))
+    if "first_payment" not in _ifrs_cols:   # G-275
+        _conn.execute(text("ALTER TABLE ifrs16_contracts ADD COLUMN first_payment REAL NOT NULL DEFAULT 0"))
+    if "payment_in_advance" not in _ifrs_cols:   # G-276
+        _conn.execute(text("ALTER TABLE ifrs16_contracts ADD COLUMN payment_in_advance INTEGER NOT NULL DEFAULT 0"))
     _conn.commit()
 
 # ── Pydantic ──────────────────────────────────────────────────────────────
@@ -10714,6 +11083,10 @@ class Ifrs16ContractIn(BaseModel):
     cost_center:         str  = ""
     status:              str  = "active"
     notes:               str  = ""
+    rent_escalations:    str  = ""   # G-268: JSON-Liste der Mieterhoehungen
+    rent_free_months:    int  = 0    # G-270: mietfreie Monate ab Beginn
+    first_payment:       float = 0.0 # G-275: abweichende erste Rate (0 = keine)
+    payment_in_advance:  int  = 0    # G-276: 1 = Zahlung zum Monatsanfang (vorschuessig)
 
 class Ifrs16PostingPatch(BaseModel):
     sap_belnr:  str  = ""
@@ -15843,3 +16216,78 @@ def warranty_export(report: str, format: str = "xlsx", as_of: str = "", limit_to
         media_type=mime,
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
+
+
+# ══════════════════════════════════════════════════════════════════════════
+# G-277 (2026-12-01): Claude-Konsole (Programmier- und Kommunikationskonsole)
+# Siehe orchestrator/claude_console.py. Anmeldung bei Claude ueber den API-Key
+# aus der KI-Konfiguration (/ai_config); Claude liest nur, Aenderungen/Befehle
+# werden vorgeschlagen und erst nach Klick in cockpit/claude-console.html ausgefuehrt.
+# ══════════════════════════════════════════════════════════════════════════
+import claude_console as _cconsole
+
+def _cconsole_credentials():
+    with SessionLocal() as _db:
+        _row = _db.query(AiConfig).first()
+        _key = ((_row.api_key if _row and (_row.provider or "claude") == "claude" else "") or os.getenv("ANTHROPIC_API_KEY", ""))
+        _model = (_row.model if _row else "") or ""
+    return _key, _model
+
+# G-281 (2026-12-03): zusaetzliche benannte Zugaenge (ConsoleAccount) – account_id=None
+# oder "primary" liefert weiterhin den globalen Zugang (_cconsole_credentials) zurueck.
+def _cconsole_account_credentials(account_id):
+    if not account_id or account_id == "primary":
+        key, model = _cconsole_credentials()
+        return key, model, "Haupt-Zugang (KI-Konfiguration)"
+    with SessionLocal() as _db:
+        _row = _db.query(ConsoleAccount).filter(ConsoleAccount.id == int(account_id)).first()
+        if not _row:
+            return "", "", ""
+        return _row.api_key, (_row.model or ""), _row.label
+
+def _cconsole_list_accounts():
+    with SessionLocal() as _db:
+        rows = _db.query(ConsoleAccount).order_by(ConsoleAccount.id).all()
+        return [{"id": r.id, "label": r.label} for r in rows]
+
+# G-282 (2026-12-03): Versand des Anmelde-Codes per E-Mail (Konsolen-Login fuer eine
+# zweite Person) - nutzt die bestehende, globale SMTP-Konfiguration (Rueckstellung-Modul,
+# "Rückstellung -> SMTP-Konfiguration"), da dies die einzige im Projekt gepflegte SMTP-
+# Konfiguration ist.
+def _cconsole_send_code(email: str, code: str) -> bool:
+    import smtplib, ssl
+    from email.mime.text import MIMEText
+    with SessionLocal() as _db:
+        cfg = _get_rueck_smtp(_db)
+    if not cfg or not cfg.smtp_host:
+        log.warning("Claude-Konsole: Login-Code nicht gesendet - kein SMTP konfiguriert.")
+        return False
+    try:
+        body_lines = [
+            f"Ihr Anmelde-Code fuer die YCONN Claude-Konsole: {code}",
+            "",
+            f"Der Code ist {_cconsole.CODE_TTL_SEC // 60} Minuten gueltig.",
+            "Falls Sie diesen Code nicht angefordert haben, ignorieren Sie diese E-Mail.",
+        ]
+        msg = MIMEText("\n".join(body_lines), "plain", "utf-8")
+        msg["Subject"] = f"[YCONN] Anmelde-Code Claude-Konsole: {code}"
+        msg["From"] = cfg.smtp_from or cfg.smtp_user
+        msg["To"] = email
+        if cfg.smtp_tls == 2:
+            with smtplib.SMTP_SSL(cfg.smtp_host, cfg.smtp_port, context=ssl.create_default_context(), timeout=15) as s:
+                if cfg.smtp_user: s.login(cfg.smtp_user, cfg.smtp_pass)
+                s.sendmail(msg["From"], [email], msg.as_string())
+        else:
+            with smtplib.SMTP(cfg.smtp_host, cfg.smtp_port, timeout=15) as s:
+                if cfg.smtp_tls == 1: s.starttls()
+                if cfg.smtp_user: s.login(cfg.smtp_user, cfg.smtp_pass)
+                s.sendmail(msg["From"], [email], msg.as_string())
+        log.info("Claude-Konsole: Login-Code an %s gesendet.", email)
+        return True
+    except Exception as exc:
+        log.warning("Claude-Konsole: Login-Code-Versand an %s fehlgeschlagen: %s", email, exc)
+        return False
+
+app.include_router(_cconsole.build_router(
+    _cconsole_credentials, _cconsole_account_credentials, _cconsole_list_accounts, _cconsole_send_code
+))

@@ -1,0 +1,831 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<script>
+if(location.protocol==='file:'){
+  var _fn=(location.pathname.split('/').pop()||location.pathname.split('\\').pop());
+  location.replace('http://localhost:8000/cockpit/'+_fn+location.search+location.hash);
+}
+</script>
+<title>YCONN | Sub-Ledger / GL Abstimmung</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --navy:#17365D; --blue:#2F75B5; --purple:#7c3aed; --purple-l:#a78bfa;
+  --bg:#F4F7FB; --white:#fff; --line:#D9E2F0; --muted:#6B7A99;
+  --ok:#1E7E34; --err:#C0392B; --warn:#856404;
+  --ok-bg:#E6F4EA; --err-bg:#FDECEA; --warn-bg:#FFF8E6;
+  --purple-bg:rgba(124,58,237,.08);
+}
+html,body{height:100%;font-family:"Segoe UI",Arial,sans-serif;font-size:14px;background:var(--bg);}
+
+/* Sidebar */
+.sidebar{width:240px;background:linear-gradient(180deg,#17365D 0%,#204C78 100%);color:#fff;
+  padding:22px 14px;position:fixed;inset:0 auto 0 0;overflow-y:auto;z-index:100;}
+.brand{font-weight:800;font-size:24px;letter-spacing:1px;padding:4px 10px 20px;
+  border-bottom:1px solid rgba(255,255,255,.16);color:#fff;}
+.brand span{color:#a78bfa;}
+.nav{margin-top:18px;}
+.nav a{display:flex;align-items:center;gap:10px;padding:11px 13px;margin:4px 0;
+  color:#E8F0F8;text-decoration:none;border-radius:9px;font-size:13.5px;font-weight:500;transition:.15s;}
+.nav a:hover:not(.active){background:rgba(255,255,255,.10);}
+.nav a.active{background:#fff;color:var(--navy);font-weight:700;}
+.nav-grp{font-size:10px;text-transform:uppercase;color:rgba(255,255,255,.45);
+  padding:12px 13px 3px;letter-spacing:.5px;}
+
+/* Layout */
+.content{margin-left:240px;padding:24px 28px;min-height:100vh;}
+.page-header{margin-bottom:18px;}
+.page-header h1{font-size:21px;color:var(--navy);font-weight:800;}
+.page-header p{color:var(--muted);font-size:12.5px;margin-top:3px;}
+
+/* Status */
+#status-bar{padding:10px 16px;border-radius:8px;font-size:13px;margin-bottom:16px;display:none;font-weight:500;}
+#status-bar.success{background:var(--ok-bg);color:var(--ok);}
+#status-bar.error{background:var(--err-bg);color:var(--err);}
+#status-bar.info{background:var(--purple-bg);color:var(--purple);}
+
+/* Panel */
+.panel{background:var(--white);border:1px solid var(--line);border-radius:12px;margin-bottom:20px;}
+.panel-head{padding:14px 20px;border-bottom:1px solid var(--line);display:flex;align-items:center;
+  justify-content:space-between;flex-wrap:wrap;gap:8px;}
+.panel-head h2{font-size:14px;color:var(--navy);font-weight:700;}
+.panel-body{padding:20px;}
+
+/* Buttons */
+.btn{padding:8px 18px;border-radius:7px;border:1px solid var(--line);font-size:13px;
+  font-weight:600;cursor:pointer;font-family:inherit;transition:.15s;}
+.btn.primary{background:var(--purple);color:#fff;border-color:var(--purple);}
+.btn.primary:hover{background:var(--purple-l);}
+.btn.secondary{background:#fff;color:var(--navy);}
+.btn.secondary:hover{background:#F0F5FA;}
+.btn.xs{padding:3px 9px;font-size:11.5px;}
+.btn:disabled{opacity:.5;cursor:not-allowed;}
+
+/* KPI */
+.kpi-row{display:flex;gap:14px;flex-wrap:wrap;margin-bottom:20px;}
+.kpi{background:var(--white);border:1px solid var(--line);border-radius:10px;padding:14px 18px;flex:1;min-width:140px;}
+.kpi-label{font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin-bottom:4px;}
+.kpi-value{font-size:20px;font-weight:800;color:var(--navy);}
+.kpi-value.ok{color:var(--ok);}
+.kpi-value.err{color:var(--err);}
+.kpi-value.warn{color:var(--warn);}
+.kpi-sub{font-size:11px;color:var(--muted);margin-top:2px;}
+
+/* Tabs */
+.tabs{display:flex;gap:4px;border-bottom:2px solid var(--line);margin-bottom:0;}
+.tab-btn{padding:9px 18px;border:none;background:transparent;cursor:pointer;
+  font-size:13px;font-weight:600;color:var(--muted);border-bottom:2px solid transparent;
+  margin-bottom:-2px;font-family:inherit;transition:.15s;}
+.tab-btn.active{color:var(--purple);border-bottom-color:var(--purple);}
+.tab-btn:hover:not(.active){color:var(--navy);}
+.tab-content{display:none;padding:20px;}
+.tab-content.active{display:block;}
+
+/* Field grid */
+.field-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px 18px;align-items:end;}
+.field label{display:block;font-size:10px;font-weight:700;color:var(--muted);
+  text-transform:uppercase;letter-spacing:.4px;margin-bottom:4px;}
+.field input,.field select{width:100%;padding:7px 10px;border:1px solid var(--line);
+  border-radius:7px;font-size:13px;font-family:inherit;}
+.field input:focus,.field select:focus{outline:none;border-color:var(--purple-l);}
+
+/* Spinner */
+.spin{display:inline-block;width:16px;height:16px;border:2px solid rgba(124,58,237,.2);
+  border-top-color:var(--purple);border-radius:50%;animation:spin .7s linear infinite;vertical-align:middle;}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* Table */
+.tbl-wrap{overflow-x:auto;}
+table{width:100%;border-collapse:collapse;font-size:12.5px;}
+th{padding:8px 10px;text-align:left;background:#F0EEFF;color:var(--navy);font-size:11px;
+  font-weight:700;text-transform:uppercase;letter-spacing:.04em;border-bottom:2px solid var(--line);white-space:nowrap;}
+td{padding:7px 10px;border-bottom:1px solid #F0F4F8;color:#333;vertical-align:middle;}
+td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;}
+tr:hover td{background:#FAFBFF;}
+tr.diff-row td{background:var(--err-bg);}
+tr.diff-row:hover td{background:#FADBD8;}
+tr.ok-row td{background:var(--ok-bg);}
+tr.ok-row:hover td{background:#D5F5E3;}
+tr.grp td{background:#F0EEFF;font-weight:700;color:var(--navy);border-bottom:1px solid var(--line);}
+tr.grp:hover td{background:#E8E0FF;}
+
+/* Badge */
+.badge{display:inline-block;padding:2px 8px;border-radius:99px;font-size:11px;font-weight:600;white-space:nowrap;}
+.badge.ok{background:var(--ok-bg);color:var(--ok);}
+.badge.warn{background:var(--warn-bg);color:var(--warn);}
+.badge.err{background:var(--err-bg);color:var(--err);}
+.badge.info{background:var(--purple-bg);color:var(--purple);}
+
+/* Empty state */
+.empty{text-align:center;padding:48px 24px;color:var(--muted);}
+.empty .icon{font-size:40px;margin-bottom:12px;}
+
+/* Chip summary */
+.chip-row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;}
+.chip{display:inline-flex;align-items:center;gap:5px;padding:4px 12px;border-radius:99px;
+  font-size:12px;font-weight:600;border:1px solid var(--line);background:#fff;}
+.chip.ok{border-color:var(--ok);color:var(--ok);}
+.chip.err{border-color:var(--err);color:var(--err);}
+.chip.warn{border-color:var(--warn);color:var(--warn);}
+
+/* Info box */
+.info-box{background:var(--purple-bg);border:1px solid rgba(167,139,250,.3);border-radius:8px;
+  padding:12px 16px;font-size:12.5px;color:#5b21b6;line-height:1.6;margin-bottom:16px;}
+</style>
+</head>
+<body>
+
+<aside class="sidebar">
+  <div class="brand">Y<span>CONN</span></div>
+  <div class="nav">
+    <a href="startseite.html">← Startseite</a>
+    <div class="nav-grp">Abstimmung</div>
+    <a id="nav-mb5l"  href="#" onclick="switchTab('mb5l');return false;" class="active">📦 MB5L Bestände</a>
+    <a id="nav-grni"  href="#" onclick="switchTab('grni');return false;">🔄 GRNI (WE/RE)</a>
+    <a id="nav-rm11"  href="#" onclick="switchTab('rm11');return false;">⚖️ RM11 Sub/GL</a>
+    <a id="nav-hist"  href="#" onclick="switchTab('hist');return false;">📋 Verlauf</a>
+    <div class="nav-grp">Bezug</div>
+    <a href="konsolidierung.html">🧮 Konsolidierung</a>
+    <a href="afa.html">📉 Afa-Lauf</a>
+    <a href="fixed-assets.html">🏗 Fixed Assets</a>
+  </div>
+</aside>
+
+<div class="content">
+  <div class="page-header">
+    <h1 id="page-title">📦 Sub-Ledger / GL Abstimmung</h1>
+    <p>MB5L Bestandsabgleich · GRNI (WE/RE) · RM11 Nebenbuch/Hauptbuch · SAP ECC</p>
+  </div>
+  <div id="status-bar"></div>
+
+  <!-- ══ TAB: MB5L ═══════════════════════════════════════════════ -->
+  <div id="tab-mb5l" class="tab-pane active">
+    <div class="panel">
+      <div class="panel-head"><h2>📦 MB5L – Materialbestandswerte vs. GL-Konten</h2></div>
+      <div class="panel-body">
+        <div class="info-box">
+          <b>MB5L (RM07MBST)</b> vergleicht den Materialbestandswert (MM-Seite: MBEW.SALK3)
+          mit dem Sachkontensaldo des Bestandskontos (FI-Seite: GLT0). Differenz = Abstimmfehler.
+        </div>
+        <div class="form-row">
+          <div class="form-grp"><label>Buchungskreis</label>
+            <input type="text" id="p-bukrs-mb5l" placeholder="z. B. 0437" value="0437"></div>
+          <div class="form-grp"><label>Stichtag</label>
+            <input type="date" id="p-mb5l-date"></div>
+          <div class="form-grp"><label>Nur Differenzen</label>
+            <select id="p-mb5l-diffs" class="btn secondary xs" style="width:100%">
+              <option value="0">Alle Konten</option>
+              <option value="1">Nur Differenzen</option>
+            </select></div>
+          <div class="form-grp"><label>&nbsp;</label>
+            <button class="btn primary" id="btn-mb5l" onclick="runMB5L()" style="width:100%">▶ MB5L abrufen</button>
+          </div>
+        </div>
+        <div id="mb5l-progress" style="display:none;margin-top:14px;font-size:13px;color:var(--purple)">
+          ⏳ Lese MBEW + GLT0 aus SAP – bitte warten …
+        </div>
+      </div>
+    </div>
+    <div id="kpi-mb5l" class="kpi-row" style="display:none"></div>
+    <div class="panel" id="panel-mb5l-result" style="display:none">
+      <div class="panel-head">
+        <h2 id="mb5l-result-title">MB5L – Bestandskonten-Abgleich</h2>
+        <div class="panel-actions">
+          <button class="btn secondary xs" onclick="exportMB5LCSV()">⬇ CSV</button>
+        </div>
+      </div>
+      <div class="panel-body" style="padding:0">
+        <table id="mb5l-table">
+          <thead><tr>
+            <th>G/L-Konto</th><th>Bezeichnung</th><th>BwKl.</th>
+            <th style="text-align:right">Materials (MM)</th>
+            <th style="text-align:right">Stock Account (GL)</th>
+            <th style="text-align:right">Differenz</th>
+            <th>Währung</th>
+          </tr></thead>
+          <tbody id="mb5l-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ TAB: RM11 ═══════════════════════════════════════════════ -->
+  <div id="tab-rm11" class="tab-pane" style="display:none">
+
+    <div class="panel">
+      <div class="panel-head"><h2>⚙️ Parameter – RM11 Abstimmungslauf</h2></div>
+      <div class="panel-body">
+        <div class="info-box">
+          <b>RM11 (RFSSLD00)</b> erstellt einen Differenzbericht zwischen dem FI-Nebenbuch (Debitoren / Kreditoren / Anlagenbuch)
+          und den korrespondierenden Hauptbuch-Abstimmkonten. Eine Differenz zeigt an, dass Nebenbuch und
+          Hauptbuch nicht übereinstimmen (z. B. durch direkte GL-Buchungen auf Abstimmkonten, Jahresabschluss-Carryforward-Fehler oder Datenmigrationsprobleme).
+        </div>
+        <div class="field-grid">
+          <div class="field">
+            <label>Buchungskreis</label>
+            <input type="text" id="p-bukrs" placeholder="z. B. 0334">
+          </div>
+          <div class="field">
+            <label>Abstimmkonto-Art</label>
+            <select id="p-recon-type">
+              <option value="D">D – Debitoren (Forderungen)</option>
+              <option value="K">K – Kreditoren (Verbindlichkeiten)</option>
+              <option value="A">A – Anlagenbuch</option>
+              <option value="ALL">Alle Arten</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Stichtag / Periode bis</label>
+            <input type="date" id="p-key-date">
+          </div>
+          <div class="field">
+            <label>Währung</label>
+            <select id="p-curr">
+              <option value="LC">Hauswährung (LC)</option>
+              <option value="DC">Belegwährung (DC)</option>
+              <option value="LC2">Konzernwährung (LC2)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Nur Differenzen</label>
+            <select id="p-diffs-only">
+              <option value="X">Ja – nur Abweichungen anzeigen</option>
+              <option value="">Nein – alle Konten</option>
+            </select>
+          </div>
+          <div class="field" style="align-self:end">
+            <button class="btn primary" id="btn-rm11" onclick="runRM11()" style="width:100%">▶ RM11 ausführen</button>
+          </div>
+        </div>
+        <div id="rm11-progress" style="display:none;margin-top:14px;font-size:13px;color:var(--purple)">
+          <span class="spin"></span> RM11 wird in SAP ausgeführt – bitte warten…
+        </div>
+      </div>
+    </div>
+
+    <div id="kpi-rm11" class="kpi-row" style="display:none"></div>
+
+    <div class="panel" id="panel-rm11-result" style="display:none">
+      <div class="panel-head">
+        <h2 id="rm11-result-title">Ergebnis RM11</h2>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <select id="filter-rm11-type" class="btn secondary xs" onchange="renderRM11Table()">
+            <option value="">Alle Arten</option>
+            <option value="D">Debitoren</option>
+            <option value="K">Kreditoren</option>
+            <option value="A">Anlagen</option>
+          </select>
+          <label style="font-size:12px;display:flex;align-items:center;gap:5px;cursor:pointer">
+            <input type="checkbox" id="filter-rm11-diffs" onchange="renderRM11Table()" checked> Nur Differenzen
+          </label>
+          <button class="btn secondary xs" onclick="exportRM11CSV()">⬇ CSV</button>
+        </div>
+      </div>
+      <div class="panel-body tbl-wrap">
+        <table id="rm11-table">
+          <thead><tr>
+            <th>Art</th><th>Abstimmkonto</th><th>Kontobezeichnung</th>
+            <th class="num">Nebenbuch Saldo</th><th class="num">Hauptbuch Saldo</th>
+            <th class="num">Differenz</th><th>Status</th>
+          </tr></thead>
+          <tbody id="rm11-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ TAB: GRNI ═══════════════════════════════════════════════ -->
+  <div id="tab-grni" class="tab-pane" style="display:none">
+
+    <div class="panel">
+      <div class="panel-head"><h2>📦 GRNI – Wareneingang / Rechnungseingang (WE/RE-Konto)</h2></div>
+      <div class="panel-body">
+        <div class="info-box">
+          <b>GRNI (MR11 – Maintain GR/IR Clearing Account)</b> zeigt Bestellpositionen mit
+          Differenz zwischen gelieferter und fakturierter Menge/Wert (WE ≠ RE).
+          Liest direkt aus den SAP-Einkaufstabellen EKKO / EKBE / EKPO – identisch zur SAP-Transaktion MR11.
+        </div>
+        <div class="field-grid">
+          <div class="field">
+            <label>Buchungskreis</label>
+            <input type="text" id="p-bukrs-grni" placeholder="z. B. 0437">
+          </div>
+          <div class="field">
+            <label>Stichtag (key date)</label>
+            <input type="date" id="p-grni-date">
+          </div>
+          <div class="field">
+            <label>PO-Datum von</label>
+            <input type="date" id="p-grni-po-from">
+          </div>
+          <div class="field">
+            <label>PO-Datum bis</label>
+            <input type="date" id="p-grni-po-to">
+          </div>
+          <div class="field">
+            <label>Lieferant (opt.)</label>
+            <input type="text" id="p-grni-lifnr" placeholder="Lieferantennr.">
+          </div>
+          <div class="field">
+            <label>Min. Differenz (EUR)</label>
+            <input type="number" id="p-grni-minamt" value="0.01" step="0.01">
+          </div>
+          <div class="field" style="align-self:end">
+            <button class="btn primary" id="btn-grni" onclick="runGRNI()" style="width:100%">▶ MR11 abrufen</button>
+          </div>
+        </div>
+        <div id="grni-progress" style="display:none;margin-top:14px;font-size:13px;color:var(--purple)">
+          <span class="spin"></span> EKBE / EKKO werden gelesen – bitte warten…
+        </div>
+      </div>
+    </div>
+
+    <div id="kpi-grni" class="kpi-row" style="display:none"></div>
+
+    <div class="panel" id="panel-grni-result" style="display:none">
+      <div class="panel-head">
+        <h2 id="grni-result-title">MR11 GR/IR – offene Positionen</h2>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <select id="filter-grni-age" class="btn secondary xs" onchange="renderGRNITable()">
+            <option value="">Alle Altersbänder</option>
+            <option value="0-30">0–30 Tage</option>
+            <option value="31-90">31–90 Tage</option>
+            <option value="91-180">91–180 Tage</option>
+            <option value="180+">Älter als 180 Tage</option>
+          </select>
+          <label style="font-size:12px;display:flex;align-items:center;gap:5px;cursor:pointer">
+            <input type="checkbox" id="filter-grni-old" onchange="renderGRNITable()"> Nur Rückstände (&gt;30d)
+          </label>
+          <button class="btn secondary xs" onclick="exportGRNICSV()">⬇ CSV</button>
+        </div>
+      </div>
+      <div class="panel-body tbl-wrap">
+        <table id="grni-table">
+          <thead><tr>
+            <th>Bestellung</th><th>Pos.</th><th>PO-Datum</th><th>Lieferant</th>
+            <th>Material / Kurztext</th><th>Werk</th>
+            <th class="num">Menge WE</th><th class="num">Menge RE</th><th class="num">Diff. Menge</th>
+            <th class="num">WE-Wert</th><th class="num">RE-Wert</th>
+            <th class="num" style="color:var(--err);font-weight:700">Diff. Wert €</th>
+            <th class="num">Alter (Tage)</th><th>Status</th>
+          </tr></thead>
+          <tbody id="grni-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ TAB: VERLAUF ════════════════════════════════════════════ -->
+  <div id="tab-hist" class="tab-pane" style="display:none">
+    <div class="panel">
+      <div class="panel-head">
+        <h2>📋 Ausführungs-Verlauf</h2>
+        <button class="btn secondary xs" onclick="loadHistory()">↻ Aktualisieren</button>
+      </div>
+      <div class="panel-body" id="hist-body">
+        <p class="empty" style="padding:20px 0;text-align:left;color:var(--muted);font-size:13px">Noch keine Läufe in dieser Sitzung.</p>
+      </div>
+    </div>
+  </div>
+
+</div><!-- /content -->
+
+<script>
+var ORCH = window.location.origin.replace(':8765',':8000');
+
+// ── State ────────────────────────────────────────────────────
+var _rm11Data  = [];
+var _grniData  = [];
+var _mb5lData  = [];
+var _history   = [];
+
+// Init date fields
+(function(){
+  var today  = new Date();
+  var fmt    = function(d){ return d.toISOString().slice(0,10); };
+  var oneYearAgo = new Date(today); oneYearAgo.setFullYear(oneYearAgo.getFullYear()-1);
+  document.getElementById('p-key-date').value      = fmt(today);
+  document.getElementById('p-mb5l-date').value     = fmt(today);
+  document.getElementById('p-grni-date').value     = fmt(today);
+  document.getElementById('p-grni-po-from').value  = fmt(oneYearAgo);
+  document.getElementById('p-grni-po-to').value    = fmt(today);
+})();
+
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
+function fmt(n,d){ if(n==null||n===''||isNaN(Number(n))) return '–'; return Number(n).toLocaleString('de-DE',{minimumFractionDigits:d==null?2:d,maximumFractionDigits:d==null?2:d}); }
+function showStatus(msg,type){ var el=document.getElementById('status-bar'); el.textContent=msg; el.className=type||'info'; el.style.display='block'; if(type==='success') setTimeout(function(){ el.style.display='none'; },4000); }
+function kpi(label,val,sub,cls){ return '<div class="kpi"><div class="kpi-label">'+esc(label)+'</div><div class="kpi-value'+(cls?' '+cls:'')+'">'+val+'</div>'+(sub?'<div class="kpi-sub">'+esc(sub)+'</div>':'')+'</div>'; }
+
+// ── Tab switching ────────────────────────────────────────────
+function switchTab(name){
+  ['mb5l','rm11','grni','hist'].forEach(function(t){
+    document.getElementById('tab-'+t).style.display   = t===name ? '' : 'none';
+    document.getElementById('nav-'+t).classList.toggle('active', t===name);
+  });
+  if(name==='hist') loadHistory();
+}
+
+// ── MB5L (Materialbestandswerte vs. GL) ──────────────────────
+var _mb5lRunning = false;
+async function runMB5L(){
+  if(_mb5lRunning) return;
+  _mb5lRunning = true;
+  var btn = document.getElementById('btn-mb5l');
+  btn.disabled = true;
+  document.getElementById('mb5l-progress').style.display = 'block';
+  document.getElementById('panel-mb5l-result').style.display = 'none';
+  document.getElementById('kpi-mb5l').style.display = 'none';
+  showStatus('MB5L: Lese MBEW + GLT0 aus SAP – bitte warten…','info');
+  try {
+    var body = {
+      bukrs:      document.getElementById('p-bukrs-mb5l').value.trim() || '0437',
+      key_date:   document.getElementById('p-mb5l-date').value,
+      diffs_only: document.getElementById('p-mb5l-diffs').value === '1',
+    };
+    var r = await fetch(ORCH+'/subledger/mb5l', {
+      method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)
+    });
+    var data = await r.json().catch(function(){ return {}; });
+    if(!r.ok) throw new Error(data.detail||('HTTP '+r.status));
+    _mb5lData = data.items || [];
+    renderMB5LTable(body.bukrs);
+    document.getElementById('panel-mb5l-result').style.display = '';
+    document.getElementById('kpi-mb5l').style.display = '';
+    var diffs = _mb5lData.filter(function(x){ return Math.abs(x.differenz)>=0.01; });
+    document.getElementById('kpi-mb5l').innerHTML =
+      kpi('Bestandskonten',_mb5lData.length,'analysiert') +
+      kpi('Differenzen',diffs.length,'Konten mit Abw.', diffs.length>0?'err':'') +
+      kpi('Summe MM',fmt(_mb5lData.reduce(function(s,x){return s+x.mm_wert;},0)),'EUR') +
+      kpi('Summe GL',fmt(_mb5lData.reduce(function(s,x){return s+x.gl_wert;},0)),'EUR');
+    _addHistory('MB5L', body.bukrs, body.key_date, _mb5lData.length+' Bestandskonten');
+    showStatus('✓ MB5L: '+_mb5lData.length+' Konten gelesen, '+diffs.length+' mit Differenz.', diffs.length>0?'info':'success');
+  } catch(e) {
+    showStatus('✗ MB5L fehlgeschlagen: '+e.message,'error');
+    _mb5lData = [];
+    renderMB5LTable('?');
+    document.getElementById('panel-mb5l-result').style.display = '';
+    document.getElementById('kpi-mb5l').style.display = '';
+  } finally {
+    btn.disabled = false;
+    document.getElementById('mb5l-progress').style.display = 'none';
+    _mb5lRunning = false;
+  }
+}
+function renderMB5LTable(bukrs){
+  var tbody = document.getElementById('mb5l-tbody');
+  if(!_mb5lData.length){
+    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;padding:20px;color:var(--muted)">Keine Daten – SAP MB5L ergab keine Bestandskonten für BK '+esc(bukrs)+'.</td></tr>';
+    document.getElementById('mb5l-result-title').textContent = 'MB5L – Bestandskonten BK '+bukrs;
+    return;
+  }
+  document.getElementById('mb5l-result-title').textContent = 'MB5L – Bestandskonten BK '+bukrs+' ('+_mb5lData.length+' Konten)';
+  tbody.innerHTML = _mb5lData.map(function(r){
+    var diff = r.differenz;
+    var cls  = Math.abs(diff)<0.01 ? 'ok' : (diff>0?'warn':'err');
+    var sym  = Math.abs(diff)<0.01 ? '✔' : '⚠';
+    return '<tr>'
+      +'<td><b>'+esc(r.gl_konto)+'</b></td>'
+      +'<td>'+esc(r.bezeichnung)+'</td>'
+      +'<td style="font-size:11px;color:var(--muted)">'+esc(r.bklas)+'</td>'
+      +'<td style="text-align:right">'+fmt(r.mm_wert)+'</td>'
+      +'<td style="text-align:right">'+fmt(r.gl_wert)+'</td>'
+      +'<td style="text-align:right;font-weight:700" class="'+cls+'">'+fmt(diff)+'</td>'
+      +'<td style="text-align:center">'+esc(r.waers||'')+'</td>'
+      +'</tr>';
+  }).join('');
+}
+function exportMB5LCSV(){
+  if(!_mb5lData.length) return;
+  var hdr = ['GL-Konto','Bezeichnung','BwKl','MM-Wert','GL-Wert','Differenz','Währung'];
+  var rows = _mb5lData.map(function(r){
+    return [r.gl_konto,r.bezeichnung,r.bklas,r.mm_wert,r.gl_wert,r.differenz,r.waers].join(';');
+  });
+  var blob = new Blob([hdr.join(';')+'\n'+rows.join('\n')], {type:'text/csv;charset=utf-8;'});
+  var a=document.createElement('a'); a.href=URL.createObjectURL(blob);
+  a.download='mb5l_'+new Date().toISOString().slice(0,10)+'.csv'; a.click();
+}
+
+// ── RM11 ─────────────────────────────────────────────────────
+var _rm11Running = false;
+async function runRM11(){
+  if(_rm11Running) return;
+  _rm11Running = true;
+  var btn = document.getElementById('btn-rm11');
+  btn.disabled = true;
+  document.getElementById('rm11-progress').style.display = 'block';
+  document.getElementById('panel-rm11-result').style.display = 'none';
+  document.getElementById('kpi-rm11').style.display = 'none';
+  showStatus('RM11 wird in SAP ausgeführt…','info');
+
+  try {
+    var body = {
+      bukrs:      document.getElementById('p-bukrs').value.trim() || '0334',
+      recon_type: document.getElementById('p-recon-type').value,
+      key_date:   document.getElementById('p-key-date').value,
+      currency:   document.getElementById('p-curr').value,
+      diffs_only: document.getElementById('p-diffs-only').value === 'X',
+    };
+
+    var r = await fetch(ORCH+'/subledger/rm11', {
+      method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body)
+    });
+    var data = await r.json().catch(function(){ return {}; });
+    if(!r.ok) throw new Error(data.detail||('HTTP '+r.status));
+
+    _rm11Data = data.items || [];
+    _addHistory('RM11', body.bukrs, body.key_date, _rm11Data.length+' Konten, '+
+      _rm11Data.filter(function(x){ return Math.abs(x.differenz||0)>0.01; }).length+' Differenzen');
+    renderRM11KPI(body.bukrs, body.key_date);
+    renderRM11Table();
+    document.getElementById('panel-rm11-result').style.display = '';
+    document.getElementById('kpi-rm11').style.display = '';
+    showStatus('✓ RM11 abgeschlossen: '+_rm11Data.length+' Abstimmkonten analysiert.','success');
+  } catch(e) {
+    showStatus('✗ RM11 fehlgeschlagen: '+e.message,'error');
+    _showDemoRM11();
+  } finally {
+    btn.disabled = false;
+    document.getElementById('rm11-progress').style.display = 'none';
+    _rm11Running = false;
+  }
+}
+
+function _showDemoRM11(){
+  // Demo-Daten wenn Orchestrator nicht erreichbar
+  var bukrs = document.getElementById('p-bukrs').value.trim() || '0334';
+  _rm11Data = [
+    {art:'D',recon_konto:'140000',bezeichnung:'Forderungen aus Lieferungen',nebenbuch:1245678.90,hauptbuch:1245678.90,differenz:0},
+    {art:'D',recon_konto:'141000',bezeichnung:'Forderungen gegen verbundene Unternehmen',nebenbuch:342150.00,hauptbuch:342150.00,differenz:0},
+    {art:'K',recon_konto:'160000',bezeichnung:'Verbindlichkeiten aus Lieferungen',nebenbuch:-892340.50,hauptbuch:-892340.50,differenz:0},
+    {art:'K',recon_konto:'161000',bezeichnung:'Verbindlichkeiten gegen verbundene Unternehmen',nebenbuch:-128900.00,hauptbuch:-129350.00,differenz:450.00},
+    {art:'K',recon_konto:'162000',bezeichnung:'Verbindlichkeiten Leasingverträge',nebenbuch:-2356279.34,hauptbuch:-2356279.34,differenz:0},
+    {art:'A',recon_konto:'080000',bezeichnung:'Anlagenvermögen ROU',nebenbuch:2299127.11,hauptbuch:2299127.11,differenz:0},
+    {art:'A',recon_konto:'084100',bezeichnung:'Anlagenvermögen Leasing (84100)',nebenbuch:38150.45,hauptbuch:37800.00,differenz:350.45},
+  ];
+  _addHistory('RM11 (Demo)', bukrs, document.getElementById('p-key-date').value,
+    _rm11Data.length+' Konten (Demo-Daten)');
+  renderRM11KPI(bukrs, document.getElementById('p-key-date').value);
+  renderRM11Table();
+  document.getElementById('panel-rm11-result').style.display = '';
+  document.getElementById('kpi-rm11').style.display = '';
+  showStatus('⚠ Orchestrator nicht erreichbar – Demo-Daten werden angezeigt.','info');
+}
+
+function renderRM11KPI(bukrs, date){
+  var items = _rm11Data;
+  var diffs = items.filter(function(x){ return Math.abs(x.differenz||0) > 0.01; });
+  var totalDiff = diffs.reduce(function(s,x){ return s+Math.abs(x.differenz||0); },0);
+  var html = kpi('Buchungskreis', bukrs||'–', date||'')
+    + kpi('Abstimmkonten gesamt', items.length, 'analysiert')
+    + kpi('Konten mit Differenz', diffs.length, 'Abstimmungs-Fehler', diffs.length?'err':'ok')
+    + kpi('Differenz gesamt (abs)', fmt(totalDiff), 'EUR', totalDiff>0.01?'err':'ok');
+  document.getElementById('kpi-rm11').innerHTML = html;
+  var types = items.reduce(function(acc,x){ acc[x.art]=(acc[x.art]||0)+1; return acc; },{});
+  document.getElementById('rm11-result-title').textContent = 'RM11 Ergebnis · BK '+bukrs+' · '+date;
+}
+
+function renderRM11Table(){
+  var filterType = document.getElementById('filter-rm11-type').value;
+  var diffsOnly  = document.getElementById('filter-rm11-diffs').checked;
+  var items = _rm11Data.filter(function(x){
+    if(filterType && x.art !== filterType) return false;
+    if(diffsOnly && Math.abs(x.differenz||0) < 0.01) return false;
+    return true;
+  });
+  var artLabel = {D:'Debitoren',K:'Kreditoren',A:'Anlagen'};
+  var html = '';
+  if(!items.length){
+    html = '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:30px">Keine Differenzen gefunden – Nebenbuch und Hauptbuch stimmen überein ✓</td></tr>';
+  } else {
+    items.forEach(function(x){
+      var diff = x.differenz || 0;
+      var rowCls = Math.abs(diff) > 0.01 ? 'diff-row' : 'ok-row';
+      var badge = Math.abs(diff) > 0.01
+        ? '<span class="badge err">⚠ Differenz</span>'
+        : '<span class="badge ok">✓ OK</span>';
+      html += '<tr class="'+rowCls+'">'
+        +'<td><span class="badge info">'+esc(artLabel[x.art]||x.art)+'</span></td>'
+        +'<td><b>'+esc(x.recon_konto)+'</b></td>'
+        +'<td>'+esc(x.bezeichnung||'')+'</td>'
+        +'<td class="num">'+fmt(x.nebenbuch)+'</td>'
+        +'<td class="num">'+fmt(x.hauptbuch)+'</td>'
+        +'<td class="num" style="'+(Math.abs(diff)>0.01?'color:var(--err);font-weight:700':'color:var(--ok)')+'">'+fmt(diff)+'</td>'
+        +'<td>'+badge+'</td>'
+        +'</tr>';
+    });
+  }
+  document.getElementById('rm11-tbody').innerHTML = html;
+}
+
+function exportRM11CSV(){
+  var rows = [['Art','Abstimmkonto','Bezeichnung','Nebenbuch','Hauptbuch','Differenz']];
+  _rm11Data.forEach(function(x){ rows.push([x.art,x.recon_konto,x.bezeichnung,x.nebenbuch,x.hauptbuch,x.differenz]); });
+  var csv = rows.map(function(r){ return r.join(';'); }).join('\n');
+  var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿'+csv],{type:'text/csv;charset=utf-8'}));
+  a.download = 'RM11_'+new Date().toISOString().slice(0,10)+'.csv'; a.click();
+}
+
+// ── GRNI (MR11) ───────────────────────────────────────────────
+var _grniRunning = false;
+async function runGRNI(){
+  if(_grniRunning) return;
+  _grniRunning = true;
+  var btn = document.getElementById('btn-grni');
+  btn.disabled = true;
+  document.getElementById('grni-progress').style.display = 'block';
+  document.getElementById('panel-grni-result').style.display = 'none';
+  document.getElementById('kpi-grni').style.display = 'none';
+  showStatus('MR11: EKBE / EKKO werden aus SAP gelesen – das kann 20-60 Sekunden dauern…','info');
+
+  try {
+    var body = {
+      bukrs:        document.getElementById('p-bukrs-grni').value.trim() || '0437',
+      key_date:     document.getElementById('p-grni-date').value,
+      po_date_from: document.getElementById('p-grni-po-from').value,
+      po_date_to:   document.getElementById('p-grni-po-to').value,
+      lifnr:        document.getElementById('p-grni-lifnr').value.trim(),
+      min_amt:      parseFloat(document.getElementById('p-grni-minamt').value)||0.01,
+    };
+
+    var r = await fetch(ORCH+'/subledger/grni', {
+      method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body)
+    });
+    var data = await r.json().catch(function(){ return {}; });
+    if(!r.ok) throw new Error(data.detail||('HTTP '+r.status));
+
+    _grniData = data.items || [];
+    _addHistory('MR11/GRNI', body.bukrs, body.key_date,
+      _grniData.length+' Positionen mit WE/RE-Differenz');
+    renderGRNIKPI(body.bukrs, body.key_date);
+    renderGRNITable();
+    document.getElementById('panel-grni-result').style.display = '';
+    document.getElementById('kpi-grni').style.display = '';
+    var dbg = data._debug ? ' | WERKS: '+(data._debug.werks||data._debug.ekorg||[]).join(',')+' | PO-Range: '+data._debug.po_from+'–'+data._debug.po_to+' | EKBE: '+(data._debug.ekbe_rows||0)+' Zeilen / EKKO: '+(data._debug.ekko_filtered||0)+' POs' : '';
+    var msg = _grniData.length > 0
+      ? '✓ MR11 abgeschlossen: '+_grniData.length+' offene GR/IR-Positionen.'
+      : '⚠ Keine Differenz-Positionen gefunden'+dbg+'. Bitte PO-Datumsbereich prüfen.';
+    showStatus(msg, _grniData.length > 0 ? 'success' : 'info');
+  } catch(e) {
+    showStatus('✗ MR11 fehlgeschlagen: '+e.message,'error');
+    _showDemoGRNI();
+  } finally {
+    btn.disabled = false;
+    document.getElementById('grni-progress').style.display = 'none';
+    _grniRunning = false;
+  }
+}
+
+function _showDemoGRNI(){
+  var bukrs = document.getElementById('p-bukrs-grni').value.trim() || '0437';
+  var today = new Date();
+  function daysAgo(n){ var d=new Date(today); d.setDate(d.getDate()-n); return d.toISOString().slice(0,10); }
+  _grniData = [
+    {ebeln:'4500017816',ebelp:'10',po_datum:daysAgo(305),lieferant:'Schaeffler Technologies AG & Co. KG',
+     material:'003344969610081',kurztext:'F-46816-8111.GEH.KOL-GR1',werk:'C095',
+     menge_we:1.6,menge_re:0.97,diff_menge:0.63,we_wert:9324.00,re_wert:0.00,diff_wert:9324.00,alter:305},
+    {ebeln:'4500022321',ebelp:'10',po_datum:daysAgo(66),lieferant:'Schaeffler Technologies AG & Co. KG',
+     material:'006387999900001',kurztext:'F-346240.45-0100.KSH.KSYS',werk:'C095',
+     menge_we:490,menge_re:490,diff_menge:0,we_wert:1764.00,re_wert:0.00,diff_wert:1764.00,alter:66},
+    {ebeln:'5500004559',ebelp:'10',po_datum:daysAgo(438),lieferant:'Ching Ming Auto Parts Limited',
+     material:'900028400000',kurztext:'F-574333.56-1141.GEH.KSYS-C01',werk:'C095',
+     menge_we:382,menge_re:366,diff_menge:16,we_wert:15980.47,re_wert:0.00,diff_wert:15980.47,alter:438},
+    {ebeln:'5500004560',ebelp:'10',po_datum:daysAgo(438),lieferant:'Ching Ming Auto Parts Limited',
+     material:'900028500000',kurztext:'F-574333.66-1141.GEH.KSYS-C01',werk:'C095',
+     menge_we:372.101,menge_re:349.061,diff_menge:23.04,we_wert:21886.30,re_wert:0.00,diff_wert:21886.30,alter:438},
+  ];
+  _addHistory('MR11/GRNI (Demo)', bukrs, document.getElementById('p-grni-date').value,
+    _grniData.length+' Positionen (Demo)');
+  renderGRNIKPI(bukrs, document.getElementById('p-grni-date').value);
+  renderGRNITable();
+  document.getElementById('panel-grni-result').style.display = '';
+  document.getElementById('kpi-grni').style.display = '';
+  showStatus('⚠ Demo-Daten (entsprechen SAP-Screenshot) – Orchestrator nicht erreichbar.','info');
+}
+
+function ageband(days){
+  if(days <= 30) return '0–30 Tage';
+  if(days <= 90) return '31–90 Tage';
+  if(days <= 180) return '91–180 Tage';
+  return '> 180 Tage';
+}
+
+function renderGRNIKPI(bukrs, date){
+  var items    = _grniData;
+  var totalDiff = items.reduce(function(s,x){ return s+Math.abs(x.diff_wert||0); },0);
+  var old90    = items.filter(function(x){ return (x.alter||0)>90; });
+  var oldDiff  = old90.reduce(function(s,x){ return s+Math.abs(x.diff_wert||0); },0);
+  var html = kpi('Buchungskreis', bukrs||'–', date||'')
+    + kpi('Positionen mit WE/RE-Diff', items.length, 'gesamt')
+    + kpi('Differenzwert gesamt', fmt(totalDiff), 'EUR', totalDiff>1000?'err':'warn')
+    + kpi('Rückstände > 90 Tage', old90.length, fmt(oldDiff)+' EUR', old90.length?'err':'ok');
+  document.getElementById('kpi-grni').innerHTML = html;
+  document.getElementById('grni-result-title').textContent = 'MR11 GR/IR · BK '+bukrs+' · '+date;
+}
+
+function renderGRNITable(){
+  var ageFilter = document.getElementById('filter-grni-age').value;
+  var oldOnly   = document.getElementById('filter-grni-old').checked;
+  var items = _grniData.filter(function(x){
+    var band = ageband(x.alter||0);
+    var af = ageFilter;
+    if(af){
+      if(af==='0-30'   && band !== '0–30 Tage')   return false;
+      if(af==='31-90'  && band !== '31–90 Tage')  return false;
+      if(af==='91-180' && band !== '91–180 Tage') return false;
+      if(af==='180+'   && band !== '> 180 Tage')  return false;
+    }
+    if(oldOnly && (x.alter||0) < 30) return false;
+    return true;
+  });
+  var html = '';
+  if(!items.length){
+    html = '<tr><td colspan="14" style="text-align:center;color:var(--muted);padding:30px">Keine Positionen mit WE/RE-Differenz für diese Filter.</td></tr>';
+  } else {
+    items.forEach(function(x){
+      var days    = x.alter || 0;
+      var band    = ageband(days);
+      var dv      = x.diff_wert || 0;
+      var rowCls  = days > 180 ? 'diff-row' : '';
+      var ageBadge = days > 180 ? '<span class="badge err">'+band+'</span>'
+                   : days > 90  ? '<span class="badge warn">'+band+'</span>'
+                   :               '<span class="badge ok">'+band+'</span>';
+      var statusBadge = days > 180
+        ? '<span class="badge err">Dringend klären</span>'
+        : days > 90 ? '<span class="badge warn">Prüfen</span>'
+        : '<span class="badge info">Offen</span>';
+      var kurzInfo = esc(x.material||'');
+      if(x.kurztext) kurzInfo += '<br><span style="font-size:11px;color:var(--muted)">'+esc(x.kurztext)+'</span>';
+      html += '<tr class="'+rowCls+'">'
+        +'<td><b>'+esc(x.ebeln||'')+'</b></td>'
+        +'<td>'+esc(x.ebelp||'')+'</td>'
+        +'<td>'+esc(x.po_datum||'')+'</td>'
+        +'<td style="max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="'+esc(x.lieferant||'')+'">'+esc(x.lieferant||'')+'</td>'
+        +'<td style="max-width:180px">'+kurzInfo+'</td>'
+        +'<td>'+esc(x.werk||'')+'</td>'
+        +'<td class="num">'+fmt(x.menge_we,3)+'</td>'
+        +'<td class="num">'+fmt(x.menge_re,3)+'</td>'
+        +'<td class="num" style="'+(Math.abs(x.diff_menge||0)>0.001?'color:var(--err);font-weight:700':'')+'">'+fmt(x.diff_menge,3)+'</td>'
+        +'<td class="num">'+fmt(x.we_wert)+'</td>'
+        +'<td class="num">'+fmt(x.re_wert)+'</td>'
+        +'<td class="num" style="color:var(--err);font-weight:700">'+fmt(dv)+'</td>'
+        +'<td class="num" style="'+(days>90?'color:var(--err);font-weight:700':'')+'">'+days+'</td>'
+        +'<td>'+ageBadge+'<br>'+statusBadge+'</td>'
+        +'</tr>';
+    });
+  }
+  document.getElementById('grni-tbody').innerHTML = html;
+}
+
+function exportGRNICSV(){
+  var rows = [['Bestellung','Pos.','PO-Datum','Lieferant','Material','Kurztext','Werk',
+               'Menge WE','Menge RE','Diff Menge','WE-Wert','RE-Wert','Diff Wert','Alter (Tage)','Altersband']];
+  _grniData.forEach(function(x){
+    rows.push([x.ebeln,x.ebelp,x.po_datum,x.lieferant,x.material,x.kurztext,x.werk,
+               x.menge_we,x.menge_re,x.diff_menge,x.we_wert,x.re_wert,x.diff_wert,
+               x.alter,ageband(x.alter||0)]);
+  });
+  var csv = rows.map(function(r){ return r.join(';'); }).join('\n');
+  var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿'+csv],{type:'text/csv;charset=utf-8'}));
+  a.download = 'MR11_GRNI_'+new Date().toISOString().slice(0,10)+'.csv'; a.click();
+}
+
+// ── History ──────────────────────────────────────────────────
+function _addHistory(type, bukrs, date, summary){
+  _history.unshift({
+    type: type, bukrs: bukrs, date: date, summary: summary,
+    ts: new Date().toLocaleString('de-DE')
+  });
+}
+
+function loadHistory(){
+  var box = document.getElementById('hist-body');
+  if(!_history.length){
+    box.innerHTML = '<p style="color:var(--muted);font-size:13px;padding:8px 0">Noch keine Läufe in dieser Sitzung.</p>';
+    return;
+  }
+  var html = '<table style="width:100%;border-collapse:collapse;font-size:12.5px"><thead><tr>'
+    +'<th style="padding:7px 10px;text-align:left;background:#F0EEFF;border-bottom:2px solid var(--line)">Typ</th>'
+    +'<th style="padding:7px 10px;text-align:left;background:#F0EEFF;border-bottom:2px solid var(--line)">BuKrs</th>'
+    +'<th style="padding:7px 10px;text-align:left;background:#F0EEFF;border-bottom:2px solid var(--line)">Datum</th>'
+    +'<th style="padding:7px 10px;text-align:left;background:#F0EEFF;border-bottom:2px solid var(--line)">Ergebnis</th>'
+    +'<th style="padding:7px 10px;text-align:left;background:#F0EEFF;border-bottom:2px solid var(--line)">Ausgeführt</th>'
+    +'</tr></thead><tbody>';
+  _history.forEach(function(h, i){
+    var alt = i%2===0;
+    html += '<tr style="'+(alt?'background:#F4F7FB':'')+'">'
+      +'<td style="padding:7px 10px"><span class="badge info">'+esc(h.type)+'</span></td>'
+      +'<td style="padding:7px 10px"><b>'+esc(h.bukrs)+'</b></td>'
+      +'<td style="padding:7px 10px">'+esc(h.date)+'</td>'
+      +'<td style="padding:7px 10px;font-size:12px;color:var(--muted)">'+esc(h.summary)+'</td>'
+      +'<td style="padding:7px 10px;font-size:12px;color:var(--muted)">'+esc(h.ts)+'</td>'
+      +'</tr>';
+  });
+  html += '</tbody></table>';
+  box.innerHTML = html;
+}
+</script>
+</body>
+</html>

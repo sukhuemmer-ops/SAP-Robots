@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script>
+if(location.protocol==='file:'){
+  var _fn=(location.pathname.split('/').pop()||location.pathname.split('\\').pop());
+  location.replace('https://localhost:8000/cockpit/'+_fn);
+}
+</script>
+<title>YCONN | Claude-Konsole</title>
+<!-- G-277 (2026-12-01): Programmier- und Kommunikationskonsole mit Claude.
+     Backend: orchestrator/claude_console.py (/claude_console/*). Claude liest nur;
+     Aenderungen/Befehle werden vorgeschlagen und erst per Klick ausgefuehrt. -->
+<script src="auth.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#0b0e14;--bg2:#11151c;--bg3:#1a1f29;--border:#2a3140;--text:#d7dde8;--muted:#7d8799;
+  --green:#7ee787;--red:#ff7b72;--blue:#79c0ff;--purple:#d2a8ff;--orange:#ffa657;--yellow:#e3b341}
+html,body{height:100%;background:var(--bg);color:var(--text);
+  font-family:"Cascadia Mono","Consolas","SFMono-Regular",Menlo,monospace;font-size:13.5px;line-height:1.55}
+#app{display:flex;flex-direction:column;height:100vh}
+#top{display:flex;align-items:center;gap:12px;padding:8px 14px;background:var(--bg2);border-bottom:1px solid var(--border);
+  font-family:-apple-system,"Segoe UI",sans-serif;font-size:13px}
+#top a{color:var(--blue);text-decoration:none}
+#top .title{font-weight:700}
+#top .sp{flex:1}
+.chip{padding:2px 9px;border-radius:10px;border:1px solid var(--border);font-size:11.5px;color:var(--muted)}
+.chip.ok{color:var(--green);border-color:rgba(126,231,135,.4)}
+.chip.err{color:var(--red);border-color:rgba(255,123,114,.4)}
+#out{flex:1;overflow-y:auto;padding:14px 18px 6px}
+.line{white-space:pre-wrap;word-break:break-word}
+.dim{color:var(--muted)}
+.usr{color:var(--text);margin-top:10px}
+.usr .pr{color:var(--green);font-weight:700}
+.tool{color:var(--muted);font-size:12.5px}
+.tool .n{color:var(--purple)}
+.tool.bad .n{color:var(--red)}
+.ai{margin:6px 0 4px;padding-left:12px;border-left:2px solid #3b2f5c}
+.ai pre{background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:8px 10px;margin:6px 0;overflow-x:auto;white-space:pre}
+.ai code{background:var(--bg3);padding:0 4px;border-radius:3px;color:var(--orange)}
+.ai pre code{background:none;padding:0;color:var(--text)}
+.ai b{color:#fff}
+.err{color:var(--red)}
+.ok{color:var(--green)}
+.prop{border:1px solid #4b3f7a;border-radius:8px;margin:8px 0;background:#141224;overflow:hidden}
+.prop .h{display:flex;gap:10px;align-items:center;padding:7px 10px;background:#1c1833;font-size:12.5px}
+.prop .h .t{color:var(--purple);font-weight:700}
+.prop .h .d{color:var(--text);flex:1}
+.prop .body{padding:6px 10px;max-height:340px;overflow:auto;font-size:12.5px}
+.prop .body div{white-space:pre}
+.prop .minus{color:var(--red);background:rgba(255,123,114,.07)}
+.prop .plus{color:var(--green);background:rgba(126,231,135,.07)}
+.prop .cmd{color:var(--yellow)}
+.prop .res{padding:6px 10px;border-top:1px solid var(--border);white-space:pre-wrap;font-size:12px;max-height:260px;overflow:auto}
+.btn{font-family:inherit;font-size:12px;padding:3px 10px;border-radius:5px;border:1px solid var(--border);background:var(--bg3);color:var(--text);cursor:pointer}
+.btn.run{border-color:rgba(126,231,135,.5);color:var(--green)}
+.btn.no{border-color:rgba(255,123,114,.45);color:var(--red)}
+.btn:disabled{opacity:.45;cursor:default}
+#inbar{display:flex;align-items:flex-start;gap:8px;padding:10px 18px 12px;border-top:1px solid var(--border);background:var(--bg2)}
+#prompt{color:var(--green);font-weight:700;white-space:nowrap;padding-top:2px}
+#in{flex:1;background:transparent;border:none;outline:none;color:var(--text);font:inherit;resize:none;min-height:22px;max-height:220px}
+#hint{font-size:11px;color:var(--muted);padding:0 18px 8px;background:var(--bg2);font-family:-apple-system,"Segoe UI",sans-serif}
+.spin{color:var(--purple)}
+/* G-279 (2026-12-03): Datei-Anhang per Drag&Drop / Screenshot-Paste / Dateiauswahl */
+#btnAttach{background:var(--bg3);border:1px solid var(--border);color:var(--muted);border-radius:6px;
+  padding:3px 9px;cursor:pointer;font-size:14px;align-self:flex-start;margin-top:1px}
+#btnAttach:hover{color:var(--text);border-color:var(--orange)}
+#attachBar{display:flex;flex-wrap:wrap;gap:6px;padding:0 18px;background:var(--bg2)}
+#attachBar:not(:empty){padding:8px 18px 0}
+.attach-chip{display:flex;align-items:center;gap:6px;background:var(--bg3);border:1px solid var(--border);
+  border-radius:6px;padding:3px 6px 3px 3px;font-size:11.5px;color:var(--text);font-family:-apple-system,"Segoe UI",sans-serif}
+.attach-chip img{width:28px;height:28px;object-fit:cover;border-radius:4px;display:block}
+.attach-chip .ic{width:28px;height:28px;display:flex;align-items:center;justify-content:center;background:var(--bg);border-radius:4px;font-size:14px}
+.attach-chip .x{cursor:pointer;color:var(--muted);padding:0 3px;font-weight:700}
+.attach-chip .x:hover{color:var(--red)}
+#inbar.dragover{outline:2px dashed var(--orange);outline-offset:-4px;background:rgba(255,166,87,.07)}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="top">
+    <a href="startseite.html">← Startseite</a>
+    <span class="title">⌨ YCONN × Claude – Programmierkonsole</span>
+    <span class="sp"></span>
+    <span class="chip" id="chipLogin">Verbinde…</span>
+    <button id="btnLogin" class="chip" type="button" title="Mit Firmen-E-Mail anmelden (für eine zweite Person, parallel)" style="cursor:pointer">🔑 Anmelden</button>
+    <select id="accSelect" class="chip" title="Zugang für diesen Tab wählen" style="cursor:pointer"></select>
+    <button id="btnAddAcc" class="chip" type="button" title="Neuen Zugang hinzufügen" style="cursor:pointer">➕</button>
+    <button id="btnDelAcc" class="chip" type="button" title="Gewählten Zugang entfernen" style="cursor:pointer;display:none">🗑</button>
+    <span class="chip" id="chipModel">Modell –</span>
+    <span class="chip" id="chipTok">0 Token</span>
+  </div>
+  <!-- G-281 (2026-12-03): zweiter/weitere Claude-Zugänge für parallele Nutzung -->
+  <div id="accPanel" style="display:none;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 14px;background:var(--bg2);border-bottom:1px solid var(--border);font-family:-apple-system,'Segoe UI',sans-serif;font-size:12.5px">
+    <input id="accLabelInput" placeholder="Bezeichnung (z.B. huemmkma@catensys.com)" style="background:var(--bg3);border:1px solid var(--border);color:var(--text);border-radius:5px;padding:5px 8px;font:inherit;width:220px">
+    <input id="accKeyInput" type="password" placeholder="API-Key (sk-ant-…)" autocomplete="off" style="background:var(--bg3);border:1px solid var(--border);color:var(--text);border-radius:5px;padding:5px 8px;font:inherit;width:260px">
+    <input id="accModelInput" placeholder="Modell (optional, z.B. claude-sonnet-4-5)" style="background:var(--bg3);border:1px solid var(--border);color:var(--text);border-radius:5px;padding:5px 8px;font:inherit;width:240px">
+    <button class="btn run" type="button" onclick="saveAccount()">Speichern</button>
+    <button class="btn no" type="button" onclick="toggleAccPanel(false)">Abbrechen</button>
+    <span class="dim" style="font-size:11px">Der Key wird nur serverseitig gespeichert und nie an den Browser zurückgegeben.</span>
+  </div>
+  <!-- G-282 (2026-12-03): Anmeldung per Firmen-E-Mail + Code (zweite Person, kein eigener API-Key nötig) -->
+  <!-- G-283 (2026-12-03): Direktlogin (kein SMTP nötig) wenn Zugriff über localhost -->
+  <div id="loginPanel" style="display:none;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 14px;background:var(--bg2);border-bottom:1px solid var(--border);font-family:-apple-system,'Segoe UI',sans-serif;font-size:12.5px">
+    <input id="loginEmailInput" type="email" placeholder="Firmen-E-Mail (z.B. huemmkma@catensys.com)" style="background:var(--bg3);border:1px solid var(--border);color:var(--text);border-radius:5px;padding:5px 8px;font:inherit;width:260px">
+    <button id="btnDirectLogin" class="btn run" type="button" style="display:none" onclick="directLogin()">✓ Anmelden</button>
+    <button id="btnRequestCode" class="btn run" type="button" onclick="requestLoginCode()">Code senden</button>
+    <input id="loginCodeInput" type="text" inputmode="numeric" maxlength="6" placeholder="6-stelliger Code" style="display:none;background:var(--bg3);border:1px solid var(--border);color:var(--text);border-radius:5px;padding:5px 8px;font:inherit;width:120px">
+    <button id="btnVerifyCode" class="btn run" type="button" style="display:none" onclick="verifyLoginCode()">Bestätigen</button>
+    <button class="btn no" type="button" onclick="toggleLoginPanel(false)">Abbrechen</button>
+    <span class="dim" id="loginHint" style="font-size:11px"></span>
+  </div>
+  <div id="out"></div>
+  <div id="attachBar"></div>
+  <div id="inbar">
+    <span id="prompt">user@yconn:~/sap-robots$</span>
+    <textarea id="in" rows="1" autofocus spellcheck="false" placeholder="Auftrag an Claude oder /help  ·  Datei hierher ziehen oder Screenshot einfügen (Strg+V)"></textarea>
+    <button id="btnAttach" type="button" title="Datei anhängen">📎</button>
+    <input id="fileInput" type="file" multiple accept="image/*,application/pdf,.txt,.md,.csv,.json,.log,.py,.html,.js,.css,.xml,.yml,.yaml,.ini,.cfg,.sql,.bat" style="display:none">
+  </div>
+  <div id="hint">Enter = senden · Shift+Enter = neue Zeile · ↑/↓ = Verlauf · /help · Datei per Drag&amp;Drop oder Screenshot per Strg+V anhängen · Claude liest nur – Änderungen und Befehle erst nach Klick auf „▶ Ausführen“.</div>
+</div>
+<script>
+const ORC = location.origin;
+// G-280 (2026-12-03): eigene Session-ID pro Browser-Tab, damit mehrere parallele
+// Konsolen-Zugaenge (z.B. zwei Tabs) sich nicht gegenseitig die offenen Vorschlaege zeigen.
+// sessionStorage ist pro Tab eigenstaendig -> jeder Tab bekommt automatisch eine eigene ID.
+let ccSession = sessionStorage.getItem('cc_session');
+if (!ccSession) { ccSession = 'cc_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2,10); try { sessionStorage.setItem('cc_session', ccSession); } catch(e) {} }
+const CC_HEADERS = {'X-CC-Session': ccSession};
+
+// G-282 (2026-12-03): Anmeldung per Firmen-E-Mail + Code fuer eine zweite Person.
+let ccLoginToken = (()=>{ try { return sessionStorage.getItem('cc_login_token') || ''; } catch(e) { return ''; } })();
+if (ccLoginToken) CC_HEADERS['X-CC-Login-Token'] = ccLoginToken;
+
+const _IS_LOCALHOST = ['localhost','127.0.0.1','::1'].includes(location.hostname);
+
+function toggleLoginPanel(show){
+  document.getElementById('loginPanel').style.display = show ? 'flex' : 'none';
+  if (show){
+    // Localhost: Direktlogin-Button zeigen, E-Mail vorausfüllen
+    if (_IS_LOCALHOST){
+      document.getElementById('btnDirectLogin').style.display = '';
+      document.getElementById('btnRequestCode').style.display = 'none';
+      const inp = document.getElementById('loginEmailInput');
+      if (!inp.value) inp.value = 'huemmkma@catensys.com';
+    }
+    document.getElementById('loginEmailInput').focus();
+  }
+}
+function logoutEmail(){
+  ccLoginToken = '';
+  delete CC_HEADERS['X-CC-Login-Token'];
+  try { sessionStorage.removeItem('cc_login_token'); } catch(e) {}
+  status();
+}
+
+// G-283: Direktlogin (nur localhost, kein E-Mail-Code nötig)
+async function directLogin(){
+  const email = document.getElementById('loginEmailInput').value.trim();
+  const hint = document.getElementById('loginHint');
+  if (!email){ hint.textContent='Bitte E-Mail eingeben.'; return; }
+  hint.textContent = 'Anmelden…';
+  try{
+    const r = await fetch(`${ORC}/claude_console/login/direct`, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({email})});
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.detail || r.status);
+    ccLoginToken = j.token;
+    try { sessionStorage.setItem('cc_login_token', ccLoginToken); } catch(e){}
+    CC_HEADERS['X-CC-Login-Token'] = ccLoginToken;
+    toggleLoginPanel(false);
+    document.getElementById('loginEmailInput').value='';
+    hint.textContent='';
+    line(`<span class="ok">✓ Angemeldet als ${esc(email)}.</span>`);
+    await status();
+  }catch(e){ hint.textContent = '✗ ' + e.message; }
+}
+const out = document.getElementById('out'), inp = document.getElementById('in');
+
+// G-281 (2026-12-03): mehrere benannte Claude-Zugaenge, pro Tab einzeln waehlbar.
+let accounts = [];
+let activeAccount = (()=>{ try { return sessionStorage.getItem('cc_account') || 'primary'; } catch(e) { return 'primary'; } })();
+
+function renderAccSelect(){
+  const sel = document.getElementById('accSelect');
+  const opts = [{id:'primary', label:'Haupt-Zugang'}].concat(accounts);
+  sel.innerHTML = opts.map(a=>`<option value="${esc(String(a.id))}">${esc(a.label)}</option>`).join('');
+  if (!opts.some(a=>String(a.id)===String(activeAccount))) activeAccount = 'primary';
+  sel.value = String(activeAccount);
+  document.getElementById('btnDelAcc').style.display = (activeAccount!=='primary') ? '' : 'none';
+}
+document.getElementById('accSelect').addEventListener('change', e=>{
+  activeAccount = e.target.value;
+  try { sessionStorage.setItem('cc_account', activeAccount); } catch(err) {}
+  document.getElementById('btnDelAcc').style.display = (activeAccount!=='primary') ? '' : 'none';
+  const lbl = (accounts.find(a=>String(a.id)===String(activeAccount)) || {label:'Haupt-Zugang'}).label;
+  line(`<span class="dim">↳ Zugang für diesen Tab: ${esc(lbl)}</span>`);
+});
+function toggleAccPanel(show){
+  document.getElementById('accPanel').style.display = show ? 'flex' : 'none';
+  if (show) document.getElementById('accLabelInput').focus();
+}
+document.getElementById('btnAddAcc').addEventListener('click', ()=>toggleAccPanel(true));
+async function saveAccount(){
+  const label = document.getElementById('accLabelInput').value.trim();
+  const key   = document.getElementById('accKeyInput').value.trim();
+  const mdl   = document.getElementById('accModelInput').value.trim();
+  if (!label || !key){ alert('Bezeichnung und API-Key sind erforderlich.'); return; }
+  try{
+    const r = await fetch(`${ORC}/claude_console/accounts`, {method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({label, api_key:key, model:mdl})});
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.detail||r.status);
+    document.getElementById('accLabelInput').value='';
+    document.getElementById('accKeyInput').value='';
+    document.getElementById('accModelInput').value='';
+    toggleAccPanel(false);
+    activeAccount = String(j.id);
+    try { sessionStorage.setItem('cc_account', activeAccount); } catch(e){}
+    await status();
+    line(`<span class="ok">✓ Zugang „${esc(label)}" gespeichert und für diesen Tab aktiviert.</span>`);
+  }catch(e){
+    alert('Fehler beim Speichern: ' + e.message);
+  }
+}
+async function deleteActiveAccount(){
+  if (activeAccount==='primary') return;
+  const acc = accounts.find(a=>String(a.id)===String(activeAccount));
+  if (!confirm(`Zugang „${acc?acc.label:activeAccount}" wirklich entfernen?`)) return;
+  try{
+    const r = await fetch(`${ORC}/claude_console/accounts/${activeAccount}`, {method:'DELETE'});
+    if (!r.ok) throw new Error('' + r.status);
+    activeAccount = 'primary';
+    try { sessionStorage.setItem('cc_account', 'primary'); } catch(e){}
+    await status();
+  }catch(e){
+    alert('Fehler beim Entfernen: ' + e.message);
+  }
+}
+document.getElementById('btnDelAcc').addEventListener('click', deleteActiveAccount);
+
+document.getElementById('btnLogin').addEventListener('click', ()=>{
+  if (ccLoginToken) { if (confirm('Abmelden?')) logoutEmail(); return; }
+  toggleLoginPanel(true);
+});
+
+async function requestLoginCode(){
+  const email = document.getElementById('loginEmailInput').value.trim();
+  const hint = document.getElementById('loginHint');
+  if (!email){ hint.textContent='Bitte E-Mail eingeben.'; return; }
+  hint.textContent = 'Code wird gesendet…';
+  try{
+    const r = await fetch(`${ORC}/claude_console/login/request_code`, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({email})});
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.detail || r.status);
+    hint.textContent = `Code an ${email} gesendet – bitte Posteingang prüfen.`;
+    document.getElementById('loginCodeInput').style.display='';
+    document.getElementById('btnVerifyCode').style.display='';
+    document.getElementById('loginCodeInput').focus();
+  }catch(e){ hint.textContent = '✗ ' + e.message; }
+}
+
+async function verifyLoginCode(){
+  const email = document.getElementById('loginEmailInput').value.trim();
+  const code = document.getElementById('loginCodeInput').value.trim();
+  const hint = document.getElementById('loginHint');
+  try{
+    const r = await fetch(`${ORC}/claude_console/login/verify_code`, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({email, code})});
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.detail || r.status);
+    ccLoginToken = j.token;
+    try { sessionStorage.setItem('cc_login_token', ccLoginToken); } catch(e){}
+    CC_HEADERS['X-CC-Login-Token'] = ccLoginToken;
+    toggleLoginPanel(false);
+    document.getElementById('loginEmailInput').value='';
+    document.getElementById('loginCodeInput').value='';
+    document.getElementById('loginCodeInput').style.display='none';
+    document.getElementById('btnVerifyCode').style.display='none';
+    hint.textContent='';
+    line(`<span class="ok">✓ Angemeldet als ${esc(email)}.</span>`);
+    await status();
+  }catch(e){ hint.textContent = '✗ ' + e.message; }
+}
+let messages = [];          // Claude-API-Verlauf
+let pendingNotes = [];      // Ergebnisse ausgeführter Vorschläge → gehen mit der nächsten Nachricht an Claude
+let model = '';
+let busy = false;
+let totalTok = 0;
+let hist = [], histPos = -1;
+try { hist = JSON.parse(sessionStorage.getItem('cc_hist') || '[]'); } catch(e) {}
+
+// ── G-279 (2026-12-03): Datei-Anhaenge (Drag&Drop / Screenshot-Paste / Dateiauswahl) ──
+let attachments = [];   // {name, kind:'image'|'document'|'text', mediaType?, data?, text?}
+const MAX_FILE_MB = 15;
+const TEXT_EXT = ['.txt','.md','.csv','.json','.log','.py','.html','.htm','.js','.css','.xml','.yml','.yaml','.ini','.cfg','.sql','.bat'];
+
+function renderAttachBar(){
+  const bar = document.getElementById('attachBar');
+  bar.innerHTML = attachments.map((a,i)=>{
+    const icon = a.kind==='image' ? `<img src="data:${a.mediaType};base64,${a.data}">`
+               : a.kind==='document' ? `<span class="ic">📄</span>`
+               : `<span class="ic">📝</span>`;
+    return `<span class="attach-chip">${icon}<span>${esc(a.name)}</span><span class="x" onclick="removeAttachment(${i})" title="Entfernen">✕</span></span>`;
+  }).join('');
+}
+function removeAttachment(i){ attachments.splice(i,1); renderAttachBar(); }
+
+function readFileAsDataURL(file){
+  return new Promise((resolve,reject)=>{ const r=new FileReader(); r.onload=()=>resolve(r.result); r.onerror=()=>reject(new Error('Lesefehler')); r.readAsDataURL(file); });
+}
+function readFileAsText(file){
+  return new Promise((resolve,reject)=>{ const r=new FileReader(); r.onload=()=>resolve(r.result); r.onerror=()=>reject(new Error('Lesefehler')); r.readAsText(file); });
+}
+
+async function addFile(file){
+  if (!file) return;
+  if (file.size > MAX_FILE_MB*1024*1024){
+    line(`<span class="err">✗ ${esc(file.name)}: Datei zu groß (&gt; ${MAX_FILE_MB} MB).</span>`); return;
+  }
+  const lname = (file.name||'anhang').toLowerCase();
+  try{
+    if ((file.type||'').startsWith('image/')){
+      const durl = await readFileAsDataURL(file);
+      attachments.push({name:file.name||'screenshot.png', mediaType:file.type||'image/png', data:durl.split(',')[1], kind:'image'});
+    } else if ((file.type||'')==='application/pdf' || lname.endsWith('.pdf')){
+      const durl = await readFileAsDataURL(file);
+      attachments.push({name:file.name, mediaType:'application/pdf', data:durl.split(',')[1], kind:'document'});
+    } else if (TEXT_EXT.some(ext=>lname.endsWith(ext)) || (file.type||'').startsWith('text/')){
+      attachments.push({name:file.name, kind:'text', text: await readFileAsText(file)});
+    } else {
+      line(`<span class="err">✗ ${esc(file.name)}: Dateityp wird nicht unterstützt (Bilder, PDF, Text-/Code-Dateien).</span>`); return;
+    }
+    renderAttachBar();
+  } catch(e){
+    line(`<span class="err">✗ ${esc(file.name)} konnte nicht gelesen werden: ${esc(e.message||e)}</span>`);
+  }
+}
+
+['dragenter','dragover'].forEach(ev=>document.getElementById('inbar').addEventListener(ev, e=>{
+  e.preventDefault(); document.getElementById('inbar').classList.add('dragover');
+}));
+['dragleave','drop'].forEach(ev=>document.getElementById('inbar').addEventListener(ev, e=>{
+  e.preventDefault(); document.getElementById('inbar').classList.remove('dragover');
+}));
+document.getElementById('inbar').addEventListener('drop', e=>{
+  Array.from(e.dataTransfer?.files || []).forEach(addFile);
+});
+
+inp.addEventListener('paste', e=>{
+  const fileItems = Array.from(e.clipboardData?.items || []).filter(it=>it.kind==='file');
+  if (!fileItems.length) return;
+  e.preventDefault();
+  fileItems.forEach(it=>{ const f=it.getAsFile(); if (f) addFile(f); });
+});
+
+document.getElementById('btnAttach').addEventListener('click', ()=>document.getElementById('fileInput').click());
+document.getElementById('fileInput').addEventListener('change', e=>{
+  Array.from(e.target.files||[]).forEach(addFile);
+  e.target.value='';
+});
+
+const user = (window.AUTH && AUTH.user) || (()=>{ try { return JSON.parse(localStorage.getItem('yconn_user')||sessionStorage.getItem('yconn_user')); } catch(e){ return null; } })();
+const uname = (user && (user.sap_username || user.username || user.name)) || 'user';
+document.getElementById('prompt').textContent = `${uname}@yconn:~/sap-robots$`;
+if (window.AUTH && AUTH.requireRole) { try { AUTH.requireRole(['Admin','System']); } catch(e) {} }
+
+function esc(s){ return String(s??'').replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function scroll(){ out.scrollTop = out.scrollHeight; }
+function line(html, cls){ const d=document.createElement('div'); d.className='line '+(cls||''); d.innerHTML=html; out.appendChild(d); scroll(); return d; }
+
+function md(text){
+  // minimal Markdown: ```code```, `inline`, **fett**
+  const parts = String(text||'').split(/```/);
+  return parts.map((p,i)=>{
+    if (i%2===1) { const nl=p.indexOf('\n'); const body = nl>=0 && /^[\w+-]*$/.test(p.slice(0,nl).trim()) ? p.slice(nl+1) : p; return `<pre><code>${esc(body.replace(/\n$/,''))}</code></pre>`; }
+    return esc(p).replace(/`([^`\n]+)`/g,'<code>$1</code>').replace(/\*\*([^*\n]+)\*\*/g,'<b>$1</b>');
+  }).join('');
+}
+
+function banner(){
+  line(`<span style="color:var(--purple);font-weight:700">YCONN × Claude</span> <span class="dim">— Programmier- &amp; Kommunikationskonsole · Projekt sap-robots</span>`);
+  line(`<span class="dim">────────────────────────────────────────────────────────────────────</span>`);
+}
+
+async function status(){
+  const cl=document.getElementById('chipLogin'), cm=document.getElementById('chipModel');
+  try{
+    const r = await fetch(`${ORC}/claude_console/status`, {headers: CC_HEADERS});
+    if(!r.ok) throw new Error((await r.json().catch(()=>({}))).detail || r.status);
+    const s = await r.json();
+    accounts = s.accounts || []; renderAccSelect();
+    const btnLogin = document.getElementById('btnLogin');
+    if (s.login_email) { btnLogin.textContent = '🔑 ' + s.login_email + ' (abmelden)'; btnLogin.title = 'Klicken zum Abmelden'; }
+    else { btnLogin.textContent = '🔑 Anmelden'; btnLogin.title = _IS_LOCALHOST ? 'Mit Firmen-E-Mail direkt anmelden (kein Code nötig – lokaler Zugriff)' : 'Mit Firmen-E-Mail anmelden (für eine zweite Person, parallel)'; }
+    if(!model) model = s.model;
+    cm.textContent = 'Modell ' + model;
+    if(s.api_key_set){
+      cl.textContent='✓ Angemeldet bei Claude' + (s.login_email ? ' (' + s.login_email + ')' : ''); cl.className='chip ok';
+      line(`<span class="ok">✓ Angemeldet bei Claude</span> <span class="dim">(API-Key ${esc(s.key_hint)} aus KI-Konfiguration · Modell ${esc(model)} · Projekt ${esc(s.root)}${s.login_email ? ' · als ' + esc(s.login_email) : ''})</span>`);
+    } else {
+      cl.textContent='✗ Kein API-Key'; cl.className='chip err';
+      line(`<span class="err">✗ Kein Claude-API-Key hinterlegt.</span> <span class="dim">Bitte im Cockpit unter KI-Konfiguration (Anbieter „claude“) eintragen und /status ausführen.</span>`);
+    }
+    return s;
+  }catch(e){
+    cl.textContent='✗ Keine Verbindung'; cl.className='chip err';
+    line(`<span class="err">✗ Konsole nicht erreichbar: ${esc(e.message)}</span> <span class="dim">(Orchestrator neu gestartet? Zugriff nur direkt am Server/localhost.)</span>`);
+  }
+}
+
+function help(){
+  line(`<span class="dim">Befehle:
+  /help            diese Hilfe
+  /clear           Bildschirm und Gespräch zurücksetzen
+  /status          Anmeldung bei Claude prüfen
+  /model [id]      Modell anzeigen/ändern (z. B. /model claude-opus-4-5)
+  /pending         offene Vorschläge anzeigen
+Alles andere geht als Auftrag an Claude, z. B.:
+  „Erkläre mir die Funktion calcSchedule in cockpit/ifrs16.html“
+  „Finde, wo die Zinsbuchung für VV9 gebaut wird, und schlage einen Fix für … vor“
+  „Führe den Bridge-Test aus“  → Claude schlägt den Befehl vor, du klickst ▶ Ausführen</span>`);
+}
+
+function renderProposal(p){
+  const box=document.createElement('div'); box.className='prop'; box.id='prop_'+p.id;
+  let body='';
+  if(p.type==='edit'){
+    const o=(p.old_str||'').split('\n'), n=(p.new_str||'').split('\n');
+    body = (p.old_str ? o.map(l=>`<div class="minus">- ${esc(l)}</div>`).join('') : '<div class="dim">(neue Datei)</div>')
+         + n.map(l=>`<div class="plus">+ ${esc(l)}</div>`).join('');
+  } else {
+    body = `<div class="dim">cwd: ${esc(p.cwd)}</div><div class="cmd">&gt; ${esc(p.command)}</div>`;
+  }
+  box.innerHTML = `<div class="h"><span class="t">#${p.id} ${p.type==='edit'?'Dateiänderung '+esc(p.path):'Befehl'}</span>
+      <span class="d">${esc(p.description||'')}</span>
+      <button class="btn run" onclick="applyProp('${p.id}',this)">▶ Ausführen</button>
+      <button class="btn no" onclick="rejectProp('${p.id}',this)">✕ Verwerfen</button></div>
+    <div class="body">${body}</div>`;
+  out.appendChild(box); scroll();
+}
+
+async function applyProp(id, btn){
+  const box=document.getElementById('prop_'+id);
+  box.querySelectorAll('button').forEach(b=>b.disabled=true);
+  const res=document.createElement('div'); res.className='res dim'; res.textContent='⏳ wird ausgeführt…'; box.appendChild(res); scroll();
+  try{
+    const r=await fetch(`${ORC}/claude_console/apply/${id}`,{method:'POST', headers: CC_HEADERS});
+    const j=await r.json();
+    if(!r.ok) throw new Error(j.detail||r.status);
+    res.className='res '+(j.ok?'ok':'err'); res.textContent=(j.ok?'✓ ':'✗ ')+j.result;
+    pendingNotes.push(`[Konsole] Vorschlag #${id} wurde vom Benutzer AUSGEFÜHRT. Ergebnis:\n${String(j.result).slice(0,6000)}`);
+  }catch(e){
+    res.className='res err'; res.textContent='✗ '+e.message;
+    pendingNotes.push(`[Konsole] Vorschlag #${id} ist FEHLGESCHLAGEN: ${e.message}`);
+  }
+  scroll();
+}
+async function rejectProp(id){
+  const box=document.getElementById('prop_'+id);
+  box.querySelectorAll('button').forEach(b=>b.disabled=true);
+  await fetch(`${ORC}/claude_console/reject/${id}`,{method:'POST', headers: CC_HEADERS}).catch(()=>{});
+  const res=document.createElement('div'); res.className='res dim'; res.textContent='✕ verworfen'; box.appendChild(res);
+  pendingNotes.push(`[Konsole] Vorschlag #${id} wurde vom Benutzer VERWORFEN.`);
+  scroll();
+}
+
+async function send(text){
+  const attLabel = attachments.length ? ' ' + attachments.map(a=>`📎${esc(a.name)}`).join(' ') : '';
+  line(`<span class="pr">${esc(document.getElementById('prompt').textContent)}</span> ${esc(text)}${attLabel}`,'usr');
+  const textContent = (pendingNotes.length ? pendingNotes.join('\n\n')+'\n\n' : '') + text;
+  pendingNotes = [];
+  let content;
+  if (attachments.length){
+    content = [];
+    attachments.forEach(a=>{
+      if (a.kind==='image') content.push({type:'image', source:{type:'base64', media_type:a.mediaType, data:a.data}});
+      else if (a.kind==='document') content.push({type:'document', source:{type:'base64', media_type:a.mediaType, data:a.data}});
+      else content.push({type:'text', text:`--- Datei: ${a.name} ---\n${a.text}\n--- Ende ${a.name} ---`});
+    });
+    content.push({type:'text', text: textContent || '(siehe angehängte Datei(en))'});
+  } else {
+    content = textContent;
+  }
+  attachments = []; renderAttachBar();
+  messages.push({role:'user', content});
+  busy=true; inp.disabled=true;
+  const frames='⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'; let f=0; const t0=Date.now();
+  const sp=line('','spin'); const iv=setInterval(()=>{ sp.textContent=`${frames[f++%frames.length]} Claude arbeitet… ${Math.round((Date.now()-t0)/1000)} s`; },100);
+  try{
+    const r=await fetch(`${ORC}/claude_console/chat`,{method:'POST',headers:{'Content-Type':'application/json', ...CC_HEADERS},
+      body:JSON.stringify({messages, model, account_id: activeAccount})});
+    const j=await r.json();
+    if(!r.ok) throw new Error(j.detail||r.status);
+    messages=j.messages;
+    sp.remove();
+    (j.tool_log||[]).forEach(t=>line(`  › <span class="n">${esc(t.tool)}</span> ${esc(t.arg)}`,'tool'+(t.ok?'':' bad')));
+    if(j.reply) line(md(j.reply),'ai');
+    (j.proposals||[]).forEach(renderProposal);
+    totalTok += (j.usage?.input_tokens||0)+(j.usage?.output_tokens||0);
+    document.getElementById('chipTok').textContent = totalTok.toLocaleString('de-DE')+' Token';
+  }catch(e){
+    sp.remove();
+    messages.pop();   // fehlgeschlagene Nachricht nicht im Verlauf lassen
+    line(`✗ ${esc(e.message)}`,'err');
+  }
+  clearInterval(iv);
+  busy=false; inp.disabled=false; inp.focus();
+}
+
+async function handle(raw){
+  const text=raw.trim(); if(!text && !attachments.length) return;
+  hist.push(text); hist=hist.slice(-200); histPos=-1;
+  try{ sessionStorage.setItem('cc_hist', JSON.stringify(hist)); }catch(e){}
+  if(text.startsWith('/')){
+    const [cmd,...args]=text.split(/\s+/);
+    line(`<span class="pr">${esc(document.getElementById('prompt').textContent)}</span> ${esc(text)}`,'usr');
+    if(cmd==='/help') return help();
+    if(cmd==='/clear'){ out.innerHTML=''; messages=[]; pendingNotes=[]; banner(); return line('<span class="dim">Gespräch zurückgesetzt.</span>'); }
+    if(cmd==='/status') return status();
+    if(cmd==='/model'){ if(args[0]){ model=args[0]; document.getElementById('chipModel').textContent='Modell '+model; } return line(`<span class="dim">Modell: ${esc(model)}</span>`); }
+    if(cmd==='/pending'){
+      const s=await fetch(`${ORC}/claude_console/status`, {headers: CC_HEADERS}).then(r=>r.json()).catch(()=>({pending:[]}));
+      if(!s.pending?.length) return line('<span class="dim">Keine offenen Vorschläge.</span>');
+      return s.pending.forEach(renderProposal);
+    }
+    return line(`<span class="err">Unbekannter Befehl ${esc(cmd)}</span> – /help`);
+  }
+  await send(text);
+}
+
+inp.addEventListener('keydown', e=>{
+  if(e.key==='Enter' && !e.shiftKey){ e.preventDefault(); if(busy) return; const v=inp.value; inp.value=''; autoGrow(); handle(v); }
+  else if(e.key==='ArrowUp' && !inp.value.includes('\n') && hist.length){ e.preventDefault(); histPos = histPos<0 ? hist.length-1 : Math.max(0,histPos-1); inp.value=hist[histPos]; }
+  else if(e.key==='ArrowDown' && histPos>=0){ e.preventDefault(); histPos++; if(histPos>=hist.length){ histPos=-1; inp.value=''; } else inp.value=hist[histPos]; }
+});
+function autoGrow(){ inp.style.height='auto'; inp.style.height=Math.min(220,inp.scrollHeight)+'px'; }
+inp.addEventListener('input', autoGrow);
+document.getElementById('out').addEventListener('click', ()=>{ if(!getSelection().toString()) inp.focus(); });
+
+banner(); status().then(()=>line('<span class="dim">Tippe /help für Befehle oder gib Claude direkt einen Auftrag.</span>'));
+</script>
+</body>
+</html>

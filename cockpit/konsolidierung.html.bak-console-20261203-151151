@@ -1,0 +1,387 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<script>
+if(location.protocol==='file:'){
+  var _fn=(location.pathname.split('/').pop()||location.pathname.split('\\').pop());
+  location.replace('http://localhost:8000/cockpit/'+_fn+location.search+location.hash);
+}
+</script>
+<!-- G-23 (03.12.2026): IC Reconciliation – verbesserte Menustruktur & Pivot-Darstellung -->
+<!-- G-242 (03.12.2026): Import-SAP-Menü + Drilldown zu Einzelbelegen -->
+<title>YCONN | IC Reconciliation (Konsolidierung)</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--navy:#17365D;--blue:#2F75B5;--teal:#4f46e5;--teal-l:#6366f1;
+      --bg:#F4F7FB;--white:#fff;--line:#D9E2F0;--muted:#6B7A99;
+      --ok:#1E7E34;--err:#C0392B;--warn:#856404;}
+html,body{height:100%;font-family:"Segoe UI",Arial,sans-serif;font-size:14px;background:var(--bg);}
+.sidebar{width:250px;background:linear-gradient(180deg,#17365D 0%,#204C78 100%);color:white;
+  padding:22px 16px;position:fixed;inset:0 auto 0 0;overflow-y:auto;z-index:100;}
+.brand{font-weight:800;font-size:27px;letter-spacing:1px;padding:4px 10px 22px;
+  border-bottom:1px solid rgba(255,255,255,.16);color:#fff;}
+.brand span{color:#7FD7D7;}
+.nav{margin-top:22px;}
+.nav a{display:flex;align-items:center;gap:11px;padding:12px 13px;margin:5px 0;
+  color:#E8F0F8;text-decoration:none;border-radius:9px;font-size:14px;font-weight:500;transition:.15s;}
+.nav a:hover:not(.active){background:rgba(255,255,255,.10);color:#fff;}
+.nav a.active{background:#fff;color:var(--navy);font-weight:700;}
+.nav-grp{display:block;font-size:10px;text-transform:uppercase;color:rgba(255,255,255,.45);
+  padding:10px 13px 3px;letter-spacing:.5px;}
+.content{margin-left:250px;padding:24px 28px;min-height:100vh;}
+.page-header{margin-bottom:20px;}
+.page-header h1{font-size:22px;color:var(--navy);font-weight:800;}
+.page-header p{color:var(--muted);font-size:13px;margin-top:3px;}
+#status-bar{padding:10px 16px;border-radius:8px;font-size:13px;margin-bottom:18px;
+  display:none;font-weight:500;}
+#status-bar.success{background:#E6F4EA;color:var(--ok);}
+#status-bar.error{background:#FDECEA;color:var(--err);}
+#status-bar.info{background:#EEF0FF;color:var(--teal);}
+.tab-bar{display:flex;gap:4px;margin-bottom:20px;border-bottom:2px solid var(--line);padding-bottom:0;}
+.tab-btn{padding:9px 20px;border:none;background:none;font-size:13px;font-weight:600;
+  color:var(--muted);cursor:pointer;border-bottom:3px solid transparent;margin-bottom:-2px;transition:.15s;}
+.tab-btn.active{color:var(--teal);border-bottom-color:var(--teal-l);}
+.tab-pane{display:none;}
+.tab-pane.active{display:block;}
+.panel{background:var(--white);border:1px solid var(--line);border-radius:12px;margin-bottom:20px;}
+.panel-head{padding:14px 20px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;}
+.panel-head h2{font-size:14px;color:var(--navy);font-weight:700;}
+.panel-body{padding:20px;}
+.btn{padding:8px 18px;border-radius:7px;border:1px solid var(--line);font-size:13px;
+  font-weight:600;cursor:pointer;font-family:inherit;transition:.15s;}
+.btn.primary{background:var(--teal);color:#fff;border-color:var(--teal);}
+.btn.primary:hover{background:var(--teal-l);}
+.btn.secondary{background:#fff;color:var(--navy);}
+.btn.secondary:hover{background:#F0F5FA;}
+.btn.xs{padding:4px 10px;font-size:12px;}
+.btn:disabled{opacity:.55;cursor:not-allowed;}
+.tbl-wrap{overflow-x:auto;}
+table{width:100%;border-collapse:collapse;font-size:12px;}
+th{padding:8px 10px;text-align:left;background:#EFEEFC;color:var(--navy);font-size:11px;
+  font-weight:700;text-transform:uppercase;letter-spacing:.04em;border-bottom:2px solid var(--line);
+  white-space:nowrap;}
+td{padding:7px 10px;border-bottom:1px solid #F0F4F8;color:#333;vertical-align:middle;}
+tr:hover td{background:#F8F8FE;}
+td.num{text-align:right;font-variant-numeric:tabular-nums;}
+tr.mismatch td{background:#FDECEA;}
+tr.mismatch:hover td{background:#FADBD8;}
+.badge{display:inline-block;padding:2px 9px;border-radius:99px;font-size:11px;font-weight:600;white-space:nowrap;}
+.badge.ok{background:#E6F4EA;color:var(--ok);}
+.badge.warn{background:#FFF3CD;color:var(--warn);}
+.badge.err{background:#FDECEA;color:var(--err);}
+.badge.muted{background:#EEF1F6;color:var(--muted);}
+.kpi-row{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:20px;}
+.kpi{background:var(--white);border:1px solid var(--line);border-radius:10px;padding:14px 20px;flex:1;min-width:160px;}
+.kpi-label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin-bottom:4px;}
+.kpi-value{font-size:22px;font-weight:800;color:var(--navy);}
+.kpi-value.err{color:var(--err);}
+.kpi-sub{font-size:11px;color:var(--muted);margin-top:2px;}
+.spin{display:inline-block;width:16px;height:16px;border:2px solid rgba(79,70,229,.2);
+  border-top-color:var(--teal);border-radius:50%;animation:spin .7s linear infinite;vertical-align:middle;}
+@keyframes spin{to{transform:rotate(360deg)}}
+.field-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:14px 20px;align-items:end;}
+.field{font-size:12px;}
+.field label{display:block;font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;margin-bottom:4px;}
+.field input,.field select{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:7px;font-size:13px;font-family:inherit;}
+.field input:focus,.field select:focus{outline:none;border-color:var(--teal-l);}
+.info-box{margin:0 0 16px;padding:12px 14px;border-radius:8px;font-size:12px;background:#F6F6FE;color:var(--navy);
+  display:flex;align-items:flex-start;gap:10px;flex-wrap:wrap;}
+.info-box b{color:var(--teal);}
+.info-box.warn{background:#FFF8E6;color:var(--warn);}
+</style>
+</head>
+<body>
+
+<aside class="sidebar">
+  <div class="brand">Y<span>CONN</span></div>
+  <div class="nav">
+    <a href="startseite.html">← Startseite</a>
+    <div class="nav-grp">IC Reconciliation</div>
+    <a class="active" href="konsolidierung.html">🧮 Schuldkonsolidierung (Loan)</a>
+    <a href="konsolidierung.html?cat=WorkingCapital">📦 Working-Kapital</a>
+    <a href="konsolidierung.html?cat=AEKO">📊 AEK-Konsolidierung</a>
+    <div class="nav-grp" style="margin-top:16px;">Import</div>
+    <a href="konsolidierung.html?tab=import">📥 SAP-Import</a>
+  </div>
+</aside>
+
+<div class="content">
+  <div class="page-header">
+    <h1 id="page-title">🧮 IC Reconciliation</h1>
+    <p id="page-desc">Automatischer Intercompany-Abgleich · live aus SAP per RFC · Catensys Group</p>
+  </div>
+
+  <div id="status-bar"></div>
+
+  <div class="info-box warn" id="assumption-box">
+    ⚠️ <div>
+      <b>Hinweis zur Konten-/Spiegelzuordnung:</b> Die Zuordnung der ~21 IC-Konten zu
+      Loan / AEKO / Working Capital sowie die „gespiegelten“ Beine je Kategorie wurden aus der
+      bisherigen Excel-Pivot-Abstimmung und der Kontenbereich-Konfig abgeleitet, aber
+      <b>noch nicht Konto-für-Konto von Ihnen bestätigt</b>. Bitte beim ersten Live-Abgleich die
+      Zahlen gegen den letzten bekannten Vormonats-Stand gegenchecken.
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head"><h2>📋 Selektionsparameter</h2></div>
+    <div class="panel-body">
+      <div class="field-grid">
+        <div class="field">
+          <label>Geschäftsjahr</label>
+          <input type="text" id="p-gjahr" placeholder="z. B. 2026">
+        </div>
+        <div class="field">
+          <label>Periode bis (kumulativ)</label>
+          <select id="p-period-bis"></select>
+        </div>
+        <div class="field">
+          <label>Buchungskreis-Filter (optional)</label>
+          <input type="text" id="p-comp-codes" placeholder="z. B. 0060,0095 (leer = alle)">
+        </div>
+        <div class="field">
+          <button class="btn primary" id="pull-btn" onclick="pullKonsolidierung()" style="width:100%">↻ Jetzt abgleichen</button>
+        </div>
+      </div>
+      <p style="font-size:11px;color:var(--muted);margin-top:12px;">
+        Datenquelle: SAP BSEG/BKPF (entspricht FAGLL03 / FAGLL03H – G/L-Kontoauszug, New GL),
+        live per RFC gelesen. VV6 ist gemäß App-Regel Z-6 vom Konsolidierungskreis ausgeschlossen.
+      </p>
+    </div>
+  </div>
+
+  <div id="pull-progress" style="display:none;margin-bottom:16px;font-size:12px;color:var(--muted)">
+    <span class="spin"></span> Daten werden live aus SAP gezogen – das kann je nach Datenvolumen etwas dauern…
+  </div>
+
+  <div class="kpi-row" id="kpi-row" style="display:none">
+    <div class="kpi"><div class="kpi-label">Geschäftsjahr / Periode</div><div class="kpi-value" id="kpi-period">—</div><div class="kpi-sub" id="kpi-period-sub">&nbsp;</div></div>
+    <div class="kpi"><div class="kpi-label">Paare gesamt</div><div class="kpi-value" id="kpi-pairs">—</div><div class="kpi-sub">Buchungskreis ↔ Partner</div></div>
+    <div class="kpi"><div class="kpi-label">Abweichungen</div><div class="kpi-value err" id="kpi-mismatches">—</div><div class="kpi-sub">über Toleranz 0,50</div></div>
+    <div class="kpi"><div class="kpi-label">BSEG-Zeilen gelesen</div><div class="kpi-value" id="kpi-rows">—</div><div class="kpi-sub" id="kpi-rows-sub">&nbsp;</div></div>
+  </div>
+
+  <div class="tab-bar" id="cat-tabs" style="display:none">
+    <button class="tab-btn active" onclick="switchCatTab('Loan',this)">💶 Schuldkonsolidierung (Loan)</button>
+    <button class="tab-btn" onclick="switchCatTab('WorkingCapital',this)">📦 Working-Kapital</button>
+    <button class="tab-btn" onclick="switchCatTab('AEKO',this)">📊 AEK-Konsolidierung (AEKO)</button>
+  </div>
+
+  <div class="panel" id="result-panel" style="display:none">
+    <div class="panel-head">
+      <h2 id="result-head">Ergebnis</h2>
+      <span id="result-leg-info" style="font-size:11px;color:var(--muted)"></span>
+    </div>
+    <div class="panel-body tbl-wrap">
+      <table>
+        <thead><tr>
+          <th>Buchungskreis</th><th>Partnergesellschaft</th><th>Währung</th>
+          <th class="num" id="th-leg1">Leg 1</th><th class="num" id="th-leg2">Leg 2</th>
+          <th class="num">Differenz</th><th>Status</th>
+        </tr></thead>
+        <tbody id="result-body"><tr><td colspan="7" style="text-align:center;color:var(--muted)">Noch kein Abgleich durchgeführt – bitte „Jetzt abgleichen“ klicken.</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="panel" id="diag-panel" style="display:none">
+    <div class="panel-head"><h2>🛠 Diagnose (letzter Abgleich)</h2></div>
+    <div class="panel-body" id="diag-body" style="font-size:12px;color:var(--muted)"></div>
+  </div>
+
+</div>
+
+<script>
+var _ORCH = window.location.origin.replace(':8765',':8000');
+var _lastResult = null;
+var _activeCat = 'Loan';
+
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function(c) {
+    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+  });
+}
+function fmtNum(n) {
+  if (n == null || isNaN(n)) return '–';
+  return Number(n).toLocaleString('de-DE', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+}
+function showStatus(msg, type) {
+  var el = document.getElementById('status-bar');
+  el.textContent = msg;
+  el.className = type || 'info';
+  el.style.display = 'block';
+  if (type === 'success') setTimeout(function(){ el.style.display = 'none'; }, 5000);
+}
+
+var CAT_LABELS = {
+  'Loan':           '💶 Schuldkonsolidierung (Loan)',
+  'WorkingCapital': '📦 Working-Kapital',
+  'AEKO':           '📊 AEK-Konsolidierung (AEKO)'
+};
+var LEG_LABELS = {
+  'forderung':      'Forderung',
+  'verbindlichkeit':'Verbindlichkeit',
+  'ertrag':         'Ertrag',
+  'aufwand':        'Aufwand'
+};
+
+function initPeriodSelect() {
+  var sel = document.getElementById('p-period-bis');
+  var now = new Date();
+  sel.innerHTML = '';
+  for (var m = 1; m <= 12; m++) {
+    var v = String(m).padStart(2, '0');
+    var opt = document.createElement('option');
+    opt.value = v;
+    opt.textContent = v + ' – ' + ['Januar','Februar','März','April','Mai','Juni','Juli','August',
+      'September','Oktober','November','Dezember'][m-1];
+    if (m === (now.getMonth() + 1)) opt.selected = true;
+    sel.appendChild(opt);
+  }
+  document.getElementById('p-gjahr').value = now.getFullYear();
+}
+
+var _pullInFlight = false;
+
+async function pullKonsolidierung() {
+  if (_pullInFlight) return;
+  _pullInFlight = true;
+
+  var gjahr      = (document.getElementById('p-gjahr').value || '').trim();
+  var periodBis  = document.getElementById('p-period-bis').value;
+  var compCodes  = (document.getElementById('p-comp-codes').value || '').trim();
+
+  var btn = document.getElementById('pull-btn');
+  btn.disabled = true;
+  document.getElementById('pull-progress').style.display = 'block';
+  showStatus('Abgleich läuft…', 'info');
+
+  try {
+    var r = await fetch(_ORCH + '/ic-konsolidierung/pull', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ gjahr: gjahr, period_bis: periodBis, comp_codes: compCodes })
+    });
+    var data = await r.json().catch(function(){ return {}; });
+    if (!r.ok) throw new Error(data.detail || ('HTTP ' + r.status));
+
+    _lastResult = data;
+    renderResult(data);
+    showStatus('Abgleich abgeschlossen.', 'success');
+  } catch (e) {
+    showStatus('Abgleich fehlgeschlagen: ' + e.message, 'error');
+  } finally {
+    btn.disabled = false;
+    document.getElementById('pull-progress').style.display = 'none';
+    _pullInFlight = false;
+  }
+}
+
+function renderResult(data) {
+  var cats = data.categories || {};
+  var meta = data.meta || {};
+
+  document.getElementById('kpi-row').style.display = 'flex';
+  document.getElementById('cat-tabs').style.display = 'flex';
+  document.getElementById('result-panel').style.display = '';
+  document.getElementById('diag-panel').style.display = '';
+
+  var totalPairs = 0, totalMismatch = 0;
+  Object.keys(cats).forEach(function(k) {
+    var pairs = cats[k].pairs || [];
+    totalPairs += pairs.length;
+    totalMismatch += pairs.filter(function(p){ return p.abweichung; }).length;
+  });
+
+  document.getElementById('kpi-period').textContent = (meta.gjahr || '–') + ' / ' + (meta.period_bis || '–');
+  document.getElementById('kpi-period-sub').textContent = 'kumulativ 01–' + (meta.period_bis || '–');
+  document.getElementById('kpi-pairs').textContent = totalPairs;
+  document.getElementById('kpi-mismatches').textContent = totalMismatch;
+  document.getElementById('kpi-rows').textContent = (meta.bseg_row_count != null ? meta.bseg_row_count : '–');
+  document.getElementById('kpi-rows-sub').textContent = (meta.unmatched_bkpf ? (meta.unmatched_bkpf + ' ohne BKPF-Zuordnung') : 'alle zugeordnet');
+
+  renderDiag(meta);
+  renderCatTable(_activeCat);
+}
+
+function renderDiag(meta) {
+  var el = document.getElementById('diag-body');
+  var skipped = meta.skipped_konten || [];
+  var parts = [];
+  parts.push('Geschäftsjahr: <b>' + esc(meta.gjahr || '–') + '</b> · Periode bis: <b>' + esc(meta.period_bis || '–') + '</b>');
+  parts.push('BSEG-Zeilen (nach Filter): ' + esc(meta.row_count != null ? meta.row_count : '–') + ' von ' + esc(meta.bseg_row_count != null ? meta.bseg_row_count : '–') + ' roh gelesenen Zeilen');
+  if (meta.unmatched_bkpf) {
+    parts.push('<span style="color:var(--err)">⚠ ' + esc(meta.unmatched_bkpf) + ' BSEG-Zeile(n) ohne passenden BKPF-Beleg (Periode/Währung unbekannt, wurden verworfen)</span>');
+  }
+  if (skipped.length) {
+    parts.push('<span style="color:var(--err)">⚠ ' + skipped.length + ' Konto(en) konnten per RFC nicht gelesen werden: ' +
+      skipped.map(function(s){ return esc(s.konto); }).join(', ') + '</span>');
+  } else {
+    parts.push('Alle konfigurierten IC-Konten wurden erfolgreich gelesen.');
+  }
+  el.innerHTML = parts.map(function(p){ return '<div style="margin-bottom:4px;">' + p + '</div>'; }).join('');
+}
+
+function switchCatTab(cat, btn) {
+  _activeCat = cat;
+  document.querySelectorAll('#cat-tabs .tab-btn').forEach(function(b){ b.classList.remove('active'); });
+  if (btn) btn.classList.add('active');
+  else {
+    document.querySelectorAll('#cat-tabs .tab-btn').forEach(function(b) {
+      if (b.textContent.trim() === (CAT_LABELS[cat] || cat).trim()) b.classList.add('active');
+    });
+  }
+  renderCatTable(cat);
+}
+
+function renderCatTable(cat) {
+  var body = document.getElementById('result-body');
+  document.getElementById('result-head').textContent = CAT_LABELS[cat] || cat;
+
+  if (!_lastResult || !_lastResult.categories || !_lastResult.categories[cat]) {
+    body.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted)">Noch kein Abgleich durchgeführt – bitte „Jetzt abgleichen“ klicken.</td></tr>';
+    document.getElementById('result-leg-info').textContent = '';
+    return;
+  }
+
+  var catData = _lastResult.categories[cat];
+  var pairs = catData.pairs || [];
+  var leg1Label = LEG_LABELS[catData.leg1] || catData.leg1;
+  var leg2Label = LEG_LABELS[catData.leg2] || catData.leg2;
+  document.getElementById('th-leg1').textContent = leg1Label;
+  document.getElementById('th-leg2').textContent = leg2Label;
+  document.getElementById('result-leg-info').textContent =
+    'Spiegel-Abgleich: "' + leg1Label + '" (Buchungskreis A → Partner B) gegen "' + leg2Label + '" (Buchungskreis B → Partner A)';
+
+  if (!pairs.length) {
+    body.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted)">Keine Buchungen in dieser Kategorie für den gewählten Zeitraum gefunden.</td></tr>';
+    return;
+  }
+
+  body.innerHTML = pairs.map(function(p) {
+    var rowCls = p.abweichung ? ' class="mismatch"' : '';
+    var statusBadge = p.abweichung
+      ? '<span class="badge err">⚠ Abweichung</span>'
+      : '<span class="badge ok">✓ OK</span>';
+    return '<tr' + rowCls + '>'
+      + '<td><b>' + esc(p.bukrs || '–') + '</b></td>'
+      + '<td>' + esc(p.partner || '–') + '</td>'
+      + '<td>' + esc(p.waehrung || '–') + '</td>'
+      + '<td class="num">' + fmtNum(p.leg1_betrag) + '</td>'
+      + '<td class="num">' + fmtNum(p.leg2_betrag) + '</td>'
+      + '<td class="num"' + (p.abweichung ? ' style="color:var(--err);font-weight:700"' : '') + '>' + fmtNum(p.differenz) + '</td>'
+      + '<td>' + statusBadge + '</td>'
+      + '</tr>';
+  }).join('');
+}
+
+// ─── Init ──────────────────────────────────────────────
+(function init() {
+  initPeriodSelect();
+})();
+</script>
+
+</body>
+</html>

@@ -1,0 +1,1063 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script>
+if(location.protocol==='file:'){
+  var _fn=(location.pathname.split('/').pop()||location.pathname.split('\\').pop());
+  location.replace('https://localhost:8000/cockpit/'+_fn);
+}
+</script>
+<title>Ghalming-Konsole</title>
+<!-- G-277 (2026-12-01): Programmier- und Kommunikationskonsole mit Claude.
+     Backend: orchestrator/claude_console.py (/claude_console/*). Claude liest nur;
+     Aenderungen/Befehle werden vorgeschlagen und erst per Klick ausgefuehrt.
+     G-290 (2026-12-03): Linker Sidebar Module-Tree fuer schnelle Dateiauswahl. -->
+<script src="auth.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#0b0e14;--bg2:#11151c;--bg3:#1a1f29;--border:#2a3140;--text:#d7dde8;--muted:#7d8799;
+  --green:#7ee787;--red:#ff7b72;--blue:#79c0ff;--purple:#d2a8ff;--orange:#ffa657;--yellow:#e3b341;
+  --sidebar-w:240px}
+html,body{height:100%;background:var(--bg);color:var(--text);
+  font-family:"Cascadia Mono","Consolas","SFMono-Regular",Menlo,monospace;font-size:13.5px;line-height:1.55}
+#app{display:flex;flex-direction:column;height:100vh;overflow:hidden}
+/* ── Topbar ── */
+#top{display:flex;align-items:center;gap:12px;padding:6px 12px;background:var(--bg2);border-bottom:1px solid var(--border);
+  font-family:-apple-system,"Segoe UI",sans-serif;font-size:13px;flex-shrink:0}
+#top a{color:var(--blue);text-decoration:none}
+#top .title{font-weight:700}
+#top .sp{flex:1}
+.chip{padding:2px 9px;border-radius:10px;border:1px solid var(--border);font-size:11.5px;color:var(--muted)}
+.chip.ok{color:var(--green);border-color:rgba(126,231,135,.4)}
+.chip.err{color:var(--red);border-color:rgba(255,123,114,.4)}
+/* ── Sub-panels (login / acc) ── */
+.subpanel{display:none;gap:8px;align-items:center;flex-wrap:wrap;padding:6px 14px;
+  background:var(--bg2);border-bottom:1px solid var(--border);font-family:-apple-system,"Segoe UI",sans-serif;font-size:12.5px;flex-shrink:0}
+/* ── Body: sidebar + main ── */
+#body{display:flex;flex:1;overflow:hidden}
+/* ── Sidebar ── */
+#sidebar{width:var(--sidebar-w);background:var(--bg2);border-right:1px solid var(--border);
+  display:flex;flex-direction:column;flex-shrink:0;overflow:hidden;transition:width 200ms ease}
+#sidebar.collapsed{width:0;border-right:none}
+#sidebar-header{display:flex;align-items:center;gap:6px;padding:7px 10px;background:var(--bg3);
+  border-bottom:1px solid var(--border);font-family:-apple-system,"Segoe UI",sans-serif;font-size:11.5px;flex-shrink:0}
+#sidebar-header .sh-title{flex:1;color:var(--blue);font-weight:700;white-space:nowrap;overflow:hidden}
+#sidebar-header button{background:none;border:none;color:var(--muted);cursor:pointer;font-size:13px;padding:0 2px;line-height:1}
+#sidebar-header button:hover{color:var(--text)}
+#tree-search{background:var(--bg3);border:none;border-bottom:1px solid var(--border);color:var(--text);
+  padding:5px 10px;font:inherit;font-size:11.5px;width:100%;outline:none;flex-shrink:0}
+#tree-search::placeholder{color:var(--muted)}
+#tree-scroll{flex:1;overflow-y:auto;padding:4px 0}
+/* ── Tree nodes ── */
+.tn{display:flex;align-items:center;gap:4px;padding:4px 8px;cursor:pointer;user-select:none;
+  font-size:12px;color:var(--text);white-space:nowrap;position:relative;border-radius:3px;margin:0 3px}
+.tn:hover{background:rgba(121,192,255,.07)}
+.tn .arrow{width:12px;text-align:center;color:var(--muted);font-size:10px;flex-shrink:0;transition:transform 180ms}
+.tn.expanded > .arrow{transform:rotate(90deg)}
+.tn .ico{width:16px;text-align:center;flex-shrink:0;font-size:12px}
+.tn .nm{flex:1;overflow:hidden;text-overflow:ellipsis}
+/* no .meta shown — descriptions hidden */
+.tn .meta{display:none}
+.tn.dir > .nm{color:var(--blue)}
+.tn.py > .nm{color:#79c0ff}
+.tn.html > .nm{color:var(--purple)}
+.tn.db > .nm{color:var(--orange)}
+.tn.js > .nm{color:var(--yellow)}
+.tn.bat > .nm{color:var(--orange)}
+/* ── Selection highlight ── */
+.tn.sel{background:rgba(121,192,255,.18);border-left:2px solid var(--blue)}
+.tn.sel:hover{background:rgba(121,192,255,.26)}
+.tn.sel > .nm{color:#fff!important;font-weight:600}
+.tn-children{overflow:hidden;transition:max-height 250ms ease}
+.tn-children.closed{max-height:0!important}
+/* ── Sidebar footer (selected count + context button) ── */
+#sidebar-footer{flex-shrink:0;border-top:1px solid var(--border);padding:6px 8px;
+  background:var(--bg3);display:flex;align-items:center;gap:6px;font-family:-apple-system,"Segoe UI",sans-serif;font-size:11px}
+#selCount{color:var(--muted);flex:1}
+#selCount.has{color:var(--blue)}
+#btnClearSel{background:none;border:none;color:var(--muted);cursor:pointer;font-size:11px;padding:0 2px}
+#btnClearSel:hover{color:var(--red)}
+#btnAddContext{font-size:11px;padding:2px 8px;border-radius:4px;border:1px solid rgba(121,192,255,.4);
+  background:rgba(121,192,255,.08);color:var(--blue);cursor:pointer;font-family:inherit}
+#btnAddContext:hover{background:rgba(121,192,255,.18)}
+#btnAddContext:disabled{opacity:.35;cursor:default}
+/* ── Sidebar collapse toggle (handle on border) ── */
+#sidebarToggle{position:absolute;left:calc(var(--sidebar-w) - 1px);top:50%;transform:translateY(-50%);
+  width:14px;height:40px;background:var(--border);border:none;cursor:pointer;z-index:10;
+  display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:9px;
+  border-radius:0 4px 4px 0;transition:left 200ms ease}
+#sidebarToggle:hover{background:var(--blue);color:#fff}
+#sidebar.collapsed~#sidebarToggle{left:0}
+/* ── Main console area ── */
+#main{flex:1;display:flex;flex-direction:column;overflow:hidden;position:relative}
+#out{flex:1;overflow-y:auto;padding:12px 0 6px;display:flex;flex-direction:column}
+.usr{color:var(--text);margin-top:10px}
+.usr .pr{color:var(--green);font-weight:700}
+.tool{color:var(--muted);font-size:12px;padding:1px 20px 1px 52px;font-family:-apple-system,"Segoe UI",sans-serif}
+.tool .n{color:var(--purple)}
+.tool.bad .n{color:var(--red)}
+.err{color:var(--red);padding:3px 20px;font-family:-apple-system,"Segoe UI",sans-serif;font-size:12.5px}
+.ok{color:var(--green)}
+/* ── Chat message rows ── */
+.msg-row{display:flex;align-items:flex-start;gap:10px;padding:6px 20px;width:100%;box-sizing:border-box}
+.msg-icon{width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  flex-shrink:0;margin-top:3px;font-size:13px;font-weight:700;font-family:sans-serif;user-select:none}
+.msg-row.usr .msg-icon{background:linear-gradient(135deg,#2a5298,#1e3c72);color:#cdd9f4}
+.msg-row.ai  .msg-icon{background:linear-gradient(135deg,#4f46e5,#7c3aed);color:#fff}
+.msg-body{flex:1;min-width:0;font-family:-apple-system,"Segoe UI",sans-serif;font-size:13.5px;line-height:1.65;color:var(--text)}
+/* User bubble */
+.msg-row.usr{margin-top:6px}
+.usr-bubble{background:var(--bg3);border:1px solid var(--border);border-radius:12px 12px 4px 12px;
+  display:inline-block;padding:8px 13px;max-width:calc(100% - 10px);white-space:pre-wrap;word-break:break-word}
+/* AI message body */
+.msg-body b,.msg-body strong{color:#fff;font-weight:700}
+.msg-body em{color:var(--muted);font-style:italic}
+.msg-body h1,.msg-body h2,.msg-body h3{color:#fff;margin:12px 0 5px;font-weight:700}
+.msg-body h1{font-size:17px;border-bottom:1px solid var(--border);padding-bottom:4px}
+.msg-body h2{font-size:15px}
+.msg-body h3{font-size:13.5px;color:var(--blue)}
+.msg-body ul,.msg-body ol{padding-left:22px;margin:4px 0 6px}
+.msg-body li{margin:3px 0;line-height:1.6}
+.msg-body hr{border:none;border-top:1px solid var(--border);margin:10px 0}
+.msg-body code{background:var(--bg3);border:1px solid var(--border);padding:1px 5px;border-radius:4px;
+  color:var(--orange);font-family:"Cascadia Mono","Consolas",monospace;font-size:12.5px}
+/* Code blocks */
+.code-wrap{background:var(--bg3);border:1px solid var(--border);border-radius:8px;margin:8px 0;overflow:hidden}
+.code-wrap .code-lang{display:block;padding:4px 10px;background:rgba(255,255,255,.04);color:var(--muted);
+  font-size:11px;border-bottom:1px solid var(--border);font-family:monospace;user-select:none}
+.code-wrap pre{margin:0;padding:10px 12px;overflow-x:auto}
+.code-wrap pre code{background:none;border:none;padding:0;color:var(--text);
+  font-family:"Cascadia Mono","Consolas","SFMono-Regular",monospace;font-size:12.5px;line-height:1.55;white-space:pre}
+/* ── Proposals ── */
+.prop{border:1px solid #4b3f7a;border-radius:8px;margin:8px 20px;background:#141224;overflow:hidden}
+.prop .h{display:flex;gap:10px;align-items:center;padding:7px 10px;background:#1c1833;font-size:12.5px;font-family:-apple-system,"Segoe UI",sans-serif}
+.prop .h .t{color:var(--purple);font-weight:700}
+.prop .h .d{color:var(--text);flex:1}
+.prop .body{padding:6px 10px;max-height:340px;overflow:auto;font-size:12.5px}
+.prop .body div{white-space:pre}
+.prop .minus{color:var(--red);background:rgba(255,123,114,.07)}
+.prop .plus{color:var(--green);background:rgba(126,231,135,.07)}
+.prop .cmd{color:var(--yellow)}
+.prop .res{padding:6px 10px;border-top:1px solid var(--border);white-space:pre-wrap;font-size:12px;max-height:260px;overflow:auto;font-family:-apple-system,"Segoe UI",sans-serif}
+/* ── Buttons ── */
+.btn{font-family:-apple-system,"Segoe UI",sans-serif;font-size:12px;padding:3px 10px;border-radius:5px;border:1px solid var(--border);background:var(--bg3);color:var(--text);cursor:pointer}
+.btn.run{border-color:rgba(126,231,135,.5);color:var(--green)}
+.btn.no{border-color:rgba(255,123,114,.45);color:var(--red)}
+.btn:disabled{opacity:.45;cursor:default}
+/* ── Input bar (Claude-like) ── */
+#inbar{padding:8px 20px 12px;border-top:1px solid var(--border);background:var(--bg2);flex-shrink:0}
+#input-wrap{display:flex;align-items:flex-end;gap:6px;background:var(--bg3);border:1px solid var(--border);
+  border-radius:14px;padding:6px 8px;transition:border-color .15s}
+#input-wrap:focus-within{border-color:var(--blue)}
+#in{flex:1;background:transparent;border:none;outline:none;color:var(--text);
+  font-family:-apple-system,"Segoe UI",sans-serif;font-size:13.5px;resize:none;
+  min-height:24px;max-height:220px;line-height:1.5;padding:2px 2px}
+#in::placeholder{color:var(--muted);font-size:13px}
+#btnAttach{background:none;border:1px solid var(--border);color:var(--muted);cursor:pointer;
+  font-size:16px;padding:3px 8px;line-height:1;border-radius:8px;flex-shrink:0;font-family:sans-serif;font-weight:700}
+#btnAttach:hover{color:var(--text);border-color:var(--blue)}
+#btnSend{background:var(--blue);border:none;color:#0b0e14;width:32px;height:32px;border-radius:9px;
+  cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:17px;flex-shrink:0;
+  transition:opacity .15s;font-weight:700}
+#btnSend:hover{opacity:.85}
+#btnSend:disabled{opacity:.3;cursor:default;background:var(--muted)}
+#hint{font-size:11px;color:var(--muted);padding:5px 2px 0;font-family:-apple-system,"Segoe UI",sans-serif}
+.bat-btn{background:var(--bg3)!important;border:1px solid var(--border)!important;cursor:pointer;transition:background .15s}
+.bat-btn:hover{background:var(--bg2)!important;border-color:var(--muted)!important}
+.bat-btn.running{opacity:.6;cursor:wait}
+.spin{color:var(--purple);padding:5px 20px;font-family:-apple-system,"Segoe UI",sans-serif;font-size:13px;border-left:3px solid var(--purple);background:rgba(99,102,241,.07);margin:4px 0}
+/* ── Attachments ── */
+#attachBar{display:flex;flex-wrap:wrap;gap:6px;padding:0 20px;background:var(--bg2);flex-shrink:0}
+#attachBar:not(:empty){padding:8px 20px 0}
+.attach-chip{display:flex;align-items:center;gap:6px;background:var(--bg3);border:1px solid var(--border);
+  border-radius:6px;padding:3px 6px 3px 3px;font-size:11.5px;color:var(--text);font-family:-apple-system,"Segoe UI",sans-serif}
+.attach-chip img{width:28px;height:28px;object-fit:cover;border-radius:4px;display:block}
+.attach-chip .ic{width:28px;height:28px;display:flex;align-items:center;justify-content:center;background:var(--bg);border-radius:4px;font-size:14px}
+.attach-chip .x{cursor:pointer;color:var(--muted);padding:0 3px;font-weight:700}
+.attach-chip .x:hover{color:var(--red)}
+#inbar.dragover{outline:2px dashed var(--orange);outline-offset:-4px;background:rgba(255,166,87,.07)}
+/* ── New-module button ── */
+#btnNewModule{background:none;border:none;color:var(--muted);cursor:pointer;font-size:13px;padding:0 2px;line-height:1}
+#btnNewModule:hover{color:var(--green)}
+/* ── Scrollbar ── */
+::-webkit-scrollbar{width:6px;height:6px}::-webkit-scrollbar-track{background:transparent}::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
+/* ── Status / dim lines (non-chat) ── */
+.line{word-break:break-word;padding:1px 20px;font-family:-apple-system,"Segoe UI",sans-serif;font-size:13px}
+.dim{color:var(--muted);font-size:12px}
+</style>
+</head>
+<body>
+<div id="app">
+  <!-- ── Topbar ── -->
+  <div id="top">
+    <a href="startseite.html">← Startseite</a>
+    <span class="title">⌨ Ghalming-Konsole</span>
+    <span class="sp"></span>
+    <span class="chip" id="chipLogin">Verbinde…</span>
+    <button id="btnLogin" class="chip" type="button" style="cursor:pointer">🔑 Anmelden</button>
+    <select id="accSelect" class="chip" title="Zugang für diesen Tab" style="cursor:pointer"></select>
+    <button id="btnAddAcc" class="chip" type="button" title="Neuen Zugang hinzufügen" style="cursor:pointer">➕</button>
+    <button id="btnDelAcc" class="chip" type="button" title="Zugang entfernen" style="cursor:pointer;display:none">🗑</button>
+    <select class="chip" id="chipModel" title="Modell wählen" style="cursor:pointer;max-width:220px">
+      <option value="">– Modell –</option>
+      <optgroup label="Haiku (schnell / günstig)">
+        <option value="claude-haiku-4-5-20251001">Haiku 4.5 · Schnell</option>
+        <option value="claude-haiku-5-5">Haiku 5.5 · Schnell</option>
+      </optgroup>
+      <optgroup label="Sonnet (ausgewogen)">
+        <option value="claude-sonnet-4-6" selected>Sonnet 4.6 · Mittel ★</option>
+        <option value="claude-sonnet-5-5">Sonnet 5.5 · Mittel</option>
+      </optgroup>
+      <optgroup label="Opus (leistungsstark)">
+        <option value="claude-opus-5-5">Opus 5.5 · Stark</option>
+      </optgroup>
+    </select>
+    <span class="chip" id="chipTok">0 Token</span>
+    <span style="width:1px;background:var(--border);height:16px;margin:0 4px;display:inline-block;vertical-align:middle"></span>
+    <button class="chip bat-btn" id="btnAutoExec" title="Vorschläge automatisch ausführen (kein manuelles Bestätigen)" type="button" style="font-weight:600">⚡ Auto-Ausführen: AUS</button>
+    <span style="width:1px;background:var(--border);height:16px;margin:0 4px;display:inline-block;vertical-align:middle"></span>
+    <button class="chip bat-btn" id="btnBatBridge"       title="Bridge neu starten (worker\bridge.py)" type="button">🌉 Bridge</button>
+    <button class="chip bat-btn" id="btnBatOrchestrator" title="Orchestrator neu starten (orchestrator\main.py)" type="button">⚙ Orchestrator</button>
+    <button class="chip bat-btn" id="btnBatCockpit"      title="Cockpit im Browser öffnen" type="button">🌐 Cockpit</button>
+  </div>
+  <!-- ── Account panel ── -->
+  <div id="accPanel" class="subpanel">
+    <input id="accLabelInput" placeholder="Bezeichnung (z.B. huemmkma@catensys.com)" style="background:var(--bg3);border:1px solid var(--border);color:var(--text);border-radius:5px;padding:5px 8px;font:inherit;width:220px">
+    <input id="accKeyInput" type="password" placeholder="API-Key (sk-ant-…)" autocomplete="off" style="background:var(--bg3);border:1px solid var(--border);color:var(--text);border-radius:5px;padding:5px 8px;font:inherit;width:260px">
+    <input id="accModelInput" placeholder="Modell (optional)" style="background:var(--bg3);border:1px solid var(--border);color:var(--text);border-radius:5px;padding:5px 8px;font:inherit;width:220px">
+    <button class="btn run" type="button" onclick="saveAccount()">Speichern</button>
+    <button class="btn no" type="button" onclick="toggleAccPanel(false)">Abbrechen</button>
+    <span class="dim" style="font-size:11px">Key wird nur serverseitig gespeichert.</span>
+  </div>
+  <!-- ── Login panel (G-282/G-283) ── -->
+  <div id="loginPanel" class="subpanel">
+    <input id="loginEmailInput" type="email" placeholder="Firmen-E-Mail" style="background:var(--bg3);border:1px solid var(--border);color:var(--text);border-radius:5px;padding:5px 8px;font:inherit;width:260px">
+    <button id="btnDirectLogin" class="btn run" type="button" style="display:none" onclick="directLogin()">✓ Anmelden</button>
+    <button id="btnRequestCode" class="btn run" type="button" onclick="requestLoginCode()">Code senden</button>
+    <input id="loginCodeInput" type="text" inputmode="numeric" maxlength="6" placeholder="6-stelliger Code" style="display:none;background:var(--bg3);border:1px solid var(--border);color:var(--text);border-radius:5px;padding:5px 8px;font:inherit;width:120px">
+    <button id="btnVerifyCode" class="btn run" type="button" style="display:none" onclick="verifyLoginCode()">Bestätigen</button>
+    <button class="btn no" type="button" onclick="toggleLoginPanel(false)">Abbrechen</button>
+    <span class="dim" id="loginHint" style="font-size:11px"></span>
+  </div>
+
+  <!-- ── Body (sidebar + console) ── -->
+  <div id="body">
+
+    <!-- ── LEFT SIDEBAR: Module Tree ── -->
+    <div id="sidebar">
+      <div id="sidebar-header">
+        <span class="sh-title">📦 Module</span>
+        <button id="btnNewModule" title="Neues Modul via Claude anlegen" onclick="newModulePrompt()">＋</button>
+        <button id="btnRefreshTree" title="Tree aktualisieren" onclick="loadLiveTree()">↻</button>
+        <button id="btnCollapseAll" title="Alle Ordner einklappen" onclick="collapseAll()">⊟</button>
+      </div>
+      <input id="tree-search" type="search" placeholder="Suchen…" oninput="filterTree(this.value)">
+      <div id="tree-scroll"></div>
+      <div id="sidebar-footer">
+        <span id="selCount">Nichts gewählt</span>
+        <button id="btnClearSel" title="Auswahl leeren" onclick="clearSelection()">✕</button>
+        <button id="btnAddContext" onclick="selectionToPrompt()" disabled>→ Kontext</button>
+      </div>
+    </div>
+
+    <!-- ── Sidebar toggle handle ── -->
+    <button id="sidebarToggle" title="Sidebar ein-/ausblenden" onclick="toggleSidebar()">◀</button>
+
+    <!-- ── MAIN CONSOLE ── -->
+    <div id="main">
+      <div id="out"></div>
+      <div id="attachBar"></div>
+      <div id="inbar">
+        <div id="input-wrap">
+          <button id="btnAttach" type="button" title="Datei anhängen (oder hierher ziehen / Strg+V)">+</button>
+          <textarea id="in" rows="1" autofocus spellcheck="false" placeholder="Auftrag an Claude · /help für Befehle · Datei per Drag &amp; Drop oder Strg+V"></textarea>
+          <button id="btnSend" type="button" title="Senden (Enter)">↑</button>
+        </div>
+        <input id="fileInput" type="file" multiple accept="*/*" style="display:none">
+        <div id="hint">Enter = senden · Shift+Enter = neue Zeile · ESC = abbrechen · ↑/↓ = Verlauf · Modul im Tree wählen → Kontext einfügen</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const ORC = location.origin;
+const _IS_LOCALHOST = ['localhost','127.0.0.1','::1'].includes(location.hostname);
+
+// ── Session & Auth ──
+let ccSession = sessionStorage.getItem('cc_session');
+if (!ccSession) { ccSession = 'cc_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2,10); try { sessionStorage.setItem('cc_session', ccSession); } catch(e) {} }
+const CC_HEADERS = {'X-CC-Session': ccSession};
+let ccLoginToken = (()=>{ try { return sessionStorage.getItem('cc_login_token') || ''; } catch(e) { return ''; } })();
+if (ccLoginToken) CC_HEADERS['X-CC-Login-Token'] = ccLoginToken;
+
+// ── Login panel ──
+function toggleLoginPanel(show){
+  document.getElementById('loginPanel').style.display = show ? 'flex' : 'none';
+  if (show){
+    if (_IS_LOCALHOST){
+      document.getElementById('btnDirectLogin').style.display = '';
+      document.getElementById('btnRequestCode').style.display = 'none';
+      const inp = document.getElementById('loginEmailInput');
+      if (!inp.value) inp.value = 'huemmkma@catensys.com';
+    }
+    document.getElementById('loginEmailInput').focus();
+  }
+}
+function logoutEmail(){
+  ccLoginToken = '';
+  delete CC_HEADERS['X-CC-Login-Token'];
+  try { sessionStorage.removeItem('cc_login_token'); } catch(e) {}
+  status();
+}
+async function directLogin(){
+  const email = document.getElementById('loginEmailInput').value.trim();
+  const hint = document.getElementById('loginHint');
+  if (!email){ hint.textContent='Bitte E-Mail eingeben.'; return; }
+  hint.textContent = 'Anmelden…';
+  try{
+    const r = await fetch(`${ORC}/claude_console/login/direct`, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({email})});
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.detail || r.status);
+    ccLoginToken = j.token;
+    try { sessionStorage.setItem('cc_login_token', ccLoginToken); } catch(e){}
+    CC_HEADERS['X-CC-Login-Token'] = ccLoginToken;
+    toggleLoginPanel(false);
+    document.getElementById('loginEmailInput').value='';
+    hint.textContent='';
+    line(`<span class="ok">✓ Angemeldet als ${esc(email)}.</span>`);
+    await status();
+  }catch(e){ hint.textContent = '✗ ' + e.message; }
+}
+async function requestLoginCode(){
+  const email = document.getElementById('loginEmailInput').value.trim();
+  const hint = document.getElementById('loginHint');
+  if (!email){ hint.textContent='Bitte E-Mail eingeben.'; return; }
+  hint.textContent = 'Code wird gesendet…';
+  try{
+    const r = await fetch(`${ORC}/claude_console/login/request_code`, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({email})});
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.detail || r.status);
+    hint.textContent = `Code an ${email} gesendet.`;
+    document.getElementById('loginCodeInput').style.display='';
+    document.getElementById('btnVerifyCode').style.display='';
+    document.getElementById('loginCodeInput').focus();
+  }catch(e){ hint.textContent = '✗ ' + e.message; }
+}
+async function verifyLoginCode(){
+  const email = document.getElementById('loginEmailInput').value.trim();
+  const code = document.getElementById('loginCodeInput').value.trim();
+  const hint = document.getElementById('loginHint');
+  try{
+    const r = await fetch(`${ORC}/claude_console/login/verify_code`, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({email, code})});
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.detail || r.status);
+    ccLoginToken = j.token;
+    try { sessionStorage.setItem('cc_login_token', ccLoginToken); } catch(e){}
+    CC_HEADERS['X-CC-Login-Token'] = ccLoginToken;
+    toggleLoginPanel(false);
+    document.getElementById('loginEmailInput').value='';
+    document.getElementById('loginCodeInput').value='';
+    document.getElementById('loginCodeInput').style.display='none';
+    document.getElementById('btnVerifyCode').style.display='none';
+    hint.textContent='';
+    line(`<span class="ok">✓ Angemeldet als ${esc(email)}.</span>`);
+    await status();
+  }catch(e){ hint.textContent = '✗ ' + e.message; }
+}
+document.getElementById('btnLogin').addEventListener('click', ()=>{
+  if (ccLoginToken) { if (confirm('Abmelden?')) logoutEmail(); return; }
+  toggleLoginPanel(true);
+});
+
+// ── Accounts ──
+let accounts = [];
+let activeAccount = (()=>{ try { return sessionStorage.getItem('cc_account') || 'primary'; } catch(e) { return 'primary'; } })();
+function renderAccSelect(){
+  const sel = document.getElementById('accSelect');
+  const opts = [{id:'primary', label:'Haupt-Zugang'}].concat(accounts);
+  sel.innerHTML = opts.map(a=>`<option value="${esc(String(a.id))}">${esc(a.label)}</option>`).join('');
+  if (!opts.some(a=>String(a.id)===String(activeAccount))) activeAccount = 'primary';
+  sel.value = String(activeAccount);
+  document.getElementById('btnDelAcc').style.display = (activeAccount!=='primary') ? '' : 'none';
+}
+document.getElementById('accSelect').addEventListener('change', e=>{
+  activeAccount = e.target.value;
+  try { sessionStorage.setItem('cc_account', activeAccount); } catch(err) {}
+  document.getElementById('btnDelAcc').style.display = (activeAccount!=='primary') ? '' : 'none';
+  const lbl = (accounts.find(a=>String(a.id)===String(activeAccount)) || {label:'Haupt-Zugang'}).label;
+  line(`<span class="dim">↳ Zugang: ${esc(lbl)}</span>`);
+});
+function toggleAccPanel(show){
+  document.getElementById('accPanel').style.display = show ? 'flex' : 'none';
+  if (show) document.getElementById('accLabelInput').focus();
+}
+document.getElementById('btnAddAcc').addEventListener('click', ()=>toggleAccPanel(true));
+async function saveAccount(){
+  const label = document.getElementById('accLabelInput').value.trim();
+  const key   = document.getElementById('accKeyInput').value.trim();
+  const mdl   = document.getElementById('accModelInput').value.trim();
+  if (!label || !key){ alert('Bezeichnung und API-Key sind erforderlich.'); return; }
+  try{
+    const r = await fetch(`${ORC}/claude_console/accounts`, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({label, api_key:key, model:mdl})});
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.detail||r.status);
+    document.getElementById('accLabelInput').value='';
+    document.getElementById('accKeyInput').value='';
+    document.getElementById('accModelInput').value='';
+    toggleAccPanel(false);
+    activeAccount = String(j.id);
+    try { sessionStorage.setItem('cc_account', activeAccount); } catch(e){}
+    await status();
+    line(`<span class="ok">✓ Zugang „${esc(label)}" gespeichert.</span>`);
+  }catch(e){ alert('Fehler: ' + e.message); }
+}
+async function deleteActiveAccount(){
+  if (activeAccount==='primary') return;
+  const acc = accounts.find(a=>String(a.id)===String(activeAccount));
+  if (!confirm(`Zugang „${acc?acc.label:activeAccount}" entfernen?`)) return;
+  try{
+    const r = await fetch(`${ORC}/claude_console/accounts/${activeAccount}`, {method:'DELETE'});
+    if (!r.ok) throw new Error('' + r.status);
+    activeAccount = 'primary';
+    try { sessionStorage.setItem('cc_account', 'primary'); } catch(e){}
+    await status();
+  }catch(e){ alert('Fehler: ' + e.message); }
+}
+document.getElementById('btnDelAcc').addEventListener('click', deleteActiveAccount);
+
+// ── Schnellstart-Buttons ─────────────────────────────────────────────────
+async function runBat(name, btn){
+  btn.classList.add('running'); btn.disabled=true;
+  const orig=btn.textContent;
+  btn.textContent='⏳ startet…';
+  try{
+    const r=await fetch(`${ORC}/claude_console/run_bat`,{method:'POST',headers:{'Content-Type':'application/json',...CC_HEADERS},body:JSON.stringify({bat:name})});
+    const j=await r.json();
+    if(!r.ok) throw new Error(j.detail||r.status);
+    line(`<span class="ok">✓ ${esc(j.bat)} gestartet</span>`);
+    btn.textContent='✓ gestartet';
+    setTimeout(()=>{ btn.textContent=orig; btn.disabled=false; btn.classList.remove('running'); },2500);
+  }catch(e){
+    line(`<span class="err">✗ ${esc(name)}: ${esc(e.message)}</span>`);
+    btn.textContent=orig; btn.disabled=false; btn.classList.remove('running');
+  }
+}
+document.getElementById('chipModel').addEventListener('change', function(){
+  model = this.value;
+  const label = this.options[this.selectedIndex]?.text || model;
+  line(`<span class="dim">↳ Modell gewechselt: ${esc(label)}</span>`);
+});
+document.getElementById('btnBatBridge').addEventListener('click', function(){ runBat('bridge', this); });
+document.getElementById('btnBatOrchestrator').addEventListener('click', function(){ runBat('orchestrator', this); });
+document.getElementById('btnBatCockpit').addEventListener('click', function(){ runBat('cockpit', this); });
+
+const out = document.getElementById('out'), inp = document.getElementById('in');
+
+// ── Console helpers ──
+function esc(s){ return String(s??'').replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function scroll(){ out.scrollTop = out.scrollHeight; }
+function line(html, cls){ const d=document.createElement('div'); d.className='line '+(cls||''); d.innerHTML=html; out.appendChild(d); scroll(); return d; }
+
+// ── Markdown ──
+function mdInline(s){
+  return s
+    .replace(/`([^`\n]+)`/g,'<code>$1</code>')
+    .replace(/\*\*([^*\n]+)\*\*/g,'<b>$1</b>')
+    .replace(/\*([^*\n]+)\*/g,'<em>$1</em>');
+}
+function md(text){
+  const s=String(text||'');
+  const segs=[]; const re=/```([\w+-]*)\n?([\s\S]*?)```/g; let last=0,m;
+  while((m=re.exec(s))!==null){
+    if(m.index>last) segs.push({t:'text',s:s.slice(last,m.index)});
+    segs.push({t:'code',lang:m[1],body:m[2].replace(/\n$/,'')});
+    last=m.index+m[0].length;
+  }
+  if(last<s.length) segs.push({t:'text',s:s.slice(last)});
+  return segs.map(seg=>{
+    if(seg.t==='code'){
+      const lbl=seg.lang?`<span class="code-lang">${esc(seg.lang)}</span>`:'';
+      return `<div class="code-wrap">${lbl}<pre><code>${esc(seg.body)}</code></pre></div>`;
+    }
+    const lines=seg.s.split('\n');
+    let html='',inUl=false,inOl=false;
+    function cl(){ if(inUl){html+='</ul>';inUl=false;} if(inOl){html+='</ol>';inOl=false;} }
+    for(let i=0;i<lines.length;i++){
+      const ln=lines[i];
+      const hm=ln.match(/^(#{1,3})\s+(.*)/);
+      if(hm){ cl(); html+=`<h${hm[1].length}>${mdInline(esc(hm[2]))}</h${hm[1].length}>`; continue; }
+      if(/^---+$/.test(ln.trim())){ cl(); html+='<hr>'; continue; }
+      const ulm=ln.match(/^[ \t]*[-*]\s+(.*)/);
+      if(ulm){ if(inOl){html+='</ol>';inOl=false;} if(!inUl){html+='<ul>';inUl=true;} html+=`<li>${mdInline(esc(ulm[1]))}</li>`; continue; }
+      const olm=ln.match(/^[ \t]*\d+\.\s+(.*)/);
+      if(olm){ if(inUl){html+='</ul>';inUl=false;} if(!inOl){html+='<ol>';inOl=true;} html+=`<li>${mdInline(esc(olm[1]))}</li>`; continue; }
+      cl();
+      if(!ln.trim()){ html+='<br>'; continue; }
+      html+=mdInline(esc(ln))+'<br>';
+    }
+    cl();
+    return html;
+  }).join('');
+}
+
+// ── Message renderers ──
+function appendUserMsg(text, attHtml){
+  const d=document.createElement('div'); d.className='msg-row usr line';
+  d.innerHTML=`<div class="msg-icon">👤</div><div class="msg-body"><div class="usr-bubble">${esc(text)}${attHtml||''}</div></div>`;
+  out.appendChild(d); scroll();
+}
+function appendAiMsg(html){
+  const d=document.createElement('div'); d.className='msg-row ai line';
+  d.innerHTML=`<div class="msg-icon">G</div><div class="msg-body">${html}</div>`;
+  out.appendChild(d); scroll(); return d;
+}
+
+// ── Status ──
+let model = '';
+function banner(){
+  line(`<span style="color:var(--purple);font-weight:700">Ghalming-Konsole</span> <span class="dim">— Programmierkonsole · Projekt sap-robots</span>`);
+  line(`<span class="dim">─────────────────────────────────────────────────────────</span>`);
+}
+async function status(){
+  const cl=document.getElementById('chipLogin');
+  const cm=document.getElementById('chipModel'); // <select>
+  try{
+    const r = await fetch(`${ORC}/claude_console/status`, {headers: CC_HEADERS});
+    if(!r.ok) throw new Error((await r.json().catch(()=>({}))).detail || r.status);
+    const s = await r.json();
+    accounts = s.accounts || []; renderAccSelect();
+    const btnLogin = document.getElementById('btnLogin');
+    if (s.login_email) { btnLogin.textContent = '🔑 ' + s.login_email + ' (abmelden)'; btnLogin.title = 'Klicken zum Abmelden'; }
+    else { btnLogin.textContent = '🔑 Anmelden'; btnLogin.title = _IS_LOCALHOST ? 'Direkt anmelden (localhost)' : 'Mit Firmen-E-Mail anmelden'; }
+    if(!model) model = s.model;
+    // Dropdown: passendes Option setzen, sonst freien Wert hinzufügen
+    if(model){ const opt=[...cm.options].find(o=>o.value===model); if(opt){ cm.value=model; } else { const o=new Option(model,model,true,true); cm.appendChild(o); cm.value=model; } }
+    if(s.api_key_set){
+      cl.textContent='✓ Angemeldet' + (s.login_email ? ' (' + s.login_email + ')' : ''); cl.className='chip ok';
+      line(`<span class="ok">✓ Angemeldet bei Claude</span> <span class="dim">(API-Key ${esc(s.key_hint)} · Modell ${esc(model)} · Projekt ${esc(s.root)}${s.login_email ? ' · als ' + esc(s.login_email) : ''})</span>`);
+    } else {
+      cl.textContent='✗ Kein API-Key'; cl.className='chip err';
+      line(`<span class="err">✗ Kein Claude-API-Key.</span> <span class="dim">Bitte unter KI-Konfiguration eintragen.</span>`);
+    }
+    return s;
+  }catch(e){
+    cl.textContent='✗ Keine Verbindung'; cl.className='chip err';
+    line(`<span class="err">✗ Konsole nicht erreichbar: ${esc(e.message)}</span>`);
+  }
+}
+
+// ════════════════════════════════════════════════════════════
+// G-290: MODULE TREE (linke Sidebar)
+// ════════════════════════════════════════════════════════════
+
+// Statische Basis-Struktur (wird bei loadLiveTree() ggf. durch Server-Daten ersetzt)
+const TREE_STATIC = [
+  { name:'orchestrator', type:'dir', desc:'FastAPI Port 8000', children:[
+    {name:'main.py', type:'py', desc:'Hauptserver', active:true},
+    {name:'claude_console.py', type:'py', desc:'Konsole-Backend'},
+    {name:'ai_rag.py', type:'py', desc:'RAG-Engine'},
+    {name:'ic_pricing.py', type:'py', desc:'Invoice-Pricing'},
+    {name:'migrations', type:'dir', desc:'Alembic', children:[]},
+    {name:'ai_skills', type:'dir', desc:'AI-Skills', children:[]},
+    {name:'orchestrator.db', type:'db', desc:'SQLite'},
+  ]},
+  { name:'worker', type:'dir', desc:'SAP-Bridge Port 8765', children:[
+    {name:'bridge.py', type:'py', desc:'GUI-Bridge', active:true},
+    {name:'handlers.py', type:'py', desc:'RFC-Handler', active:true},
+    {name:'worker.py', type:'py', desc:'Worker-Prozess'},
+    {name:'budget_engine.py', type:'py', desc:'Budget'},
+    {name:'voice_bot.py', type:'py', desc:'Voice'},
+    {name:'queue', type:'dir', desc:'Task Queue', children:[]},
+    {name:'gui_scripts', type:'dir', desc:'GUI-Scripts', children:[]},
+  ]},
+  { name:'cockpit', type:'dir', desc:'Web-UI Vanilla JS', children:[
+    {name:'startseite.html', type:'html', desc:'Dashboard', active:true},
+    {name:'cockpit.html', type:'html', desc:'Haupt-Cockpit'},
+    {name:'zinsen.html', type:'html', desc:'Zinsen/Stammdaten', active:true},
+    {name:'konsolidierung.html', type:'html', desc:'Konsolidierung', active:true},
+    {name:'payroll.html', type:'html', desc:'Lohnabrechnung'},
+    {name:'ifrs16.html', type:'html', desc:'IFRS16-Leasing'},
+    {name:'claude-console.html', type:'html', desc:'Diese Datei', active:true},
+    {name:'auth.js', type:'js', desc:'Authentifizierung'},
+    {name:'i18n.js', type:'js', desc:'Internationalisierung'},
+    {name:'cockpit-bar.js', type:'js', desc:'UI-Komponenten'},
+  ]},
+  { name:'docs', type:'dir', desc:'Dokumentation', children:[]},
+  { name:'data', type:'dir', desc:'Daten & Config', children:[]},
+  { name:'server-setup', type:'dir', desc:'Deployment', children:[]},
+];
+
+let _treeExpanded = {}; // path -> bool
+let _treeData = TREE_STATIC;
+// Selection: Set of file paths currently marked for context
+let _selected = new Set((()=>{ try { return JSON.parse(localStorage.getItem('cc_sel')||'[]'); } catch(e){ return []; } })());
+
+function _fileType(name){
+  if (name.endsWith('.py')) return 'py';
+  if (name.endsWith('.html')||name.endsWith('.htm')) return 'html';
+  if (name.endsWith('.js')) return 'js';
+  if (name.endsWith('.db')||name.endsWith('.sqlite')) return 'db';
+  if (name.endsWith('.bat')||name.endsWith('.ps1')||name.endsWith('.sh')) return 'bat';
+  return 'file';
+}
+function _fileIcon(type){
+  const m={py:'🐍',html:'🌐',js:'📜',db:'🗄️',bat:'⚙️',dir:'📁',file:'📄'};
+  return m[type]||'📄';
+}
+
+function _saveSelection(){
+  try { localStorage.setItem('cc_sel', JSON.stringify([..._selected])); } catch(e){}
+  _updateSelFooter();
+}
+function _updateSelFooter(){
+  const n = _selected.size;
+  const sc = document.getElementById('selCount');
+  const btn = document.getElementById('btnAddContext');
+  if (n === 0){ sc.textContent='Nichts gewählt'; sc.className=''; }
+  else { sc.textContent = n + ' Modul' + (n>1?'e':'') + ' gewählt'; sc.className='has'; }
+  btn.disabled = (n === 0);
+}
+function toggleSelect(path, el){
+  if (_selected.has(path)){
+    _selected.delete(path);
+    el.classList.remove('sel');
+  } else {
+    _selected.add(path);
+    el.classList.add('sel');
+  }
+  _saveSelection();
+}
+function clearSelection(){
+  _selected.clear();
+  document.querySelectorAll('#tree-scroll .tn.sel').forEach(e=>e.classList.remove('sel'));
+  _saveSelection();
+}
+function selectionToPrompt(){
+  if (!_selected.size) return;
+  const paths = [..._selected].sort().map(p=>'`'+p+'`').join(', ');
+  const inp = document.getElementById('in');
+  inp.value = (inp.value.trim() ? inp.value.trim()+'\n\n' : '') + 'Kontext-Dateien: ' + paths + '\n';
+  inp.focus(); autoGrow();
+}
+
+function buildTreeDOM(nodes, parentPath='', depth=0){
+  const frag = document.createDocumentFragment();
+  nodes.forEach(node=>{
+    const path = parentPath ? parentPath+'/'+node.name : node.name;
+    const isDir = node.type==='dir' || Array.isArray(node.children);
+    const type  = isDir ? 'dir' : _fileType(node.name);
+    const icon  = _fileIcon(type);
+    const expKey = path;
+    const expanded = _treeExpanded[expKey] !== false && depth < 1;
+
+    const row = document.createElement('div');
+    const isSel = !isDir && _selected.has(path);
+    row.className = `tn ${type}${isSel?' sel':''}`;
+    row.dataset.path = path;
+    row.dataset.search = node.name.toLowerCase();
+    // indent via padding, not margin, so left-border selection stripe aligns
+    row.style.paddingLeft = (isDir ? 6 : 8) + depth*14 + 'px';
+
+    const arrowHtml = isDir ? `<span class="arrow">▶</span>` : `<span class="arrow" style="visibility:hidden"></span>`;
+    row.innerHTML = `${arrowHtml}<span class="ico">${icon}</span><span class="nm" title="${esc(path)}">${esc(node.name)}</span>`;
+
+    if (isDir){
+      if (expanded) row.classList.add('expanded');
+      const childWrap = document.createElement('div');
+      childWrap.className = 'tn-children' + (expanded ? '' : ' closed');
+      childWrap.style.maxHeight = expanded ? '9999px' : '0';
+      if (node.children && node.children.length){
+        childWrap.appendChild(buildTreeDOM(node.children, path, depth+1));
+      }
+      row.addEventListener('click', e=>{
+        e.stopPropagation();
+        const open = row.classList.toggle('expanded');
+        _treeExpanded[expKey] = open;
+        if (open){ childWrap.classList.remove('closed'); childWrap.style.maxHeight='9999px'; }
+        else { childWrap.classList.add('closed'); childWrap.style.maxHeight='0'; }
+      });
+      frag.appendChild(row);
+      frag.appendChild(childWrap);
+    } else {
+      // Single click = toggle selection
+      row.addEventListener('click', e=>{ e.stopPropagation(); toggleSelect(path, row); });
+      frag.appendChild(row);
+    }
+  });
+  return frag;
+}
+
+function renderTree(){
+  const scroll = document.getElementById('tree-scroll');
+  scroll.innerHTML = '';
+  scroll.appendChild(buildTreeDOM(_treeData));
+  _updateSelFooter();
+}
+
+function filterTree(q){
+  q = q.toLowerCase().trim();
+  document.querySelectorAll('#tree-scroll .tn').forEach(el=>{
+    if (!el.dataset.search) return;
+    el.style.display = (!q || el.dataset.search.includes(q)) ? '' : 'none';
+  });
+}
+
+function collapseAll(){
+  document.querySelectorAll('#tree-scroll .tn.dir').forEach(el=>{
+    el.classList.remove('expanded');
+    _treeExpanded[el.dataset.path] = false;
+  });
+  document.querySelectorAll('#tree-scroll .tn-children').forEach(el=>{
+    el.classList.add('closed'); el.style.maxHeight='0';
+  });
+}
+
+function newModulePrompt(){
+  inp.value = 'Erstelle ein neues Modul für ';
+  inp.focus();
+  autoGrow();
+}
+
+// ── Sidebar collapse ──
+let _sidebarOpen = (()=>{ try { return localStorage.getItem('cc_sidebar') !== '0'; } catch(e){ return true; } })();
+function toggleSidebar(force){
+  _sidebarOpen = (force !== undefined) ? force : !_sidebarOpen;
+  const sb = document.getElementById('sidebar');
+  const btn = document.getElementById('sidebarToggle');
+  if (_sidebarOpen){
+    sb.classList.remove('collapsed');
+    btn.textContent = '◀';
+    btn.style.left = 'calc(var(--sidebar-w) - 1px)';
+  } else {
+    sb.classList.add('collapsed');
+    btn.textContent = '▶';
+    btn.style.left = '0';
+  }
+  try { localStorage.setItem('cc_sidebar', _sidebarOpen ? '1' : '0'); } catch(e){}
+}
+
+// ── Live tree loading (fetches project file list via /files endpoint if available) ──
+async function loadLiveTree(){
+  try {
+    // Try to get live file list from server (if endpoint exists)
+    const r = await fetch(`${ORC}/claude_console/files`, {headers: CC_HEADERS});
+    if (!r.ok) throw new Error('no files endpoint');
+    const j = await r.json();
+    if (j.tree) {
+      /* Merge: statische Einträge beibehalten, Server-Einträge ergänzen */
+      const staticNames = new Set(TREE_STATIC.map(n=>n.name.toLowerCase()));
+      const extra = j.tree.filter(n=>!staticNames.has((n.name||'').toLowerCase()));
+      _treeData = [...TREE_STATIC, ...extra];
+      renderTree();
+    }
+  } catch(e) {
+    // Fall back to static tree — that's fine
+    renderTree();
+  }
+}
+
+// ════════════════════════════════════════════════════════════
+// Attachments (G-279)
+// ════════════════════════════════════════════════════════════
+let attachments = [];
+const MAX_FILE_MB = 15;
+const TEXT_EXT = ['.txt','.md','.csv','.tsv','.json','.jsonl','.log','.py','.html','.htm','.js','.ts','.jsx','.tsx','.css','.xml','.yml','.yaml','.toml','.ini','.cfg','.sql','.bat','.sh','.ps1','.r','.go','.java','.c','.cpp','.h'];
+const EXCEL_EXT  = ['.xlsx','.xls','.xlsm','.xlsb','.ods'];
+const OFFICE_EXT = ['.docx','.doc','.pptx','.ppt','.odt','.odp'];
+// Lazy-load SheetJS for Excel → CSV conversion
+async function _loadSheetJS(){
+  if(window.XLSX) return;
+  await new Promise((res,rej)=>{ const s=document.createElement('script'); s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'; s.onload=res; s.onerror=rej; document.head.appendChild(s); });
+}
+const MAX_EXCEL_CHARS = 20_000; // ~5.000 Token → sicher für alle Modelle
+async function readExcelAsText(file){
+  await _loadSheetJS();
+  const ab = await file.arrayBuffer();
+  const wb = window.XLSX.read(ab,{type:'array'});
+  let out = ''; let truncated = false;
+  for(const sn of wb.SheetNames){
+    if(out.length >= MAX_EXCEL_CHARS){ truncated=true; break; }
+    const ws = wb.Sheets[sn];
+    if(!ws['!ref']){ out += `=== Blatt: ${sn} (leer) ===\n`; continue; }
+    const range = window.XLSX.utils.decode_range(ws['!ref']);
+    let sheetText = '';
+    for(let r=range.s.r; r<=range.e.r; r++){
+      const cols=[];
+      for(let c=range.s.c; c<=range.e.c; c++){
+        const cell=ws[window.XLSX.utils.encode_cell({r,c})];
+        cols.push(cell ? String(cell.v??'') : '');
+      }
+      sheetText += cols.join(';')+'\n';
+      if(out.length + sheetText.length >= MAX_EXCEL_CHARS){
+        truncated=true;
+        out += `=== Blatt: ${sn} (Zeilen 1–${r+1} von ${range.e.r+1}, gekürzt) ===\n` + sheetText;
+        break;
+      }
+    }
+    if(!truncated) out += `=== Blatt: ${sn} (${range.e.r+1} Zeilen) ===\n` + sheetText;
+  }
+  if(truncated) out += '\n[⚠ Inhalt auf ~400.000 Zeichen gekürzt – bei Bedarf nur relevante Blätter exportieren]';
+  return out;
+}
+function renderAttachBar(){
+  const bar = document.getElementById('attachBar');
+  bar.innerHTML = attachments.map((a,i)=>{
+    const icon = a.kind==='image' ? `<img src="data:${a.mediaType};base64,${a.data}">`
+               : a.kind==='document' ? `<span class="ic">📄</span>` : `<span class="ic">📝</span>`;
+    return `<span class="attach-chip">${icon}<span>${esc(a.name)}</span><span class="x" onclick="removeAttachment(${i})" title="Entfernen">✕</span></span>`;
+  }).join('');
+}
+function removeAttachment(i){ attachments.splice(i,1); renderAttachBar(); }
+function readFileAsDataURL(file){ return new Promise((res,rej)=>{ const r=new FileReader(); r.onload=()=>res(r.result); r.onerror=()=>rej(new Error('Lesefehler')); r.readAsDataURL(file); }); }
+function readFileAsText(file){ return new Promise((res,rej)=>{ const r=new FileReader(); r.onload=()=>res(r.result); r.onerror=()=>rej(new Error('Lesefehler')); r.readAsText(file); }); }
+async function addFile(file){
+  if (!file) return;
+  if (file.size > MAX_FILE_MB*1024*1024){ line(`<span class="err">✗ ${esc(file.name)}: zu groß.</span>`); return; }
+  const lname = (file.name||'anhang').toLowerCase();
+  try{
+    if ((file.type||'').startsWith('image/')){
+      const durl = await readFileAsDataURL(file);
+      attachments.push({name:file.name||'screenshot.png', mediaType:file.type||'image/png', data:durl.split(',')[1], kind:'image'});
+    } else if ((file.type||'')==='application/pdf' || lname.endsWith('.pdf')){
+      const durl = await readFileAsDataURL(file);
+      attachments.push({name:file.name, mediaType:'application/pdf', data:durl.split(',')[1], kind:'document'});
+    } else if (EXCEL_EXT.some(ext=>lname.endsWith(ext))){
+      /* Excel / ODS → SheetJS → CSV-Text (Claude-API akzeptiert kein Excel als Dokument) */
+      line(`<span class="dim">⏳ ${esc(file.name)}: wird in Text umgewandelt…</span>`);
+      const text = await readExcelAsText(file);
+      const zeilen = text.split('\n').length;
+      const gekuerzt = text.includes('[⚠ Inhalt auf');
+      line(`<span class="dim">✓ ${esc(file.name)}: ${zeilen.toLocaleString('de-DE')} Zeilen${gekuerzt?' (gekürzt auf ~20.000 Zeichen – bei Bedarf nur relevante Blätter exportieren)':''} → wird an Claude gesendet</span>`);
+      attachments.push({name:file.name, kind:'text', text});
+    } else if (OFFICE_EXT.some(ext=>lname.endsWith(ext))){
+      /* Word/PPT: Claude-API akzeptiert nur PDF → Hinweis */
+      line(`<span class="err">✗ ${esc(file.name)}: Word/PowerPoint wird nicht direkt unterstützt. Bitte als PDF exportieren (Datei → Speichern unter → PDF) und dann anhängen.</span>`);
+      return;
+    } else if (TEXT_EXT.some(ext=>lname.endsWith(ext)) || (file.type||'').startsWith('text/')){
+      attachments.push({name:file.name, kind:'text', text: await readFileAsText(file)});
+    } else {
+      /* Unbekannter Typ: als Text-Fallback versuchen */
+      try{ attachments.push({name:file.name, kind:'text', text: await readFileAsText(file)}); }
+      catch{ line(`<span class="err">✗ ${esc(file.name)}: Datei-Typ nicht lesbar. Bitte als PDF oder Text-Datei exportieren.</span>`); return; }
+    }
+    renderAttachBar();
+  } catch(e){ line(`<span class="err">✗ ${esc(file.name)}: ${esc(e.message)}</span>`); }
+}
+['dragenter','dragover'].forEach(ev=>document.getElementById('inbar').addEventListener(ev, e=>{ e.preventDefault(); document.getElementById('inbar').classList.add('dragover'); }));
+['dragleave','drop'].forEach(ev=>document.getElementById('inbar').addEventListener(ev, e=>{ e.preventDefault(); document.getElementById('inbar').classList.remove('dragover'); }));
+document.getElementById('inbar').addEventListener('drop', e=>{ Array.from(e.dataTransfer?.files||[]).forEach(addFile); });
+inp.addEventListener('paste', e=>{ const fi=Array.from(e.clipboardData?.items||[]).filter(it=>it.kind==='file'); if(!fi.length) return; e.preventDefault(); fi.forEach(it=>{ const f=it.getAsFile(); if(f) addFile(f); }); });
+document.getElementById('btnAttach').addEventListener('click', ()=>document.getElementById('fileInput').click());
+document.getElementById('fileInput').addEventListener('change', e=>{ Array.from(e.target.files||[]).forEach(addFile); e.target.value=''; });
+
+// ════════════════════════════════════════════════════════════
+// Proposals
+// ════════════════════════════════════════════════════════════
+let messages = [], pendingNotes = [], busy = false, totalTok = 0, _abortCtrl = null;
+let hist = [], histPos = -1;
+try { hist = JSON.parse(sessionStorage.getItem('cc_hist') || '[]'); } catch(e) {}
+
+// ── Auto-Ausführen ───────────────────────────────────────────────────────
+let _autoExec = (()=>{ try{ return localStorage.getItem('cc_autoexec')==='1'; }catch(e){ return false; } })();
+function _applyAutoExecUI(){
+  const btn=document.getElementById('btnAutoExec');
+  if(!btn) return;
+  if(_autoExec){
+    btn.textContent='⚡ Auto-Ausführen: EIN';
+    btn.style.color='var(--green)'; btn.style.borderColor='var(--green)';
+  } else {
+    btn.textContent='⚡ Auto-Ausführen: AUS';
+    btn.style.color=''; btn.style.borderColor='';
+  }
+}
+// Initialisierung: standardmäßig EIN beim ersten Start
+if(localStorage.getItem('cc_autoexec')===null){ _autoExec=true; try{ localStorage.setItem('cc_autoexec','1'); }catch(e){} }
+_applyAutoExecUI();
+document.getElementById('btnAutoExec').addEventListener('click', function(){
+  _autoExec = !_autoExec;
+  try{ localStorage.setItem('cc_autoexec', _autoExec?'1':'0'); }catch(e){}
+  _applyAutoExecUI();
+  line(_autoExec
+    ? '<span class="ok">⚡ Auto-Ausführen EIN – Vorschläge werden sofort ausgeführt.</span>'
+    : '<span class="dim">⚡ Auto-Ausführen AUS – Vorschläge müssen manuell bestätigt werden.</span>');
+});
+function renderProposal(p){
+  const box=document.createElement('div'); box.className='prop'; box.id='prop_'+p.id;
+  let body='';
+  if(p.type==='edit'){
+    const o=(p.old_str||'').split('\n'), n=(p.new_str||'').split('\n');
+    body = (p.old_str ? o.map(l=>`<div class="minus">- ${esc(l)}</div>`).join('') : '<div class="dim">(neue Datei)</div>') + n.map(l=>`<div class="plus">+ ${esc(l)}</div>`).join('');
+  } else {
+    body = `<div class="dim">cwd: ${esc(p.cwd)}</div><div class="cmd">&gt; ${esc(p.command)}</div>`;
+  }
+  box.innerHTML = `<div class="h"><span class="t">#${p.id} ${p.type==='edit'?'Dateiänderung '+esc(p.path):'Befehl'}</span>
+    <span class="d">${esc(p.description||'')}</span>
+    <button class="btn run" id="run_${p.id}" onclick="applyProp('${p.id}',this)">▶ Ausführen</button>
+    <button class="btn no" onclick="rejectProp('${p.id}',this)">✕ Verwerfen</button></div>
+    <div class="body">${body}</div>`;
+  out.appendChild(box); scroll();
+  if(_autoExec){
+    const runBtn = document.getElementById('run_'+p.id);
+    if(runBtn) setTimeout(()=>{ if(runBtn && !runBtn.disabled) applyProp(p.id, runBtn); }, 300);
+  }
+}
+async function applyProp(id, btn){
+  const box=document.getElementById('prop_'+id);
+  box.querySelectorAll('button').forEach(b=>b.disabled=true);
+  const res=document.createElement('div'); res.className='res dim'; res.textContent='⏳ wird ausgeführt…'; box.appendChild(res); scroll();
+  try{
+    const r=await fetch(`${ORC}/claude_console/apply/${id}`,{method:'POST', headers: CC_HEADERS});
+    const j=await r.json();
+    if(!r.ok) throw new Error(j.detail||r.status);
+    res.className='res '+(j.ok?'ok':'err'); res.textContent=(j.ok?'✓ ':'✗ ')+j.result;
+    pendingNotes.push(`[Konsole] Vorschlag #${id} wurde AUSGEFÜHRT. Ergebnis:\n${String(j.result).slice(0,6000)}`);
+    // Update tree after file edit
+    if (j.ok) setTimeout(()=>loadLiveTree(), 800);
+  }catch(e){
+    res.className='res err'; res.textContent='✗ '+e.message;
+    pendingNotes.push(`[Konsole] Vorschlag #${id} ist FEHLGESCHLAGEN: ${e.message}`);
+  }
+  scroll();
+}
+async function rejectProp(id){
+  const box=document.getElementById('prop_'+id);
+  box.querySelectorAll('button').forEach(b=>b.disabled=true);
+  await fetch(`${ORC}/claude_console/reject/${id}`,{method:'POST', headers: CC_HEADERS}).catch(()=>{});
+  const res=document.createElement('div'); res.className='res dim'; res.textContent='✕ verworfen'; box.appendChild(res);
+  pendingNotes.push(`[Konsole] Vorschlag #${id} wurde VERWORFEN.`);
+  scroll();
+}
+
+// ════════════════════════════════════════════════════════════
+// Chat
+// ════════════════════════════════════════════════════════════
+async function send(text){
+  const attLabel = attachments.length ? ' ' + attachments.map(a=>`📎${esc(a.name)}`).join(' ') : '';
+  appendUserMsg(text, attLabel);
+  const textContent = (pendingNotes.length ? pendingNotes.join('\n\n')+'\n\n' : '') + text;
+  pendingNotes = [];
+  let content;
+  if (attachments.length){
+    content = [];
+    attachments.forEach(a=>{
+      if (a.kind==='image') content.push({type:'image', source:{type:'base64', media_type:a.mediaType, data:a.data}});
+      else if (a.kind==='document') content.push({type:'document', source:{type:'base64', media_type:a.mediaType, data:a.data}});
+      else content.push({type:'text', text:`--- Datei: ${a.name} ---\n${a.text}\n--- Ende ${a.name} ---`});
+    });
+    content.push({type:'text', text: textContent || '(siehe angehängte Datei(en))'});
+  } else { content = textContent; }
+  attachments = []; renderAttachBar();
+  messages.push({role:'user', content});
+  _abortCtrl = new AbortController();
+  busy=true; inp.disabled=true; document.getElementById('btnSend').disabled=true;
+  const frames='⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'; let f=0; const t0=Date.now();
+  const sp=line('','spin');
+  // Echtzeit-Fortschritt: Backend alle 800ms abfragen
+  let lastTool='';
+  async function _pollProgress(){
+    if(!busy) return;
+    try{
+      const p=await fetch(`${ORC}/claude_console/progress`,{headers:{...CC_HEADERS}}).then(r=>r.json());
+      if(p.status==='running'){
+        const tool=p.tool||''; const arg=p.arg||'';
+        const badge=`<span style="background:var(--purple);color:#fff;border-radius:4px;padding:1px 5px;font-size:11px">${esc(tool)}</span>`;
+        const argTxt=arg?` <span class="dim">${esc(arg)}</span>`:'';
+        sp.innerHTML=`${frames[f++%frames.length]} Runde ${p.round}/${p.total} · ${badge}${argTxt} <span class="dim">· ESC = abbrechen</span>`;
+        if(tool!==lastTool && tool && tool!=='Claude denkt…'){ lastTool=tool; }
+      } else {
+        sp.innerHTML=`${frames[f++%frames.length]} Claude arbeitet… ${Math.round((Date.now()-t0)/1000)} s <span class="dim">· ESC = abbrechen</span>`;
+      }
+    }catch(e){ sp.textContent=`${frames[f++%frames.length]} Claude arbeitet… ${Math.round((Date.now()-t0)/1000)} s`; }
+    if(busy) setTimeout(_pollProgress, 800);
+  }
+  const iv=setInterval(()=>{ if(!sp.innerHTML.includes('Runde')) sp.textContent=`${frames[f++%frames.length]} Claude arbeitet… ${Math.round((Date.now()-t0)/1000)} s  · ESC = abbrechen`; },200);
+  setTimeout(_pollProgress, 500);
+  try{
+    const r=await fetch(`${ORC}/claude_console/chat`,{method:'POST',headers:{'Content-Type':'application/json', ...CC_HEADERS},
+      body:JSON.stringify({messages, model, account_id: activeAccount}), signal: _abortCtrl.signal});
+    const j=await r.json();
+    if(!r.ok) throw new Error(j.detail||r.status);
+    messages=j.messages; sp.remove();
+    (j.tool_log||[]).forEach(t=>line(`  › <span class="n">${esc(t.tool)}</span> ${esc(t.arg)}`,'tool'+(t.ok?'':' bad')));
+    if(j.reply) appendAiMsg(md(j.reply));
+    (j.proposals||[]).forEach(renderProposal);
+    totalTok += (j.usage?.input_tokens||0)+(j.usage?.output_tokens||0);
+    document.getElementById('chipTok').textContent = totalTok.toLocaleString('de-DE')+' Token';
+  }catch(e){
+    sp.remove();
+    if(e.name==='AbortError'){ messages.pop(); line('<span class="dim">⊘ Abgebrochen</span>'); }
+    else { messages.pop(); line(`✗ ${esc(e.message)}`,'err'); }
+  }
+  clearInterval(iv); _abortCtrl=null; busy=false; inp.disabled=false; inp.focus(); document.getElementById('btnSend').disabled=false;
+}
+
+function help(){
+  line(`<span class="dim">Befehle:
+  /help            diese Hilfe
+  /clear  cls      Konsole leeren (wie PowerShell CLS)
+  /status          Anmeldung prüfen
+  /model [id]      Modell anzeigen/ändern
+  /pending         offene Vorschläge
+  /tree            Sidebar ein-/ausblenden
+Tastenkürzel:
+  Enter            Nachricht senden
+  Shift+Enter      neue Zeile
+  ESC              laufende Anfrage abbrechen
+  ↑/↓              Verlauf navigieren
+Datei aus Module-Tree wählen → Pfad wird in Eingabe eingefügt.</span>`);
+}
+
+async function handle(raw){
+  const text=raw.trim(); if(!text && !attachments.length) return;
+  hist.push(text); hist=hist.slice(-200); histPos=-1;
+  try{ sessionStorage.setItem('cc_hist', JSON.stringify(hist)); }catch(e){}
+  if(text.startsWith('/')){
+    const [cmd,...args]=text.split(/\s+/);
+    appendUserMsg(text, '');
+    if(cmd==='/help') return help();
+    if(cmd==='/clear'||cmd==='cls'||cmd==='/cls'){ out.innerHTML=''; messages=[]; pendingNotes=[]; banner(); return line('<span class="dim">Konsole geleert.</span>'); }
+    if(cmd==='/status') return status();
+    if(cmd==='/model'){ if(args[0]){ model=args[0]; const cm2=document.getElementById('chipModel'); const opt=[...cm2.options].find(o=>o.value===model); if(!opt){ cm2.appendChild(new Option(model,model)); } cm2.value=model; } return line(`<span class="dim">Modell: ${esc(model)}</span>`); }
+    if(cmd==='/tree'){ toggleSidebar(); return; }
+    if(cmd==='/pending'){
+      const s=await fetch(`${ORC}/claude_console/status`, {headers: CC_HEADERS}).then(r=>r.json()).catch(()=>({pending:[]}));
+      if(!s.pending?.length) return line('<span class="dim">Keine offenen Vorschläge.</span>');
+      return s.pending.forEach(renderProposal);
+    }
+    return line(`<span class="err">Unbekannter Befehl ${esc(cmd)}</span> – /help`);
+  }
+  await send(text);
+}
+
+document.getElementById('btnSend').addEventListener('click', ()=>{ if(busy) return; const v=inp.value; inp.value=''; autoGrow(); handle(v); });
+inp.addEventListener('keydown', e=>{
+  if(e.key==='Enter' && !e.shiftKey){ e.preventDefault(); if(busy) return; const v=inp.value; inp.value=''; autoGrow(); handle(v); }
+  else if(e.key==='Escape'){ if(busy && _abortCtrl){ _abortCtrl.abort(); } }
+  else if(e.key==='ArrowUp' && !inp.value.includes('\n') && hist.length){ e.preventDefault(); histPos = histPos<0 ? hist.length-1 : Math.max(0,histPos-1); inp.value=hist[histPos]; }
+  else if(e.key==='ArrowDown' && histPos>=0){ e.preventDefault(); histPos++; if(histPos>=hist.length){ histPos=-1; inp.value=''; } else inp.value=hist[histPos]; }
+});
+document.addEventListener('keydown', e=>{ if(e.key==='Escape' && busy && _abortCtrl){ _abortCtrl.abort(); } });
+function autoGrow(){ inp.style.height='auto'; inp.style.height=Math.min(220,inp.scrollHeight)+'px'; }
+inp.addEventListener('input', autoGrow);
+document.getElementById('out').addEventListener('click', ()=>{ if(!getSelection().toString()) inp.focus(); });
+
+// ── User / Prompt ──
+const user = (window.AUTH && AUTH.user) || (()=>{ try { return JSON.parse(localStorage.getItem('yconn_user')||sessionStorage.getItem('yconn_user')); } catch(e){ return null; } })();
+const uname = (user && (user.sap_username || user.username || user.name)) || 'user';
+const _promptEl = document.getElementById('prompt'); if(_promptEl) _promptEl.textContent = `${uname}@yconn:~/sap-robots$`;
+if (window.AUTH && AUTH.requireRole) { try { AUTH.requireRole(['Admin','System']); } catch(e) {} }
+
+// ── Init ──
+toggleSidebar(_sidebarOpen); // restore from localStorage
+renderTree();                  // render static tree immediately
+banner();
+status().then(()=>{
+  line('<span class="dim">Tippe /help für Befehle oder Datei aus Module-Tree wählen.</span>');
+  loadLiveTree(); // try live refresh in background
+});
+</script>
+</body>
+</html>

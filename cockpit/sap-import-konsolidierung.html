@@ -1,0 +1,511 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<script>
+if(location.protocol==='file:'){
+  var _fn=(location.pathname.split('/').pop()||location.pathname.split('\\').pop());
+  location.replace('http://localhost:8000/cockpit/'+_fn+location.search+location.hash);
+}
+</script>
+<!-- G-244 (03.12.2026): Dedizierte SAP-Import-Seite für IC-Konsolidierungsdaten -->
+<!-- Ermöglicht nur hier: Import von BSEG/BKPF-Daten, Speicherung in DB mit History-Protokoll -->
+<title>YCONN | SAP-Import Konsolidierung</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--navy:#17365D;--blue:#2F75B5;--teal:#4f46e5;--teal-l:#6366f1;
+      --bg:#F4F7FB;--white:#fff;--line:#D9E2F0;--muted:#6B7A99;
+      --ok:#1E7E34;--err:#C0392B;--warn:#856404;}
+html,body{height:100%;font-family:"Segoe UI",Arial,sans-serif;font-size:14px;background:var(--bg);}
+.sidebar{width:250px;background:linear-gradient(180deg,#17365D 0%,#204C78 100%);color:white;
+  padding:22px 16px;position:fixed;inset:0 auto 0 0;overflow-y:auto;z-index:100;}
+.brand{font-weight:800;font-size:27px;letter-spacing:1px;padding:4px 10px 22px;
+  border-bottom:1px solid rgba(255,255,255,.16);color:#fff;}
+.brand span{color:#7FD7D7;}
+.nav{margin-top:22px;}
+.nav a{display:flex;align-items:center;gap:11px;padding:12px 13px;margin:5px 0;
+  color:#E8F0F8;text-decoration:none;border-radius:9px;font-size:14px;font-weight:500;transition:.15s;}
+.nav a:hover:not(.active){background:rgba(255,255,255,.10);color:#fff;}
+.nav a.active{background:#fff;color:var(--navy);font-weight:700;}
+.nav-grp{display:block;font-size:10px;text-transform:uppercase;color:rgba(255,255,255,.45);
+  padding:10px 13px 3px;letter-spacing:.5px;}
+.content{margin-left:250px;padding:24px 28px;min-height:100vh;}
+.page-header{margin-bottom:20px;}
+.page-header h1{font-size:22px;color:var(--navy);font-weight:800;}
+.page-header p{color:var(--muted);font-size:13px;margin-top:3px;}
+#status-bar{padding:10px 16px;border-radius:8px;font-size:13px;margin-bottom:18px;
+  display:none;font-weight:500;}
+#status-bar.success{background:#E6F4EA;color:var(--ok);}
+#status-bar.error{background:#FDECEA;color:var(--err);}
+#status-bar.info{background:#EEF0FF;color:var(--teal);}
+.panel{background:var(--white);border:1px solid var(--line);border-radius:12px;margin-bottom:20px;}
+.panel-head{padding:14px 20px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;}
+.panel-head h2{font-size:14px;color:var(--navy);font-weight:700;}
+.panel-body{padding:20px;}
+.btn{padding:8px 18px;border-radius:7px;border:1px solid var(--line);font-size:13px;
+  font-weight:600;cursor:pointer;font-family:inherit;transition:.15s;}
+.btn.primary{background:var(--teal);color:#fff;border-color:var(--teal);}
+.btn.primary:hover{background:var(--teal-l);}
+.btn.secondary{background:#fff;color:var(--navy);}
+.btn.secondary:hover{background:#F0F5FA;}
+.btn.xs{padding:4px 10px;font-size:12px;}
+.btn:disabled{opacity:.55;cursor:not-allowed;}
+.tbl-wrap{overflow-x:auto;}
+table{width:100%;border-collapse:collapse;font-size:12px;}
+th{padding:8px 10px;text-align:left;background:#EFEEFC;color:var(--navy);font-size:11px;
+  font-weight:700;text-transform:uppercase;letter-spacing:.04em;border-bottom:2px solid var(--line);
+  white-space:nowrap;}
+td{padding:7px 10px;border-bottom:1px solid #F0F4F8;color:#333;vertical-align:middle;}
+tr:hover td{background:#F8F8FE;}
+td.num{text-align:right;font-variant-numeric:tabular-nums;}
+tr.mismatch td{background:#FDECEA;}
+tr.mismatch:hover td{background:#FADBD8;}
+.badge{display:inline-block;padding:2px 9px;border-radius:99px;font-size:11px;font-weight:600;white-space:nowrap;}
+.badge.ok{background:#E6F4EA;color:var(--ok);}
+.badge.warn{background:#FFF3CD;color:var(--warn);}
+.badge.err{background:#FDECEA;color:var(--err);}
+.badge.muted{background:#EEF1F6;color:var(--muted);}
+.kpi-row{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:20px;}
+.kpi{background:var(--white);border:1px solid var(--line);border-radius:10px;padding:14px 20px;flex:1;min-width:160px;}
+.kpi-label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin-bottom:4px;}
+.kpi-value{font-size:22px;font-weight:800;color:var(--navy);}
+.kpi-value.err{color:var(--err);}
+.kpi-sub{font-size:11px;color:var(--muted);margin-top:2px;}
+.spin{display:inline-block;width:16px;height:16px;border:2px solid rgba(79,70,229,.2);
+  border-top-color:var(--teal);border-radius:50%;animation:spin .7s linear infinite;vertical-align:middle;}
+@keyframes spin{to{transform:rotate(360deg)}}
+.field-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:14px 20px;align-items:end;}
+.field{font-size:12px;}
+.field label{display:block;font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;margin-bottom:4px;}
+.field input,.field select{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:7px;font-size:13px;font-family:inherit;}
+.field input:focus,.field select:focus{outline:none;border-color:var(--teal-l);}
+.info-box{margin:0 0 16px;padding:12px 14px;border-radius:8px;font-size:12px;background:#F6F6FE;color:var(--navy);
+  display:flex;align-items:flex-start;gap:10px;flex-wrap:wrap;}
+.info-box b{color:var(--teal);}
+.info-box.warn{background:#FFF8E6;color:var(--warn);}
+.action-cell{font-size:11px;white-space:nowrap;}
+.action-cell a{color:var(--teal);cursor:pointer;text-decoration:none;margin-right:12px;}
+.action-cell a:hover{text-decoration:underline;}
+</style>
+</head>
+<body>
+
+<aside class="sidebar">
+  <div class="brand">Y<span>CONN</span></div>
+  <div class="nav">
+    <a href="startseite.html">← Startseite</a>
+    <div class="nav-grp">IC Reconciliation</div>
+    <a href="konsolidierung.html">🧮 Schuldkonsolidierung (Loan)</a>
+    <a href="konsolidierung.html?cat=WorkingCapital">📦 Working-Kapital</a>
+    <a href="konsolidierung.html?cat=AEKO">📊 AEK-Konsolidierung</a>
+    <div class="nav-grp" style="margin-top:16px;">Import</div>
+    <a class="active" href="sap-import-konsolidierung.html">📥 SAP-Import (Konsolidierung)</a>
+  </div>
+</aside>
+
+<div class="content">
+  <div class="page-header">
+    <h1>📥 SAP-Import · IC-Konsolidierungsdaten</h1>
+    <p>BSEG/BKPF-Daten live aus SAP · Speicherung in YCONN-Datenbank mit vollständiger Historie</p>
+  </div>
+
+  <div id="status-bar"></div>
+
+  <div class="info-box warn">
+    ⚠️ <div>
+      <b>Berechtigung erforderlich:</b> Diese Seite ist <b>nur zur Dateneingabe</b> in die YCONN-Datenbank
+      vorhanden. Die Live-Abgleiche ohne Speicherung erfolgen unter <b>🧮 Schuldkonsolidierung</b>. VV6 ist gemäß
+      Regel Z-6 ausgeschlossen.
+    </div>
+  </div>
+
+  <!-- ═══════════════════ IMPORT-FORMULAR ═══════════════════ -->
+  <div class="panel">
+    <div class="panel-head">
+      <h2>📥 SAP-Daten importieren und speichern</h2>
+    </div>
+    <div class="panel-body">
+      <div class="info-box" style="margin-bottom:16px;">
+        ℹ️ <div>Die SAP-Daten (BSEG/BKPF – alle IC-Konten, New GL) werden live per RFC gezogen
+        und <b>dauerhaft in der orchestrator.db gespeichert</b>. Jeder Import erzeugt einen
+        neuen History-Eintrag mit Zeitstempel, Benutzer und Importparametern.
+        </div>
+      </div>
+      <div class="field-grid">
+        <div class="field">
+          <label>Geschäftsjahr</label>
+          <input type="text" id="f-gjahr" placeholder="z. B. 2026">
+        </div>
+        <div class="field">
+          <label>Periode bis (kumulativ)</label>
+          <select id="f-period-bis"></select>
+        </div>
+        <div class="field">
+          <label>Buchungskreis-Filter (optional)</label>
+          <input type="text" id="f-comp-codes" placeholder="z. B. 0060,0095 (leer = alle)">
+        </div>
+        <div class="field">
+          <label>Import-Label (optional)</label>
+          <input type="text" id="f-label" placeholder='z. B. "Nov 2026 – Ref"'>
+        </div>
+        <div class="field" style="align-self:end">
+          <button class="btn primary" id="btn-import" onclick="startImport()" style="width:100%">
+            ↻ Import starten &amp; speichern
+          </button>
+        </div>
+      </div>
+      <div id="progress-info" style="display:none;margin-top:14px;font-size:12px;color:var(--muted)">
+        <span class="spin"></span> SAP-Daten werden gezogen und gespeichert – bitte warten…
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════ IMPORT-ERGEBNIS ═══════════════════ -->
+  <div id="result-panel" style="display:none" class="panel">
+    <div class="panel-head">
+      <h2>✓ Import abgeschlossen</h2>
+      <span id="result-meta" style="font-size:11px;color:var(--muted)"></span>
+    </div>
+    <div class="panel-body">
+      <div class="kpi-row" id="result-kpi-row">
+        <div class="kpi"><div class="kpi-label">Pairs gesamt</div><div class="kpi-value" id="kpi-pairs">—</div></div>
+        <div class="kpi"><div class="kpi-label">Abweichungen</div><div class="kpi-value err" id="kpi-miss">—</div></div>
+        <div class="kpi"><div class="kpi-label">BSEG-Zeilen</div><div class="kpi-value" id="kpi-rows">—</div></div>
+        <div class="kpi"><div class="kpi-label">Gespeichert als</div><div class="kpi-value" style="font-size:14px" id="kpi-id">—</div></div>
+      </div>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr>
+            <th>Kategorie</th><th>Buchungskreis</th><th>Partner</th><th>Währung</th>
+            <th class="num">Leg 1</th><th class="num">Leg 2</th>
+            <th class="num">Differenz</th><th>Status</th>
+          </tr></thead>
+          <tbody id="result-body">
+            <tr><td colspan="8" style="text-align:center;color:var(--muted)">— kein Import —</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════ IMPORT-HISTORIE ═══════════════════ -->
+  <div class="panel">
+    <div class="panel-head" style="cursor:pointer" onclick="toggleHistory()">
+      <h2>📋 Import-Historie</h2>
+      <button class="btn secondary xs" id="history-toggle-btn">▼ einblenden</button>
+    </div>
+    <div id="history-panel" style="display:none">
+      <div class="panel-body tbl-wrap">
+        <table>
+          <thead><tr>
+            <th>ID</th><th>Gespeichert am</th><th>Benutzer</th><th>Label</th>
+            <th>Gjahr / Periode</th><th>Zeilen</th><th>Pairs</th><th>Abweich.</th><th></th>
+          </tr></thead>
+          <tbody id="history-body">
+            <tr><td colspan="9" style="text-align:center;color:var(--muted)">Wird geladen…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+var _ORCH = window.location.origin.replace(':8765', ':8000');
+var _currentResult = null;
+
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function(c) {
+    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+  });
+}
+
+function fmtNum(n) {
+  if (n == null || isNaN(n)) return '–';
+  return Number(n).toLocaleString('de-DE', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+}
+
+function fmtDateTime(s) {
+  if (!s) return '–';
+  try {
+    var d = new Date(s.replace('Z', '+00:00'));
+    return d.toLocaleString('de-DE', {year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});
+  } catch (e) {
+    return s;
+  }
+}
+
+function showStatus(msg, type) {
+  var el = document.getElementById('status-bar');
+  el.textContent = msg;
+  el.className = type || 'info';
+  el.style.display = 'block';
+  if (type === 'success') setTimeout(function(){ el.style.display = 'none'; }, 6000);
+}
+
+// Periode-Select initialisieren
+function initPeriodSelect() {
+  var sel = document.getElementById('f-period-bis');
+  var now = new Date();
+  sel.innerHTML = '';
+  for (var m = 1; m <= 12; m++) {
+    var v = String(m).padStart(2, '0');
+    var opt = document.createElement('option');
+    opt.value = v;
+    opt.textContent = v + ' – ' + ['Januar','Februar','März','April','Mai','Juni','Juli','August',
+      'September','Oktober','November','Dezember'][m-1];
+    if (m === (now.getMonth() + 1)) opt.selected = true;
+    sel.appendChild(opt);
+  }
+  document.getElementById('f-gjahr').value = now.getFullYear();
+}
+
+// Import starten
+var _importInFlight = false;
+async function startImport() {
+  if (_importInFlight) return;
+  _importInFlight = true;
+
+  var gjahr      = (document.getElementById('f-gjahr').value || '').trim();
+  var periodBis  = document.getElementById('f-period-bis').value;
+  var compCodes  = (document.getElementById('f-comp-codes').value || '').trim();
+  var label      = (document.getElementById('f-label').value || '').trim();
+
+  if (!gjahr) {
+    alert('Bitte Geschäftsjahr angeben.');
+    _importInFlight = false;
+    return;
+  }
+
+  var btn = document.getElementById('btn-import');
+  btn.disabled = true;
+  document.getElementById('progress-info').style.display = 'block';
+  showStatus('Import wird gestartet…', 'info');
+
+  try {
+    var r = await fetch(_ORCH + '/ic-konsolidierung/import', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        gjahr:      gjahr,
+        period_bis: periodBis,
+        comp_codes: compCodes,
+        label:      label,
+        maxrows:    20000
+      })
+    });
+    var data = await r.json().catch(function(){ return {}; });
+    if (!r.ok) throw new Error(data.detail || ('HTTP ' + r.status));
+
+    _currentResult = data;
+    renderResult(data);
+    showStatus('✓ Import erfolgreich gespeichert (ID: ' + data.id + ').', 'success');
+    reloadHistory();
+  } catch (e) {
+    showStatus('✗ Import fehlgeschlagen: ' + e.message, 'error');
+  } finally {
+    btn.disabled = false;
+    document.getElementById('progress-info').style.display = 'none';
+    _importInFlight = false;
+  }
+}
+
+function renderResult(data) {
+  if (!data || !data.categories) {
+    document.getElementById('result-panel').style.display = 'none';
+    return;
+  }
+
+  var cats = data.categories || {};
+  var meta = data.meta || {};
+
+  var totalPairs = 0, totalMismatch = 0, rows = [];
+  Object.keys(cats).forEach(function(catName) {
+    var cat = cats[catName];
+    var pairs = cat.pairs || [];
+    totalPairs += pairs.length;
+    totalMismatch += pairs.filter(function(p){ return p.abweichung; }).length;
+    pairs.forEach(function(p) {
+      rows.push({
+        category:  catName,
+        bukrs:     p.bukrs || '–',
+        partner:   p.partner || '–',
+        waehrung:  p.waehrung || '–',
+        leg1:      p.leg1_betrag || 0,
+        leg2:      p.leg2_betrag || 0,
+        diff:      p.differenz || 0,
+        abweichung: p.abweichung
+      });
+    });
+  });
+
+  document.getElementById('kpi-pairs').textContent = totalPairs;
+  document.getElementById('kpi-miss').textContent = totalMismatch;
+  document.getElementById('kpi-rows').textContent = (meta.bseg_row_count != null ? meta.bseg_row_count : '–');
+  document.getElementById('kpi-id').textContent = data.id || '–';
+  document.getElementById('result-meta').textContent = 
+    'Gjahr: ' + esc(meta.gjahr || '–') + ' · Periode: ' + esc(meta.period_bis || '–') +
+    ' · ' + (meta.created_at ? 'gespeichert: ' + esc(meta.created_at) : '');
+
+  var body = document.getElementById('result-body');
+  if (!rows.length) {
+    body.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--muted)">Keine Pairs gefunden.</td></tr>';
+  } else {
+    body.innerHTML = rows.map(function(p) {
+      var rowCls = p.abweichung ? ' class="mismatch"' : '';
+      var statusBadge = p.abweichung
+        ? '<span class="badge err">⚠ Abw.</span>'
+        : '<span class="badge ok">✓ OK</span>';
+      return '<tr' + rowCls + '>'
+        + '<td>' + esc(p.category) + '</td>'
+        + '<td><b>' + esc(p.bukrs) + '</b></td>'
+        + '<td>' + esc(p.partner) + '</td>'
+        + '<td>' + esc(p.waehrung) + '</td>'
+        + '<td class="num">' + fmtNum(p.leg1) + '</td>'
+        + '<td class="num">' + fmtNum(p.leg2) + '</td>'
+        + '<td class="num"' + (p.abweichung ? ' style="color:var(--err);font-weight:700"' : '') + '>' + fmtNum(p.diff) + '</td>'
+        + '<td>' + statusBadge + '</td>'
+        + '</tr>';
+    }).join('');
+  }
+
+  document.getElementById('result-panel').style.display = '';
+}
+
+function toggleHistory() {
+  var panel = document.getElementById('history-panel');
+  var btn = document.getElementById('history-toggle-btn');
+  var isOpen = panel.style.display !== 'none';
+  panel.style.display = isOpen ? 'none' : '';
+  btn.textContent = isOpen ? '▼ einblenden' : '▲ ausblenden';
+  if (!isOpen) reloadHistory();
+}
+
+function reloadHistory() {
+  var body = document.getElementById('history-body');
+  fetch(_ORCH + '/ic-konsolidierung/imports')
+    .then(function(r){ return r.json(); })
+    .then(function(runs) {
+      if (!runs || !runs.length) {
+        body.innerHTML = '<tr><td colspan="9" style="text-align:center;color:var(--muted)">Noch kein Import gespeichert.</td></tr>';
+        return;
+      }
+      body.innerHTML = runs.map(function(run) {
+        var actions = '';
+        if (run.id) {
+          actions += '<a onclick="viewImportDetail(' + run.id + ')" style="cursor:pointer;">👁 Details</a> ';
+          actions += '<a onclick="if(confirm(\'Wirklich löschen?\')){deleteImport(' + run.id + ');}" style="cursor:pointer;">🗑 Löschen</a>';
+        }
+        return '<tr>'
+          + '<td><b>#' + (run.id || '–') + '</b></td>'
+          + '<td>' + esc(fmtDateTime(run.created_at)) + '</td>'
+          + '<td>' + esc(run.created_by || '—') + '</td>'
+          + '<td>' + esc(run.label || '—') + '</td>'
+          + '<td>' + esc(run.gjahr || '–') + ' / ' + esc(run.period_bis || '–') + '</td>'
+          + '<td class="num">' + (run.row_count != null ? run.row_count : '–') + '</td>'
+          + '<td class="num">' + (run.pair_count != null ? run.pair_count : '–') + '</td>'
+          + '<td class="num">' + (run.mismatch_cnt != null ? run.mismatch_cnt : '–') + '</td>'
+          + '<td class="action-cell">' + actions + '</td>'
+          + '</tr>';
+      }).join('');
+    })
+    .catch(function(e) {
+      body.innerHTML = '<tr><td colspan="9" style="text-align:center;color:var(--err)">Fehler beim Laden: ' + esc(e.message) + '</td></tr>';
+    });
+}
+
+function deleteImport(runId) {
+  fetch(_ORCH + '/ic-konsolidierung/imports/' + runId, {method:'DELETE'})
+    .then(function(r){
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      showStatus('✓ Import #' + runId + ' gelöscht.', 'success');
+      reloadHistory();
+    })
+    .catch(function(e){
+      showStatus('✗ Löschen fehlgeschlagen: ' + e.message, 'error');
+    });
+}
+
+function viewImportDetail(runId) {
+  fetch(_ORCH + '/ic-konsolidierung/imports/' + runId)
+    .then(function(r){ 
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    })
+    .then(function(data) {
+      var run = data.run || {};
+      var lines = data.lines || [];
+      
+      // Modal anzeigen
+      var modal = document.createElement('div');
+      modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;z-index:200;padding:20px;';
+      
+      var content = document.createElement('div');
+      content.style.cssText = 'background:white;border-radius:12px;max-width:900px;width:100%;max-height:80vh;overflow:auto;padding:20px;';
+      
+      var title = document.createElement('h2');
+      title.textContent = 'Import #' + run.id + ' – Details';
+      title.style.cssText = 'color:var(--navy);margin-bottom:15px;';
+      
+      var meta = document.createElement('div');
+      meta.style.cssText = 'font-size:12px;color:var(--muted);margin-bottom:15px;';
+      meta.innerHTML = '<b>Gespeichert:</b> ' + esc(fmtDateTime(run.created_at)) + 
+                       ' · <b>Benutzer:</b> ' + esc(run.created_by || '—') + 
+                       ' · <b>Label:</b> ' + esc(run.label || '—') +
+                       '<br><b>Gjahr/Periode:</b> ' + esc(run.gjahr) + '/' + esc(run.period_bis) +
+                       ' · <b>Pairs:</b> ' + run.pair_count + 
+                       ' · <b>Abweichungen:</b> ' + run.mismatch_cnt;
+      
+      var table = document.createElement('table');
+      table.style.cssText = 'width:100%;border-collapse:collapse;font-size:11px;';
+      var thead = document.createElement('thead');
+      thead.innerHTML = '<tr style="background:#EFEEFC;"><th style="padding:8px;text-align:left;border-bottom:2px solid var(--line);">Kategorie</th><th style="padding:8px;text-align:left;border-bottom:2px solid var(--line);">Bukrs</th><th style="padding:8px;text-align:left;border-bottom:2px solid var(--line);">Partner</th><th style="padding:8px;text-align:left;border-bottom:2px solid var(--line);">Währung</th><th style="padding:8px;text-align:right;border-bottom:2px solid var(--line);">Leg 1</th><th style="padding:8px;text-align:right;border-bottom:2px solid var(--line);">Leg 2</th><th style="padding:8px;text-align:right;border-bottom:2px solid var(--line);">Differenz</th><th style="padding:8px;text-align:left;border-bottom:2px solid var(--line);">Status</th></tr>';
+      var tbody = document.createElement('tbody');
+      lines.forEach(function(line) {
+        var tr = document.createElement('tr');
+        tr.style.cssText = line.abweichung ? 'background:#FDECEA;' : '';
+        var statusBadge = line.abweichung ? '⚠ Abw.' : '✓ OK';
+        tr.innerHTML = '<td style="padding:7px;border-bottom:1px solid #F0F4F8;">' + esc(line.category) + '</td>' +
+                       '<td style="padding:7px;border-bottom:1px solid #F0F4F8;"><b>' + esc(line.bukrs) + '</b></td>' +
+                       '<td style="padding:7px;border-bottom:1px solid #F0F4F8;">' + esc(line.partner) + '</td>' +
+                       '<td style="padding:7px;border-bottom:1px solid #F0F4F8;">' + esc(line.waehrung) + '</td>' +
+                       '<td style="padding:7px;border-bottom:1px solid #F0F4F8;text-align:right;">' + fmtNum(line.leg1_betrag) + '</td>' +
+                       '<td style="padding:7px;border-bottom:1px solid #F0F4F8;text-align:right;">' + fmtNum(line.leg2_betrag) + '</td>' +
+                       '<td style="padding:7px;border-bottom:1px solid #F0F4F8;text-align:right;' + (line.abweichung ? 'color:var(--err);font-weight:700;' : '') + '">' + fmtNum(line.differenz) + '</td>' +
+                       '<td style="padding:7px;border-bottom:1px solid #F0F4F8;">' + statusBadge + '</td>';
+        tbody.appendChild(tr);
+      });
+      table.appendChild(thead);
+      table.appendChild(tbody);
+      
+      var closeBtn = document.createElement('button');
+      closeBtn.textContent = '✕ Schließen';
+      closeBtn.className = 'btn secondary';
+      closeBtn.style.cssText = 'margin-top:15px;';
+      closeBtn.onclick = function(){ modal.remove(); };
+      
+      content.appendChild(title);
+      content.appendChild(meta);
+      content.appendChild(table);
+      content.appendChild(closeBtn);
+      modal.appendChild(content);
+      
+      modal.onclick = function(e){ if (e.target === modal) modal.remove(); };
+      document.body.appendChild(modal);
+    })
+    .catch(function(e){
+      alert('Fehler beim Laden der Details: ' + e.message);
+    });
+}
+
+// Init
+(function init() {
+  initPeriodSelect();
+  reloadHistory();
+})();
+</script>
+
+</body>
+</html>

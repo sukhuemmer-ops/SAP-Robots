@@ -1163,6 +1163,84 @@ def ic_konsolidierung_pull_route():
         return jsonify({"status": "error", "message": str(exc)}), 500
 
 
+# ── Sub-Ledger / GL Abstimmung (G-241, 2026-12-04) ──────────────────────────
+@app.post("/subledger/rm11")
+def subledger_rm11_route():
+    """
+    G-241 (2026-12-04): RM11 (RFSSLD00) Differenzbericht Nebenbuch ↔ Hauptbuch.
+    Wird vom Orchestrator-Endpoint /subledger/rm11 aufgerufen.
+    """
+    data = request.get_json(silent=True) or {}
+    task    = {"method": "BAPI", "tcode": "SUBLEDGER_RM11"}
+    payload = {
+        "bukrs":      data.get("bukrs", "0334"),
+        "recon_type": data.get("recon_type", "ALL"),
+        "key_date":   data.get("key_date", ""),
+        "currency":   data.get("currency", "LC"),
+        "diffs_only": bool(data.get("diffs_only", True)),
+        "_sap_auth":  data.get("_sap_auth"),
+    }
+    try:
+        from handlers import subledger_rm11_handler
+        result = subledger_rm11_handler(task, payload)
+        return jsonify({"status": "ok", **result})
+    except Exception as exc:
+        tb = traceback.format_exc()
+        log.error("/subledger/rm11 Fehler: %s\n%s", exc, tb)
+        return jsonify({"status": "error", "message": str(exc)}), 500
+
+
+@app.post("/subledger/grni")
+def subledger_grni_route():
+    """
+    G-241 rev.3 (2026-12-04): MR11 GR/IR – offene WE/RE-Positionen via EKBE/EKKO/EKPO.
+    Fix: je WERKS ein RFC-Aufruf (kein OR), EKKO/EKPO/LFA1 ohne Klammer-Wrapper.
+    """
+    data = request.get_json(silent=True) or {}
+    task    = {"method": "BAPI", "tcode": "SUBLEDGER_GRNI"}
+    payload = {
+        "bukrs":        data.get("bukrs", "0334"),
+        "key_date":     data.get("key_date", ""),
+        "po_date_from": data.get("po_date_from", ""),
+        "po_date_to":   data.get("po_date_to", ""),
+        "lifnr":        data.get("lifnr", ""),
+        "min_amt":      float(data.get("min_amt") or 0.01),
+        "_sap_auth":    data.get("_sap_auth"),
+    }
+    try:
+        from handlers import subledger_grni_handler
+        result = subledger_grni_handler(task, payload)
+        return jsonify({"status": "ok", **result})
+    except Exception as exc:
+        tb = traceback.format_exc()
+        log.error("/subledger/grni Fehler: %s\n%s", exc, tb)
+        return jsonify({"status": "error", "message": str(exc)}), 500
+
+
+@app.post("/subledger/mb5l")
+def subledger_mb5l_route():
+    """
+    G-241 MB5L (2026-12-04): Materialbestandswerte (MBEW) vs. GL-Bestandskonten (GLT0).
+    Spiegelt SAP-Transaktion MB5L (RM07MBST / SAPLKKBL).
+    """
+    data    = request.get_json(silent=True) or {}
+    task    = {"method": "BAPI", "tcode": "SUBLEDGER_MB5L"}
+    payload = {
+        "bukrs":      data.get("bukrs", "0334"),
+        "key_date":   data.get("key_date", ""),
+        "diffs_only": bool(data.get("diffs_only", False)),
+        "_sap_auth":  data.get("_sap_auth"),
+    }
+    try:
+        from handlers import subledger_mb5l_handler
+        result = subledger_mb5l_handler(task, payload)
+        return jsonify({"status": "ok", **result})
+    except Exception as exc:
+        tb = traceback.format_exc()
+        log.error("/subledger/mb5l Fehler: %s\n%s", exc, tb)
+        return jsonify({"status": "error", "message": str(exc)}), 500
+
+
 # ── Wareneingang / Materialbelege (MB51) ── (G-89, 2026-10-27, Nutzer-Wunsch) ──
 @app.post("/goods-receipt/mb51-import")
 def goods_receipt_mb51_import():

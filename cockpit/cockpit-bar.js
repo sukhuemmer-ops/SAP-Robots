@@ -149,6 +149,13 @@
           '🤖 AI' +
         '</a>' +
 
+        /* G-277: Claude-Programmierkonsole */
+        '<a href="claude-console.html" title="Claude-Konsole (Programmierung)" style="' + btnBase +
+          'background:rgba(210,168,255,.10);border:1px solid rgba(210,168,255,.3);' +
+          'color:#d2a8ff;text-decoration:none;display:inline-flex;align-items:center;gap:4px;">' +
+          '⌨ Claude' +
+        '</a>' +
+
       '</div>';
 
     /* ── RECHTS: SAP-System + User + Logout ── */

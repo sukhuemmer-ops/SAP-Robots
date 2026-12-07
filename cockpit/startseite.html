@@ -897,6 +897,17 @@ body::after {
       <span class="at-badge ok">● Aktiv</span>
     </a>
 
+    <!-- G-278 (2026-12-03): Claude-Konsole -->
+    <a class="aufg-tile" href="claude-console.html" data-system-only
+       style="--at-color:#ffa657;--at-dark:#c2660b;--at-bg1:#2a1a08;--at-bg2:#1a1004;--at-border:rgba(255,166,87,.45)">
+      <div class="at-icon">🤖</div>
+      <div>
+        <div class="at-name">Claude-Konsole</div>
+        <div class="at-desc">Programmier- &amp; Kommunikationskonsole mit Claude · Projekt sap-robots (read-only, Aenderungen nur nach Bestaetigung)</div>
+      </div>
+      <span class="at-badge ok">● Verfuegbar</span>
+    </a>
+
     <!-- c2) Finance-Sprachassistent -->
     <a class="aufg-tile" href="voice.html"
        style="--at-color:#a78bfa;--at-dark:#7c3aed;--at-bg1:#1e1030;--at-bg2:#130a20;--at-border:rgba(167,139,250,.45)">
@@ -1185,6 +1196,19 @@ body::after {
         <div style="flex:1;">
           <div class="at-name">Konsolidierung</div>
           <div class="at-desc">IC-Abgleich Loan/AEKO/Working Capital · live aus SAP · automatische Spiegel-Prüfung</div>
+        </div>
+        <span class="at-badge ok">● Verfügbar</span>
+      </div>
+    </a>
+
+    <!-- G-241 (2026-12-04, Nutzer-Wunsch): Sub-Ledger / GL Abstimmung via RM11 -->
+    <a class="aufg-tile" href="subledger.html"
+       style="--at-color:#a78bfa;--at-dark:#7c3aed;--at-bg1:#1a0d3a;--at-bg2:#0f0820;--at-border:rgba(167,139,250,.5);">
+      <div style="display:flex;align-items:center;gap:12px;">
+        <div class="at-icon" style="font-size:24px;">⚖️</div>
+        <div style="flex:1;">
+          <div class="at-name">Sub-Ledger / GL Abstimmung</div>
+          <div class="at-desc">Debitoren · Kreditoren · Anlagen · GRNI · Differenz-Report via RM11</div>
         </div>
         <span class="at-badge ok">● Verfügbar</span>
       </div>
@@ -1641,9 +1665,11 @@ var TILE_PERM_MAP = {
   'stammdaten.html':           'sap_stamm',
   'kundenstamm.html':          'kundenstamm',
   'lieferanten.html':          'lieferanten',
+  'subledger.html':            'subledger',
+  'konsolidierung.html':       'konsolidierung',
 };
 // Admin-only tiles (immer sichtbar für Admin, für andere immer versteckt)
-var ADMIN_TILES = ['db-config.html','server-info.html','sftp-sync.html','versions.html'];
+var ADMIN_TILES = ['db-config.html','server-info.html','sftp-sync.html','versions.html','claude-console.html'];
 
 async function applyPermissions() {
   var user = window.AUTH && window.AUTH.user;

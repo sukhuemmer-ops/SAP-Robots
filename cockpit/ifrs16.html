@@ -279,6 +279,9 @@
     <select id="fEntity" onchange="_fEntity=this.value;applyFilters()">
       <option value="">Alle</option>
     </select>
+    <button class="fb-btn" onclick="setEndMonthFilterToday()" title="Auf den aktuellen Monat setzen" style="margin-left:12px">📅 Dieser Monat</button>
+    <button class="fb-btn" onclick="resetFilters()" style="color:var(--muted)">↺ Zurücksetzen</button>
+    <span id="filterCount" style="margin-left:8px"></span>
     <div class="fb-divider"></div>
     <label>Status</label>
     <button class="fb-btn active" id="fbAll"        onclick="setStatusFilter('',this)">Alle</button>
@@ -291,10 +294,6 @@
     <input type="month" id="fEndMonth" onchange="_fEndMonth=this.value;clearStatusFilterForMonth();applyFilters()"
       style="background:var(--card);border:1px solid var(--border);color:var(--text);
              border-radius:6px;padding:5px 8px;font-size:13px">
-    <button class="fb-btn" onclick="setEndMonthFilterToday()" title="Auf den aktuellen Monat setzen">📅 Dieser Monat</button>
-    <div class="fb-divider"></div>
-    <button class="fb-btn" onclick="resetFilters()" style="color:var(--muted)">↺ Zurücksetzen</button>
-    <span id="filterCount"></span>
   </div>
 
   <!-- Grouped contract tables -->
@@ -326,6 +325,7 @@
 
   <div id="calcKpis" class="kpi-row hidden"></div>
   <div class="summary-box hidden" id="calcSummary"></div>
+  <div class="hidden" id="calcYearEnd" style="margin-top:14px"></div>
   <hr class="divider">
   <div class="table-wrap">
     <table id="calcTable">
@@ -350,8 +350,7 @@
     <select id="bfEntity" onchange="_bfEntity=this.value;renderBuchungenView()">
       <option value="">Alle</option>
     </select>
-    <div class="fb-divider"></div>
-    <label>Monat</label>
+    <label style="margin-left:12px">Monat</label>
     <select id="bfMonth" onchange="_bfMonth=this.value;renderBuchungenView()">
       <option value="">Alle</option>
       <option value="01">Januar</option>
@@ -367,8 +366,7 @@
       <option value="11">November</option>
       <option value="12">Dezember</option>
     </select>
-    <div class="fb-divider"></div>
-    <label>Jahr</label>
+    <label style="margin-left:12px">Jahr</label>
     <select id="bfYear" onchange="_bfYear=this.value;renderBuchungenView()">
       <option value="">Alle</option>
     </select>
@@ -821,7 +819,7 @@
           <option>China</option><option>USA</option><option>Other</option>
         </select></div>
       <div><label>Asset-Typ</label>
-        <select id="f_asset_type">
+        <select id="f_asset_type" onchange="_syncSapRentGl(true)">
           <option value="OTHER">OTHER – Fahrzeug / Maschine / Equipment</option>
           <option value="RE">RE – Gebäude / Immobilie</option>
         </select></div>
@@ -856,6 +854,52 @@
       <div><label>Restwert / Kaufoption</label>
         <input type="text" inputmode="decimal" id="f_residual" placeholder="0,00"></div>
     </div>
+
+    <!-- G-270 (2026-12-01): mietfreie Monate -->
+    <div class="grid-3" style="margin-top:10px">
+      <div><label>Mietfreie Monate ab Beginn</label>
+        <input type="number" id="f_rent_free" min="0" value="0" oninput="updateRatePreview()"></div>
+      <div><label>Erste Rate (abweichend / pauschal, optional)</label>
+        <input type="text" inputmode="decimal" id="f_first_payment" placeholder="leer = normale Leasingrate" oninput="updateRatePreview()"></div>
+      <div style="font-size:11px;color:var(--muted);padding-top:4px;line-height:1.5">
+        <b>Mietfrei:</b> Zahlung beginnt erst nach diesen Monaten (z. B. Beginn 01.08.2022, erste Miete 01/2023 → 5); Zinsen laufen auf.<br>
+        <b>Erste Rate:</b> gilt nur für den ersten zahlungspflichtigen Monat (z. B. anteilige Miete bei Beginn 07.08.), danach die Leasingrate.</div>
+    </div>
+    <div class="grid-3" style="margin-top:10px">
+      <div><label>Zahlungszeitpunkt</label>
+        <select id="f_pay_advance" onchange="updateRatePreview()">
+          <option value="0">Monatsende (nachschüssig)</option>
+          <option value="1">Monatsanfang (vorschüssig)</option>
+        </select></div>
+      <div style="grid-column:span 2;font-size:11px;color:var(--muted);padding-top:20px;line-height:1.5">
+        Vorschüssig: Miete wird zu Beginn des Monats gezahlt → erste Rate wird nicht abgezinst, Zinsen auf den Saldo nach Zahlung (höherer Barwert/ROU).</div>
+    </div>
+
+    <!-- G-268 (2026-12-01): Mieterhoehungen (Index / Staffel) -->
+    <hr class="divider">
+    <div class="section-title">Mieterhöhungen (Index / Staffel)</div>
+    <div style="font-size:11px;color:var(--muted);margin-bottom:8px;line-height:1.5">
+      Ab welchem Datum gilt welche neue Monatsrate? Entweder die <b>Erhöhung in %</b> oder direkt die <b>neue Rate</b> eintragen, der andere Wert wird berechnet.
+      <b>Feste Staffel</b> (bei Vertragsbeginn vereinbart, IFRS 16.27 a): ist bereits im Barwert/ROU enthalten, keine Neubewertung – wie in der Excel-Vorlage.
+      <b>Indexanpassung</b> (IFRS 16.42 b): ab dem Monat der Erhöhung Neubewertung mit dem ursprünglichen Zinssatz, Differenz erhöht das ROU-Asset (Buchung „Neubewertung“ über AB01L).
+    </div>
+    <div id="escList"></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button type="button" class="btn btn-outline btn-sm" onclick="addEscalationRow()">＋ Mieterhöhung hinzufügen</button>
+      <button type="button" class="btn btn-outline btn-sm" onclick="loadSapRent()" id="sapRentBtn"
+        title="Liest die in SAP gebuchten Mietbelege (Soll-Buchungen auf dem Mietkonto) und schlägt Mieterhöhungen vor">📥 Gebuchte Miete aus SAP laden</button>
+      <select id="sapRentGl" title="Sachkonto Miete" style="width:auto">
+        <option value="670050">670050 – Leasing vehicles</option>
+        <option value="670000">670000 – Occupancy costs</option>
+        <option value="670050,670000">670050 + 670000</option>
+      </select>
+      <select id="sapRentRange" title="Analysezeitraum" style="width:auto">
+        <option value="12">Letzte 12 Monate</option>
+        <option value="24">Letzte 24 Monate</option>
+        <option value="start">Ab Vertragsbeginn</option>
+      </select>
+    </div>
+    <div id="sapRentBox" style="margin-top:10px"></div>
 
     <hr class="divider">
     <div class="section-title">Zinssatz</div>
@@ -896,9 +940,16 @@
       <div><label>GL Lease Liability</label>
         <input id="f_gl_liability" placeholder="489001"></div>
     </div>
-    <div class="grid-2" style="margin-top:10px">
+    <div class="grid-3" style="margin-top:10px">
       <div><label>GL ROU-Asset (optional)</label>
         <input id="f_gl_rou" placeholder="z.B. 210000000"></div>
+      <div><label>GL Neutralisierung (Mietaufwand)</label>
+        <input id="f_gl_repayment" list="glRepList" oninput="_updateGlRepHint()" placeholder="670050" title="Haben-Konto der Neutralisierung (Soll Lease Liability / Haben Mietaufwand)">
+        <datalist id="glRepList">
+          <option value="670050">Leasing vehicles (Fahrzeug)</option>
+          <option value="670000">Occupancy costs (Gebäude)</option>
+        </datalist>
+        <div class="rate-hint" id="glRepHint" style="color:var(--muted)"></div></div>
       <div><label>Kostenstelle (für Zinsaufwand)</label>
         <input id="f_cost_center" placeholder="z.B. 0435-5019"></div>
     </div>
@@ -1096,6 +1147,42 @@ function calcPV(payment, annualRate, n, residual=0) {
   return pv;
 }
 
+// ── G-268 (2026-12-01): Mieterhoehungen (Index / Staffel) ───────────────────
+// Ein Vertrag kann beliebig viele Mieterhoehungen haben (typisch 1-2x pro Jahr).
+// Gespeichert als JSON in contract.rent_escalations: [{date, payment, pct}].
+// Bilanzierung nach IFRS 16.42(b)/43: Aenderung der Zahlungen wegen Index/Mietanpassung
+// -> Neubewertung der Leasingverbindlichkeit zum Zeitpunkt der Aenderung mit dem
+// UNVERAENDERTEN Zinssatz; die Differenz wird gegen das ROU-Asset gebucht und das
+// ROU-Asset ueber die Restlaufzeit neu abgeschrieben. Bereits zurueckliegende Perioden
+// werden NICHT veraendert. Kuenftige, noch nicht bekannte Erhoehungen werden erst bei
+// ihrem Eintritt beruecksichtigt (je Erhoehung eine eigene Neubewertung).
+function parseEscalations(c) {
+  let arr = c && c.rent_escalations;
+  if (typeof arr === 'string') { try { arr = arr ? JSON.parse(arr) : []; } catch(e) { arr = []; } }
+  if (!Array.isArray(arr)) return [];
+  return arr
+    .filter(e => e && e.date && Number(e.payment) > 0)
+    .map(e => ({ date: String(e.date).substring(0,10), payment: Number(e.payment),
+                 pct: (e.pct === null || e.pct === undefined || e.pct === '') ? null : Number(e.pct),
+                 type: e.type === 'index' ? 'index' : 'fixed' }))
+    .sort((a,b) => a.date.localeCompare(b.date));
+}
+// Erste Periode, deren Buchungsmonat >= Monat der Erhoehung ist (null = nach Vertragsende)
+function escalationPeriod(c, dateIso) {
+  const ym = String(dateIso).substring(0,7);
+  for (let i = 1; i <= c.fixed_periods; i++) {
+    if (isoDate(periodEndDate(c.lease_start, i)).substring(0,7) >= ym) return i;
+  }
+  return null;
+}
+// Aktuell gueltige Monatsrate (heute)
+function currentPayment(c) {
+  const today = isoDate(new Date());
+  let p = c.monthly_payment;
+  parseEscalations(c).forEach(e => { if (e.date <= today) p = e.payment; });
+  return p;
+}
+
 // G-15 (2026-10-07): Pro-rata-Erstrate fuer Vertraege, die nicht am 1. eines
 // Monats beginnen. Bodenstein (Anlage 10000317, Vertrags-id 35) beginnt am
 // 21.08.2026 - die erste Rate ist dadurch laut Referenz-Excel
@@ -1131,11 +1218,48 @@ const _pvStubOverride = {
 const _scheduleOverride = { 36: {51:[2630.831630,8927.24,519869.917673],52:[2599.349588,8927.24,513542.027261],53:[2567.710136,8927.24,507182.497398],54:[2535.912487,8927.24,500791.169885],55:[2503.955849,8927.24,494367.885734],56:[2471.839429,8927.24,487912.485163],57:[2439.562426,8927.24,481424.807588],58:[2407.124038,8927.24,474904.691626],59:[2374.523458,8927.24,468351.975085],60:[2341.759875,8927.24,461766.494960],61:[2308.832475,8927.24,455148.087435],62:[2275.740437,8927.24,448496.587872],63:[2242.482939,8927.24,441811.830811],64:[2209.059154,8927.24,435093.649965],65:[2175.468250,8927.24,428341.878215],66:[2141.709391,8927.24,421556.347606],67:[2107.781738,8927.24,414736.889344],68:[2073.684447,8927.24,407883.333791],69:[2039.416669,8927.24,400995.510460],70:[2004.977552,8927.24,394073.248012],71:[1970.366240,8927.24,387116.374252],72:[1935.581871,8927.24,380124.716124],73:[1900.623581,8927.24,373098.099704],74:[1865.490499,8927.24,366036.350203],75:[1830.181751,8927.24,358939.291954],76:[1794.696460,8927.24,351806.748413],77:[1759.033742,8927.24,344638.542156],78:[1723.192711,8927.24,337434.494866],79:[1687.172474,8927.24,330194.427341],80:[1650.972137,8927.24,322918.159477],81:[1614.590797,8927.24,315605.510275],82:[1578.027551,8927.24,308256.297826],83:[1541.281489,8927.24,300870.339315],84:[1504.351697,8927.24,293447.451012],85:[1467.237255,8927.24,285987.448267],86:[1429.937241,8927.24,278490.145508],87:[1392.450728,8927.24,270955.356236],88:[1354.776781,8927.24,263382.893017],89:[1316.914465,8927.24,255772.567482],90:[1278.862837,8927.24,248124.190319],91:[1240.620952,8927.24,240437.571271],92:[1202.187856,8927.24,232712.519127],93:[1163.562596,8927.24,224948.841723],94:[1124.744209,8927.24,217146.345932],95:[1085.731730,8927.24,209304.837661],96:[1046.524188,8927.24,201424.121850],97:[1007.120609,8927.24,193504.002459],98:[967.520012,8927.24,185544.282471],99:[927.721412,8927.24,177544.763884],100:[887.723819,8927.24,169505.247703],101:[847.526239,8927.24,161425.533941],102:[807.127670,8927.24,153305.421611],103:[766.527108,8927.24,145144.708719],104:[725.723544,8927.24,136943.192263],105:[684.715961,8927.24,128700.668224],106:[643.503341,8927.24,120416.931565],107:[602.084658,8927.24,112091.776223],108:[560.458881,8927.24,103724.995104],109:[518.624976,8927.24,95316.380080],110:[476.581900,8927.24,86865.721980],111:[434.328610,8927.24,78372.810590],112:[391.864053,8927.24,69837.434643],113:[349.187173,8927.24,61259.381816],114:[306.296909,8927.24,52638.438725],115:[263.192194,8927.24,43974.390919],116:[219.871955,8927.24,35267.022873],117:[176.335114,8927.24,26516.117988],118:[132.580590,8927.24,17721.458578]} };
 
 function calcSchedule(contract) {
+  // G-270 (2026-12-01): Berechnung wie Excel-Vorlage "IFRS16_Calculation" (Tab "Monthly update"):
+  //  - Zahlungsplan je Periode (Spalte J): mietfreie Monate ab Beginn = 0, danach Leasingrate,
+  //    feste Staffel-Erhoehungen (bei Vertragsbeginn vereinbart) ab ihrem Monat.
+  //  - Barwert = NPV aller Zahlungen (Zahlung jeweils zum Periodenende) -> Lease Liability = ROU.
+  //  - Zinsen = Eroeffnungssaldo x Zins/12 (laufen auch in mietfreien Monaten auf).
+  //  - Abschreibung linear ROU / Laufzeit; feste Staffel -> KEINE Neubewertung.
+  //  - Nur Indexanpassungen (type 'index') -> Neubewertung nach IFRS 16.42(b) mit unveraendertem Zins.
+  //  Gegen 0440_IFRS16_Calculation_Office_New.xlsx geprueft (Leasing-US-10000008: PV 168.332,84).
   const r = contract.annual_rate / 12;
   const n = contract.fixed_periods;
   const pmt = contract.monthly_payment;
   const stubOv = _pvStubOverride[contract.id];
   const schedOv = _scheduleOverride[contract.id];
+  const residual = contract.residual_value || 0;
+  const special = !!(stubOv || schedOv);   // Referenz-Overrides 35/36 bleiben unveraendert
+
+  const freeM = special ? 0 : Math.max(0, Math.min(n, parseInt(contract.rent_free_months) || 0));
+  // G-275: abweichende (pauschale) erste Rate = erste zahlungspflichtige Periode (nach mietfreien Monaten)
+  const firstPay = special ? 0 : (parseFloat(contract.first_payment) || 0);
+  // G-276: Zahlungszeitpunkt — vorschuessig (Monatsanfang): Zahlung VOR Zinsberechnung, Diskontierung ab Periode 0
+  const adv = (!special && (contract.payment_in_advance === 1 || contract.payment_in_advance === true || contract.payment_in_advance === '1')) ? 1 : 0;
+  const fixedByPeriod = {}, indexByPeriod = {};
+  if (!special) {
+    parseEscalations(contract).forEach(e => {
+      const k = escalationPeriod(contract, e.date);
+      if (!k || k <= 1) return;
+      (e.type === 'index' ? indexByPeriod : fixedByPeriod)[k] = e;   // mehrere im selben Monat -> letzte gilt
+    });
+  }
+  // Zahlungsreihe, wie sie bei Vertragsbeginn bekannt ist
+  const pays = [0];
+  { let cp = pmt;
+    for (let i = 1; i <= n; i++) {
+      if (fixedByPeriod[i]) cp = fixedByPeriod[i].payment;
+      pays.push(i <= freeM ? 0 : (firstPay > 0 && i === freeM + 1) ? firstPay : cp);
+    } }
+  const disc = (from) => {
+    let v = 0;
+    for (let j = from; j <= n; j++) v += pays[j] / Math.pow(1 + r, j - from + 1 - adv);
+    return v + residual / Math.pow(1 + r, n - from + 1);
+  };
+
   let pv;
   if (stubOv) {
     pv = 0;
@@ -1144,31 +1268,66 @@ function calcSchedule(contract) {
       pv += payK / Math.pow(1 + r, k);
     }
     pv += stubOv.tailPayment / Math.pow(1 + r, stubOv.tailPeriod);
+  } else if (special || (!adv && !freeM && !firstPay && !Object.keys(fixedByPeriod).length)) {
+    pv = calcPV(pmt, contract.annual_rate, n, residual);
   } else {
-    pv = calcPV(pmt, contract.annual_rate, n, contract.residual_value||0);
+    pv = disc(1);
   }
   const depn = pv / n;
 
   let liabBal = pv;
   let rouBal = pv;
+  let curDepn = depn;
+  let rate = pmt;                 // vertragliche Monatsrate (unabhaengig von mietfreien Monaten)
   const rows = [];
+  const remeasurements = [];
+  const steps = [];
 
   for(let i = 1; i <= n; i++) {
     const pEnd = periodEndDate(contract.lease_start, i);
     const ov = schedOv && schedOv[i];
-    const interest = ov ? ov[0] : liabBal * r;
-    const repayment = ov ? -ov[1] : ((stubOv && i === 1) ? -stubOv.stub1 : -pmt);
-    const closingLiab = ov ? ov[2] : (liabBal + interest + repayment);
-    const closingRou = rouBal - depn;
+    let remeasure = 0;
+    const fx = fixedByPeriod[i];
+    if (fx) {
+      steps.push({ period: i, date: pEnd, escDate: fx.date, type: 'fixed', oldPayment: rate, newPayment: fx.payment,
+                   pct: fx.pct != null ? fx.pct : (rate ? (fx.payment / rate - 1) * 100 : null), delta: 0 });
+      rate = fx.payment;
+    }
+    const ix = indexByPeriod[i];
+    if (ix) {
+      // Indexanpassung: neue Rate ab Periode i (bis zur naechsten festen Staffel), Neubewertung mit Ursprungszins
+      for (let j = i; j <= n; j++) {
+        if (j > i && fixedByPeriod[j]) break;
+        if (j > freeM) pays[j] = ix.payment;
+      }
+      const m = n - i + 1;
+      const newLiab = disc(i);
+      remeasure = newLiab - liabBal;
+      const st = { period: i, date: pEnd, escDate: ix.date, type: 'index', oldPayment: rate, newPayment: ix.payment,
+                   pct: ix.pct != null ? ix.pct : (rate ? (ix.payment / rate - 1) * 100 : null),
+                   delta: remeasure, liabBefore: liabBal, liabAfter: newLiab,
+                   rouBefore: rouBal, rouAfter: rouBal + remeasure };
+      remeasurements.push(st); steps.push(st);
+      rate = ix.payment;
+      curDepn = (rouBal + remeasure) / m;
+    }
+    const openLiabAdj = liabBal + remeasure;
+    const openRouAdj  = rouBal + remeasure;
+    const repayment = ov ? -ov[1] : ((stubOv && i === 1) ? -stubOv.stub1 : -pays[i]);
+    const interest = ov ? ov[0] : (adv ? (openLiabAdj + repayment) * r : openLiabAdj * r);
+    const closingLiab = ov ? ov[2] : (openLiabAdj + interest + repayment);
+    const closingRou = openRouAdj - curDepn;
     rows.push({
       period: i,
       date: pEnd,
       openLiab: liabBal,
+      remeasure: remeasure,
+      payment: -repayment,
       interest: interest,
       repayment: repayment,
       closeLiab: Math.max(0, closingLiab),
       openRou: rouBal,
-      depreciation: depn,
+      depreciation: curDepn,
       closeRou: Math.max(0, closingRou)
     });
     liabBal = Math.max(0, closingLiab);
@@ -1176,7 +1335,34 @@ function calcSchedule(contract) {
   }
   const totalInterest = rows.reduce((s,r)=>s+r.interest, 0);
   const totalDepn = rows.reduce((s,r)=>s+r.depreciation, 0);
-  return { pv, depn, rows, totalInterest, totalDepn };
+  const totalPayments = rows.reduce((s,r)=>s+Math.abs(r.repayment), 0);
+  const totalRemeasure = remeasurements.reduce((s,x)=>s+x.delta, 0);
+  return { pv, depn, rows, totalInterest, totalDepn, totalPayments, totalRemeasure, remeasurements, steps, freeMonths: freeM,
+           firstPayment: firstPay, firstPaymentPeriod: firstPay > 0 ? freeM + 1 : null, inAdvance: !!adv };
+}
+// G-271 (2026-12-01): Stand zum Stichtag = Ende des laufenden Geschaeftsjahres (31.12.),
+// wie in der Excel-Vorlage (Leasing-US-10000008 zum 31.12.2026: ROU 31.076,83 / Liability 39.621,64).
+function fiscalYearEndIso(d) { return `${(d || new Date()).getFullYear()}-12-31`; }
+function scheduleAsOf(sched, stichtagIso) {
+  let last = null;
+  sched.rows.forEach(r => { if (isoDate(r.date) <= stichtagIso) last = r; });
+  return last;
+}
+function scheduleAsOfToday(sched) { return scheduleAsOf(sched, fiscalYearEndIso()); }
+// G-273 (2026-12-01): Neutralisierungskonto (Mietaufwand) je Asset-Typ:
+// Fahrzeug/Equipment (OTHER) → 670050 Leasing vehicles, Gebäude (RE) → 670000 Occupancy costs.
+// Im Vertrag gepflegtes gl_repayment hat immer Vorrang.
+const GL_REPAYMENT_DEFAULT = { OTHER: '670050', RE: '670000' };
+function defaultGlRepayment(assetType) { return GL_REPAYMENT_DEFAULT[assetType] || '670050'; }
+function glRepaymentOf(c) { return (c && c.gl_repayment) || defaultGlRepayment(c && c.asset_type); }
+// G-272 (2026-12-01): Lease Liability + ROU zum Jahresende (31.12.) eines Geschaeftsjahres.
+// null = Vertrag beginnt erst nach dem Stichtag.
+function yearEndValues(c, year, sched) {
+  const stichtag = `${year}-12-31`;
+  if (!c.lease_start || c.lease_start > stichtag) return null;
+  sched = sched || calcSchedule(c);
+  const r = scheduleAsOf(sched, stichtag);
+  return r ? { liab: r.closeLiab, rou: r.closeRou, stichtag } : { liab: sched.pv, rou: sched.pv, stichtag };
 }
 
 // ── Tab switching ──────────────────────────────────────────
@@ -1316,6 +1502,12 @@ function renderContractList() {
     const cur  = filtered[0].currency || 'EUR';
     const sym  = curSymbols[cur] || cur;
     const totalPV = filtered.reduce((s,c)=>s+c.initial_pv,0);
+    // G-272: Saldo Lease Liability / ROU zum Geschaeftsjahresende
+    const _ye = new Date().getFullYear();
+    const _yeVals = {};
+    filtered.forEach(c => { _yeVals[c.id] = yearEndValues(c, _ye); });
+    const totalLiabYe = filtered.reduce((s,c)=>s+(_yeVals[c.id]?.liab||0),0);
+    const totalRouYe  = filtered.reduce((s,c)=>s+(_yeVals[c.id]?.rou||0),0);
 
     const rows = filtered.map(c => {
       const icon = c.asset_type==='RE' ? '🏢' : '🚗';
@@ -1341,6 +1533,8 @@ function renderContractList() {
         </td>
         <td class="num">${fmt(c.monthly_payment)}</td>
         <td class="num" style="color:var(--accent)">${fmt(c.initial_pv)} ${sym}</td>
+        <td class="num" style="color:var(--accent);font-weight:600">${_yeVals[c.id] ? fmt(_yeVals[c.id].liab) + ' ' + sym : '—'}</td>
+        <td class="num" style="color:var(--green);font-weight:600">${_yeVals[c.id] ? fmt(_yeVals[c.id].rou) + ' ' + sym : '—'}</td>
         <td>${(c.annual_rate*100).toFixed(2)}%</td>
         <td><span class="${sc}">${sl}</span></td>
         <td>
@@ -1356,7 +1550,7 @@ function renderContractList() {
       <div class="entity-header">
         <span class="entity-code">${entity}</span>
         <span class="entity-label">${name}</span>
-        <span class="entity-meta">${filtered.length} Vertrag${filtered.length!==1?'e':''} · ${cur} · PV gesamt: ${fmt(totalPV)} ${sym}</span>
+        <span class="entity-meta">${filtered.length} Vertrag${filtered.length!==1?'e':''} · ${cur} · PV gesamt: ${fmt(totalPV)} ${sym} · <b>31.12.${_ye}: Liability ${fmt(totalLiabYe)} ${sym} · ROU ${fmt(totalRouYe)} ${sym}</b></span>
       </div>
       <div style="overflow-x:auto;border:1px solid var(--border);border-top:none;border-radius:0 0 8px 8px">
         <table class="ct-table">
@@ -1369,6 +1563,8 @@ function renderContractList() {
             <th>Ende</th>
             <th>Rate/Mon</th>
             <th>Barwert</th>
+            <th>Liability 31.12.${_ye}</th>
+            <th>ROU 31.12.${_ye}</th>
             <th>Zinssatz</th>
             <th>Status</th>
             <th></th>
@@ -1564,6 +1760,8 @@ function renderContractDetail() {
   const c = selectedContract;
   if(!c) return;
   const sched = calcSchedule(c);
+  const _stichtag = fiscalYearEndIso();
+  const _asOf = scheduleAsOf(sched, _stichtag);
   document.getElementById('contractDetail').innerHTML = `
     <div class="card">
       <div class="card-title">
@@ -1575,16 +1773,18 @@ function renderContractDetail() {
         </div>
       </div>
       <div class="grid-4">
-        <div class="kpi"><div class="kpi-label">Barwert (Lease Liability)</div>
-          <div class="kpi-value" style="color:var(--accent)">${fmt(c.initial_pv)} ${c.currency}</div></div>
-        <div class="kpi"><div class="kpi-label">ROU Asset</div>
-          <div class="kpi-value" style="color:var(--green)">${fmt(c.rou_asset)} ${c.currency}</div></div>
+        <div class="kpi"><div class="kpi-label">Lease Liability Saldo (Stichtag ${fmtDate(_stichtag)})</div>
+          <div class="kpi-value" style="color:var(--accent)">${fmt(_asOf ? _asOf.closeLiab : sched.pv)} ${c.currency}</div>
+          <div class="kpi-sub">Barwert bei Beginn ${fmt(sched.pv)}${Math.abs((c.initial_pv||0) - sched.pv) > 0.01 ? ` · <span style="color:var(--orange)">gespeichert ${fmt(c.initial_pv)} – Vertrag neu speichern</span>` : ''}</div></div>
+        <div class="kpi"><div class="kpi-label">ROU Asset (Stichtag ${fmtDate(_stichtag)})</div>
+          <div class="kpi-value" style="color:var(--green)">${fmt(_asOf ? _asOf.closeRou : sched.pv)} ${c.currency}</div>
+          <div class="kpi-sub">Zugang ${fmt(sched.pv)}${sched.totalRemeasure ? ' + Neubewertung ' + fmt(sched.totalRemeasure) : ''}</div></div>
         <div class="kpi"><div class="kpi-label">Laufzeit / Zinssatz</div>
           <div class="kpi-value">${c.fixed_periods}M</div>
           <div class="kpi-sub">${(c.annual_rate*100).toFixed(2)}% p.a.</div></div>
-        <div class="kpi"><div class="kpi-label">Monatliche Rate</div>
-          <div class="kpi-value">${fmt(c.monthly_payment)}</div>
-          <div class="kpi-sub">Abschreibung: ${fmt(sched.depn)}/M</div></div>
+        <div class="kpi"><div class="kpi-label">Monatliche Rate${sched.steps.length ? ' (aktuell)' : ''}</div>
+          <div class="kpi-value">${fmt(currentPayment(c))}</div>
+          <div class="kpi-sub">${sched.steps.length ? 'Start: ' + fmt(c.monthly_payment) + ' · ' : ''}${sched.freeMonths ? sched.freeMonths + ' Monate mietfrei · ' : ''}Abschreibung: ${fmt(_asOf ? _asOf.depreciation : sched.depn)}/M</div></div>
       </div>
       <hr class="divider">
       <div class="grid-2">
@@ -1595,7 +1795,11 @@ function renderContractDetail() {
             <tr><td style="color:var(--muted)">Land / Asset-Typ</td><td>${c.country} / ${c.asset_type}</td></tr>
             <tr><td style="color:var(--muted)">Zinssatz monatlich</td><td>${(c.annual_rate/12*100).toFixed(4)}%</td></tr>
             <tr><td style="color:var(--muted)">Gesamtaufwand Zinsen</td><td>${fmt(sched.totalInterest)} ${c.currency}</td></tr>
-            <tr><td style="color:var(--muted)">Gesamtzahlung</td><td>${fmt(c.monthly_payment*c.fixed_periods)} ${c.currency}</td></tr>
+            <tr><td style="color:var(--muted)">Gesamtzahlung</td><td>${fmt(sched.totalPayments)} ${c.currency}</td></tr>
+            <tr><td style="color:var(--muted)">Zahlungszeitpunkt</td><td>${sched.inAdvance ? 'Monatsanfang (vorschüssig)' : 'Monatsende (nachschüssig)'}</td></tr>
+            ${sched.firstPayment ? `<tr><td style="color:var(--muted)">Erste Rate</td><td>${fmt(sched.firstPayment)} ${c.currency} (${fmtBuchPeriode(isoDate(sched.rows[sched.firstPaymentPeriod-1].date))}), danach ${fmt(c.monthly_payment)}</td></tr>` : ''}
+            ${sched.freeMonths ? `<tr><td style="color:var(--muted)">Mietfrei</td><td>${sched.freeMonths} Monate · erste Zahlung ${fmtBuchPeriode(isoDate(sched.rows[sched.freeMonths]?.date || sched.rows[0].date))}</td></tr>` : ''}
+            ${sched.steps.map(rm => `<tr><td style="color:var(--muted)">Mieterhöhung ${fmtDate(rm.escDate)}</td><td>${fmt(rm.oldPayment)} → <b>${fmt(rm.newPayment)}</b>${rm.pct!=null?` (+${rm.pct.toFixed(2)}%)`:''} · ${rm.type==='index' ? 'Index – Neubewertung ' + fmt(rm.delta) + ' ' + c.currency : 'feste Staffel (im Barwert enthalten)'}</td></tr>`).join('')}
             ${c.notes?`<tr><td style="color:var(--muted)">Notizen</td><td>${c.notes}</td></tr>`:''}
           </table>
         </div>
@@ -1606,6 +1810,7 @@ function renderContractDetail() {
             <tr><td style="color:var(--muted)">GL Zinsaufwand</td><td>${c.gl_interest_expense} (Soll)</td></tr>
             <tr><td style="color:var(--muted)">GL Lease Liability</td><td>${c.gl_lease_liability} (Haben)</td></tr>
             <tr><td style="color:var(--muted)">GL ROU Asset</td><td>${c.gl_rou_asset||'—'}</td></tr>
+            <tr><td style="color:var(--muted)">GL Neutralisierung</td><td>${glRepaymentOf(c)} (Haben)${c.gl_repayment ? '' : ' <span style="color:var(--muted)">– Vorschlag, nicht gespeichert</span>'}</td></tr>
             <tr><td style="color:var(--muted)">Kostenstelle</td><td>${c.cost_center||'—'}</td></tr>
           </table>
         </div>
@@ -1646,8 +1851,16 @@ function openEditModal(id) {
   document.getElementById('f_gl_interest').value = c.gl_interest_expense||'756000';
   document.getElementById('f_gl_liability').value = c.gl_lease_liability||'489001';
   document.getElementById('f_gl_rou').value = c.gl_rou_asset||'';
+  document.getElementById('f_gl_repayment').value = glRepaymentOf(c);
   document.getElementById('f_cost_center').value = c.cost_center||'';
   document.getElementById('f_notes').value = c.notes||'';
+  _escRows = parseEscalations(c).map(e => ({date: e.date, pct: e.pct != null ? String(e.pct) : '', payment: String(e.payment), type: e.type}));
+  document.getElementById('f_rent_free').value = c.rent_free_months || 0;
+  document.getElementById('f_first_payment').value = c.first_payment ? c.first_payment : '';
+  document.getElementById('f_pay_advance').value = c.payment_in_advance ? '1' : '0';
+  renderEscRows();
+  { const _srb = document.getElementById('sapRentBox'); if (_srb) _srb.innerHTML = ''; }
+  _syncSapRentGl();
   updateRatePreview();
   document.getElementById('contractModal').classList.add('open');
 }
@@ -1665,7 +1878,9 @@ function clearForm() {
   if(asel) asel.value = '';
   const ainp = document.getElementById('f_sap_asset_no');
   if(ainp) ainp.style.display = 'none';
-  document.getElementById('f_entity').value = document.getElementById('f_entity').options[0]?.value||'';
+  { const es = document.getElementById('f_entity');
+    const pref = (typeof _fEntity !== 'undefined' && _fEntity) ? _fEntity : '0435';
+    es.value = [...es.options].some(o => o.value === pref) ? pref : (es.options[0]?.value || ''); }
   document.getElementById('f_country').value = 'Germany';
   document.getElementById('f_asset_type').value = 'OTHER';
   document.getElementById('f_status').value = 'active';
@@ -1680,7 +1895,235 @@ function clearForm() {
   document.getElementById('f_gl_interest').value = '756000';
   document.getElementById('f_gl_liability').value = '489001';
   document.getElementById('f_cost_center').value = '';
+  _escRows = [];
+  document.getElementById('f_gl_repayment').value = '';
+  document.getElementById('f_rent_free').value = 0;
+  document.getElementById('f_first_payment').value = '';
+  document.getElementById('f_pay_advance').value = '0';
+  renderEscRows();
+  const _srb = document.getElementById('sapRentBox'); if (_srb) _srb.innerHTML = '';
+  _syncSapRentGl();
   updateRatePreview();
+}
+
+// ── G-268: Eingabezeilen Mieterhoehungen im Vertrags-Modal ───────────────────
+let _escRows = [];
+function _escPrevPayment(i) {
+  for (let j = i - 1; j >= 0; j--) { const p = parseDecimal(_escRows[j].payment); if (p) return p; }
+  return parseDecimal(document.getElementById('f_monthly_payment').value) || 0;
+}
+function renderEscRows() {
+  const box = document.getElementById('escList');
+  if (!box) return;
+  if (!_escRows.length) {
+    box.innerHTML = '<div style="font-size:11px;color:var(--muted);margin-bottom:8px">Keine Mieterhöhungen erfasst.</div>';
+    return;
+  }
+  box.innerHTML = `<div style="display:grid;grid-template-columns:1.2fr 1.1fr 0.9fr 1.1fr auto;gap:8px;font-size:11px;color:var(--muted);margin-bottom:4px">
+      <div>Gültig ab</div><div>Art</div><div>Erhöhung %</div><div>Neue Monatsrate</div><div></div></div>` +
+    _escRows.map((e, i) => `
+    <div style="display:grid;grid-template-columns:1.2fr 1.1fr 0.9fr 1.1fr auto;gap:8px;margin-bottom:6px;align-items:center">
+      <input type="date" id="esc_date_${i}" value="${e.date||''}" oninput="onEscInput(${i},'date',this.value)">
+      <select id="esc_type_${i}" onchange="onEscInput(${i},'type',this.value)">
+        <option value="fixed" ${e.type!=='index'?'selected':''}>Feste Staffel</option>
+        <option value="index" ${e.type==='index'?'selected':''}>Indexanpassung</option>
+      </select>
+      <input type="text" inputmode="decimal" id="esc_pct_${i}" value="${e.pct||''}" placeholder="z.B. 3,0" oninput="onEscInput(${i},'pct',this.value)">
+      <input type="text" inputmode="decimal" id="esc_pay_${i}" value="${e.payment||''}" placeholder="neue Rate" oninput="onEscInput(${i},'payment',this.value)">
+      <button type="button" class="btn btn-outline btn-sm" title="Entfernen" onclick="removeEscalationRow(${i})">✕</button>
+    </div>`).join('');
+}
+function addEscalationRow() {
+  _escRows.push({date:'', pct:'', payment:'', type:'fixed'});
+  renderEscRows();
+  const el = document.getElementById(`esc_date_${_escRows.length-1}`);
+  if (el) el.focus();
+}
+function removeEscalationRow(i) {
+  _escRows.splice(i, 1);
+  renderEscRows();
+  updateRatePreview();
+}
+function onEscInput(i, field, val) {
+  _escRows[i][field] = val;
+  const prev = _escPrevPayment(i);
+  if (field === 'pct' && prev) {
+    const pct = parseDecimal(val);
+    if (!isNaN(pct) && val !== '') {
+      const np = Math.round(prev * (1 + pct/100) * 100) / 100;
+      _escRows[i].payment = np.toFixed(2);
+      document.getElementById(`esc_pay_${i}`).value = np.toFixed(2);
+    }
+  } else if (field === 'payment' && prev) {
+    const np = parseDecimal(val);
+    if (np) {
+      const pct = (np / prev - 1) * 100;
+      _escRows[i].pct = pct.toFixed(2);
+      document.getElementById(`esc_pct_${i}`).value = pct.toFixed(2);
+    }
+  }
+  updateRatePreview();
+}
+// ── G-268: gebuchte Miete aus SAP (Sachkonto 670050) lesen → Mieterhöhungen vorschlagen ──
+let _sapRentItems = [];
+let _sapRentProps = [];
+let _sapRentFrom  = '';
+// G-269: Standard-Mietkonto je Asset-Typ (RE = Gebäude → 670000 Occupancy costs, sonst 670050 Leasing vehicles)
+function _syncSapRentGl(fromAssetChange) {
+  const at  = document.getElementById('f_asset_type').value;
+  const sel = document.getElementById('sapRentGl');
+  if (sel) sel.value = defaultGlRepayment(at);
+  // G-273: Neutralisierungskonto vorschlagen — nur überschreiben, wenn leer oder noch ein Standardwert
+  const gl = document.getElementById('f_gl_repayment');
+  if (gl) {
+    const cur = gl.value.trim();
+    if (!cur || (fromAssetChange && Object.values(GL_REPAYMENT_DEFAULT).includes(cur))) gl.value = defaultGlRepayment(at);
+    _updateGlRepHint();
+  }
+}
+function _updateGlRepHint() {
+  const gl = document.getElementById('f_gl_repayment'), h = document.getElementById('glRepHint');
+  if (!gl || !h) return;
+  const v = gl.value.trim(), d = defaultGlRepayment(document.getElementById('f_asset_type').value);
+  h.textContent = v === '670050' ? 'Leasing vehicles (Fahrzeug)' : v === '670000' ? 'Occupancy costs (Gebäude)' : (v ? 'abweichend vom Vorschlag ' + d : '');
+}
+async function loadSapRent() {
+  const box   = document.getElementById('sapRentBox');
+  const bukrs = document.getElementById('f_entity').value;
+  const start = document.getElementById('f_lease_start').value;
+  const gl    = (document.getElementById('sapRentGl').value || '670050').trim();
+  // G-269: Analysezeitraum — Standard: das Jahr vor der Buchung (letzte 12 Monate)
+  const range = document.getElementById('sapRentRange').value;
+  let from = start;
+  if (range !== 'start') {
+    const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - parseInt(range));
+    const f = isoDate(d);
+    if (start && f > start) from = f;
+  }
+  _sapRentFrom = from;
+  if (!bukrs || !start) { box.innerHTML = '<div class="alert alert-error">Bitte zuerst Buchungskreis und Vertragsbeginn erfassen.</div>'; return; }
+  const btn = document.getElementById('sapRentBtn');
+  btn.disabled = true;
+  box.innerHTML = `<div style="font-size:11px;color:var(--muted)">⌛ Lese Buchungen auf Konto ${gl.replace(',', ' + ')} in ${bukrs} ab ${fmtDate(from)} aus SAP…</div>`;
+  try {
+    const r = await fetch(`${ORC}/bridge/run`, {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ method:'BAPI', tcode:'IFRS16_RENT_READ',
+        payload:{ _sap_auth:_slbGetSapAuth(), bukrs, gl, date_from:from, date_to:isoDate(new Date()) } })
+    });
+    const res = await r.json();
+    const data = res.items ? res : (res.result || res.data || {});
+    if (!data.items) throw new Error(res.message || res.sap_msg || res.detail || JSON.stringify(res).substring(0,200));
+    // nur Soll-Buchungen = gebuchter Mietaufwand (Haben = Neutralisierung aus dem Cockpit)
+    _sapRentItems = data.items.filter(it => it.shkzg === 'S').map(it => ({...it, sel: true}));
+    if (!_sapRentItems.length) {
+      box.innerHTML = `<div class="alert alert-error">Keine Soll-Buchungen auf Konto ${gl.replace(',', ' + ')} in ${bukrs} seit ${fmtDate(from)} gefunden.</div>`;
+    } else {
+      renderSapRent();
+    }
+  } catch(e) {
+    box.innerHTML = `<div class="alert alert-error">SAP-Abruf fehlgeschlagen: ${e.message}<br><span style="font-size:11px">Läuft die Bridge mit dem neuen Handler IFRS16_RENT_READ (Bridge nach dem Update neu starten)?</span></div>`;
+  }
+  btn.disabled = false;
+}
+function _sapRentFilter() { return (document.getElementById('sapRentFilter')?.value || '').trim().toLowerCase(); }
+function onSapRentFilter() {
+  const f = _sapRentFilter();
+  _sapRentItems.forEach(it => {
+    it.sel = !f || [it.sgtxt, it.zuonr, it.vendor, it.lifnr, it.belnr].join(' ').toLowerCase().includes(f);
+  });
+  renderSapRent(true);
+}
+function _sapRentProposals() {
+  // Monatssummen der ausgewählten Posten
+  const byMonth = {};
+  _sapRentItems.filter(it => it.sel).forEach(it => {
+    const ym = (it.budat || '').substring(0,7);
+    byMonth[ym] = Math.round(((byMonth[ym] || 0) + it.amount) * 100) / 100;
+  });
+  const months = Object.keys(byMonth).sort();
+  const nonLease = parseDecimal(document.getElementById('f_non_lease').value) || 0;
+  const startYm  = (document.getElementById('f_lease_start').value || '').substring(0,7);
+  let cur = parseDecimal(document.getElementById('f_monthly_payment').value) || 0;
+  // G-269: Vergleichsbasis = zu Beginn des Analysezeitraums gültige Rate (bereits erfasste frühere Erhöhungen berücksichtigen)
+  const fromYm = (_sapRentFrom || '').substring(0,7);
+  _escRows.filter(e => e.date && e.date.substring(0,7) <= fromYm && parseDecimal(e.payment) > 0)
+          .sort((a,b) => a.date.localeCompare(b.date))
+          .forEach(e => { cur = parseDecimal(e.payment); });
+  const props = [];
+  months.forEach((ym, idx) => {
+    const lease = Math.round((byMonth[ym] - nonLease) * 100) / 100;
+    if (ym <= startYm || Math.abs(lease - cur) < 0.01) return;
+    // Nur echte, dauerhafte Änderung: der Folgemonat (falls vorhanden) muss denselben Betrag haben
+    const next = months[idx+1];
+    if (next && Math.abs((byMonth[next] - nonLease) - lease) >= 0.01) return;
+    props.push({ date: ym + '-01', oldPayment: cur, payment: lease, pct: cur ? (lease/cur - 1) * 100 : null, take: lease > cur });
+    cur = lease;
+  });
+  return { byMonth, months, props };
+}
+function renderSapRent(keepFilter) {
+  const box = document.getElementById('sapRentBox');
+  const f = keepFilter ? (document.getElementById('sapRentFilter')?.value || '') : '';
+  const { byMonth, months, props } = _sapRentProposals();
+  _sapRentProps = props;
+  const TD = 'padding:3px 6px;border-bottom:1px solid var(--border);font-size:11px';
+  const itemsHtml = _sapRentItems.map((it, i) => `
+    <tr style="${it.sel ? '' : 'opacity:.45'}">
+      <td style="${TD}"><input type="checkbox" style="width:auto;margin:0" ${it.sel ? 'checked' : ''} onchange="_sapRentItems[${i}].sel=this.checked;renderSapRent(true)"></td>
+      <td style="${TD}">${fmtDate(it.budat)}</td>
+      <td style="${TD};font-family:monospace">${it.belnr}</td>
+      <td style="${TD};font-family:monospace;color:var(--muted)">${it.hkont || ''}</td>
+      <td style="${TD}">${it.vendor || it.lifnr || ''}</td>
+      <td style="${TD}">${it.sgtxt || ''}${it.zuonr ? ' · ' + it.zuonr : ''}</td>
+      <td style="${TD};text-align:right;font-family:monospace">${fmt(it.amount)} ${it.waers}</td>
+    </tr>`).join('');
+  const monthHtml = months.map(ym => `<span style="display:inline-block;margin:2px 8px 2px 0;font-size:11px">
+      <span style="color:var(--muted)">${ym.substring(5)}/${ym.substring(0,4)}:</span> <b>${fmt(byMonth[ym])}</b></span>`).join('');
+  const propHtml = props.length
+    ? props.map((p, i) => `<div style="font-size:12px;margin:3px 0">
+        <label style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" style="width:auto;margin:0" ${p.take ? 'checked' : ''} onchange="_sapRentProps[${i}].take=this.checked">
+        ab <b>${fmtDate(p.date)}</b>: ${fmt(p.oldPayment)} → <b>${fmt(p.payment)}</b>${p.pct != null ? ` (${p.pct >= 0 ? '+' : ''}${p.pct.toFixed(2)}%)` : ''}</label></div>`).join('') +
+      `<button type="button" class="btn btn-primary btn-sm" style="margin-top:6px" onclick="applySapRentProposals()">✓ Ausgewählte als Mieterhöhung übernehmen</button>`
+    : '<div style="font-size:11px;color:var(--muted)">Keine Änderung der Monatsmiete gegenüber der Leasingrate erkannt.</div>';
+  box.innerHTML = `
+    <div class="info-box" style="padding:10px 12px;margin:0">
+      <div style="display:flex;gap:8px;align-items:center;margin-bottom:6px;flex-wrap:wrap">
+        <b style="font-size:12px">Gebuchte Miete aus SAP</b>
+        <span style="font-size:11px;color:var(--muted)">${_sapRentItems.length} Soll-Buchungen · nur Belege dieses Vertrags auswählen (Konto wird von mehreren Verträgen genutzt)</span>
+        <input id="sapRentFilter" placeholder="Filter: Lieferant / Text / Zuordnung" value="${f.replace(/"/g,'&quot;')}"
+          oninput="onSapRentFilter()" style="margin-left:auto;width:230px">
+      </div>
+      <div style="max-height:180px;overflow:auto;border:1px solid var(--border);border-radius:6px">
+        <table style="width:100%;border-collapse:collapse">${itemsHtml}</table></div>
+      <div style="margin-top:6px"><span style="font-size:11px;color:var(--muted)">Summe je Monat${(parseDecimal(document.getElementById('f_non_lease').value)||0) ? ' (abzgl. Nicht-Leasing-Komponente für den Vergleich)' : ''}:</span><br>${monthHtml}</div>
+      <div style="margin-top:8px"><b style="font-size:12px">Erkannte Mieterhöhungen</b>${propHtml}</div>
+    </div>`;
+  if (keepFilter) { const el = document.getElementById('sapRentFilter'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }
+}
+function applySapRentProposals() {
+  let added = 0;
+  _sapRentProps.filter(p => p.take).forEach(p => {
+    const ym = p.date.substring(0,7);
+    const ex = _escRows.find(e => (e.date || '').substring(0,7) === ym);
+    const row = { date: p.date, payment: p.payment.toFixed(2), pct: p.pct != null ? p.pct.toFixed(2) : '', type: ex?.type || 'fixed' };
+    if (ex) Object.assign(ex, row); else _escRows.push(row);
+    added++;
+  });
+  _escRows.sort((a,b) => (a.date||'').localeCompare(b.date||''));
+  renderEscRows();
+  updateRatePreview();
+  document.getElementById('sapRentBox').innerHTML = added
+    ? `<div class="alert alert-success">✓ ${added} Mieterhöhung(en) übernommen — bitte prüfen und mit „Speichern“ bestätigen.</div>`
+    : '';
+}
+
+function _collectEscalations() {
+  return _escRows
+    .map(e => ({ date: e.date, payment: parseDecimal(e.payment), pct: e.pct === '' ? null : parseDecimal(e.pct), type: e.type === 'index' ? 'index' : 'fixed' }))
+    .filter(e => e.date && e.payment > 0)
+    .map(e => ({ date: e.date, payment: Math.round(e.payment*100)/100, pct: (e.pct==null||isNaN(e.pct)) ? null : Math.round(e.pct*10000)/10000, type: e.type }))
+    .sort((a,b) => a.date.localeCompare(b.date));
 }
 
 function autoRate() {
@@ -1716,9 +2159,22 @@ function updateRatePreview() {
   const n = parseInt(document.getElementById('f_fixed_periods').value)||0;
   const res = parseDecimal(document.getElementById('f_residual').value)||0;
   if(pmt && rate && n) {
-    const pv = calcPV(pmt, rate, n, res);
+    // G-270: Vorschau immer ueber calcSchedule (mietfreie Monate + Staffel/Index)
+    const escs = (typeof _collectEscalations === 'function') ? _collectEscalations() : [];
+    const start = document.getElementById('f_lease_start').value || isoDate(new Date());
+    const sc = calcSchedule({ id: editContractId || -1, lease_start: start, fixed_periods: n, monthly_payment: pmt,
+                              annual_rate: rate, residual_value: res,
+                              rent_free_months: parseInt(document.getElementById('f_rent_free').value) || 0,
+                              first_payment: parseDecimal(document.getElementById('f_first_payment').value) || 0,
+                              payment_in_advance: parseInt(document.getElementById('f_pay_advance').value) || 0,
+                              rent_escalations: escs });
+    let escInfo = '';
+    if (sc.steps.length) {
+      const nFix = sc.steps.filter(x => x.type === 'fixed').length, nIdx = sc.remeasurements.length;
+      escInfo = `<br><b>Erhöhungen:</b> ${nFix} feste Staffel${nIdx ? ` · ${nIdx} Index (Neubewertung ${fmt(sc.totalRemeasure)})` : ''}`;
+    }
     document.getElementById('pvPreview').innerHTML =
-      `<b>Barwert (PV):</b> ${fmt(pv)} | Abschr./M: ${fmt(pv/n)} | Zinsen gesamt: ${fmt(pmt*n - pv)}`;
+      `<b>Barwert (PV) = ROU:</b> ${fmt(sc.pv)} | Abschr./M: ${fmt(sc.depn)} | Zahlungen: ${fmt(sc.totalPayments)} | Zinsen gesamt: ${fmt(sc.totalInterest)}` + escInfo;
   }
 }
 
@@ -1736,7 +2192,25 @@ async function saveContract() {
     return;
   }
 
-  const pv = calcPV(monthlyPayment, annualRate, fixedPeriods, parseDecimal(document.getElementById('f_residual').value)||0);
+  // G-268: Mieterhoehungen pruefen (muessen nach dem ersten Vertragsmonat liegen)
+  const escalations = _collectEscalations();
+  const badEsc = escalations.filter(e => e.date.substring(0,7) <= leaseStart.substring(0,7));
+  if (badEsc.length) {
+    document.getElementById('modalAlert').innerHTML =
+      '<div class="alert alert-error">Mieterhöhung muss nach dem ersten Vertragsmonat liegen, sonst bitte direkt die Leasingrate ändern.</div>';
+    return;
+  }
+  // G-270: Barwert wie Excel (mietfreie Monate + feste Staffel); Override-Vertraege 35/36 wie bisher
+  const rentFree = parseInt(document.getElementById('f_rent_free').value) || 0;
+  const firstPayment = parseDecimal(document.getElementById('f_first_payment').value) || 0;   // G-275
+  const payInAdvance = parseInt(document.getElementById('f_pay_advance').value) || 0;        // G-276
+  const _resid = parseDecimal(document.getElementById('f_residual').value)||0;
+  const _cid = editContractId || -1;
+  const pv = (_pvStubOverride[_cid] || _scheduleOverride[_cid])
+    ? calcPV(monthlyPayment, annualRate, fixedPeriods, _resid)
+    : calcSchedule({ id:_cid, lease_start: leaseStart, fixed_periods: fixedPeriods, monthly_payment: monthlyPayment,
+                     annual_rate: annualRate, residual_value: _resid, rent_free_months: rentFree,
+                     first_payment: firstPayment, payment_in_advance: payInAdvance, rent_escalations: escalations }).pv;
   const body = {
     name, entity,
     country: document.getElementById('f_country').value,
@@ -1754,9 +2228,14 @@ async function saveContract() {
     gl_interest_expense: document.getElementById('f_gl_interest').value.trim()||'756000',
     gl_lease_liability: document.getElementById('f_gl_liability').value.trim()||'489001',
     gl_rou_asset: document.getElementById('f_gl_rou').value.trim(),
+    gl_repayment: document.getElementById('f_gl_repayment').value.trim() || defaultGlRepayment(document.getElementById('f_asset_type').value),
     cost_center: document.getElementById('f_cost_center').value.trim(),
     notes: document.getElementById('f_notes').value.trim(),
     lease_end: document.getElementById('f_lease_end').value || null,
+    rent_escalations: escalations.length ? JSON.stringify(escalations) : '',
+    rent_free_months: rentFree,
+    first_payment: firstPayment,
+    payment_in_advance: payInAdvance,
     initial_pv: pv,
     rou_asset: pv
   };
@@ -1901,21 +2380,64 @@ function loadCalcSchedule() {
   document.getElementById('calcSummary').innerHTML = `
     <div class="summary-item">
       <div class="summary-label">Gesamtzahlung über Laufzeit</div>
-      <div class="summary-value blue">${fmt(c.monthly_payment*c.fixed_periods)} ${c.currency}</div>
+      <div class="summary-value blue">${fmt(sched.totalPayments)} ${c.currency}</div>
     </div>
     <div class="summary-item">
-      <div class="summary-label">davon Tilgung (Liability-Abbau)</div>
-      <div class="summary-value green">${fmt(sched.pv)} ${c.currency}</div>
+      <div class="summary-label">davon Tilgung (Liability-Abbau${sched.remeasurements.length ? ' inkl. Neubewertung' : ''})</div>
+      <div class="summary-value green">${fmt(sched.pv + sched.totalRemeasure)} ${c.currency}</div>
     </div>
     <div class="summary-item">
       <div class="summary-label">davon Zinsaufwand (GuV)</div>
       <div class="summary-value orange">${fmt(sched.totalInterest)} ${c.currency}</div>
     </div>`;
 
+  // G-272: Uebersicht Lease Liability / ROU je Geschaeftsjahresende (31.12.)
+  {
+    const years = {};
+    sched.rows.forEach(r => {
+      const y = r.date.getFullYear();
+      if (!years[y]) years[y] = { int:0, depn:0, pay:0, rem:0, last:null };
+      years[y].int += r.interest; years[y].depn += r.depreciation; years[y].pay += Math.abs(r.repayment); years[y].rem += (r.remeasure||0);
+      years[y].last = r;
+    });
+    const curY = new Date().getFullYear();
+    const TH = 'padding:6px 10px;text-align:right;font-size:11px;color:var(--muted);border-bottom:1px solid var(--border)';
+    const TD = 'padding:6px 10px;text-align:right;font-family:monospace;font-size:12px;border-bottom:1px solid var(--border)';
+    const anyRem = Object.values(years).some(y => Math.abs(y.rem) > 0.005);
+    const body = Object.keys(years).sort().map(y => {
+      const v = years[y], isCur = parseInt(y) === curY;
+      const ye = yearEndValues(c, parseInt(y), sched);
+      const lbl = isoDate(v.last.date).substring(5) === '12-31' ? `31.12.${y}` : `${fmtDate(isoDate(v.last.date))} (Vertragsende)`;
+      return `<tr style="${isCur ? 'background:rgba(91,141,238,.12);font-weight:700' : ''}">
+        <td style="${TD};text-align:left;font-family:inherit">${lbl}${isCur ? ' ◀ laufendes GJ' : ''}</td>
+        <td style="${TD};color:var(--accent)">${fmt(ye ? ye.liab : v.last.closeLiab)}</td>
+        <td style="${TD};color:var(--green)">${fmt(ye ? ye.rou : v.last.closeRou)}</td>
+        <td style="${TD};color:var(--orange)">${fmt(v.int)}</td>
+        <td style="${TD}">${fmt(v.depn)}</td>
+        <td style="${TD}">${fmt(v.pay)}</td>
+        ${anyRem ? `<td style="${TD}">${fmt(v.rem)}</td>` : ''}
+      </tr>`;
+    }).join('');
+    const ye = document.getElementById('calcYearEnd');
+    ye.classList.remove('hidden');
+    ye.innerHTML = `
+      <div class="section-title">Stand zum Geschäftsjahresende (${c.currency})</div>
+      <div style="overflow-x:auto;border:1px solid var(--border);border-radius:8px">
+      <table style="width:100%;border-collapse:collapse">
+        <thead><tr>
+          <th style="${TH};text-align:left">Stichtag</th>
+          <th style="${TH}">Lease Liability</th><th style="${TH}">ROU Asset</th>
+          <th style="${TH}">Zinsen im GJ</th><th style="${TH}">Abschreibung im GJ</th><th style="${TH}">Zahlungen im GJ</th>
+          ${anyRem ? `<th style="${TH}">Neubewertung im GJ</th>` : ''}
+        </tr></thead>
+        <tbody>${body}</tbody>
+      </table></div>`;
+  }
+
   // Table
   document.getElementById('calcHead').innerHTML = `<tr>
     <th>Per.</th><th style="text-align:left">Datum</th>
-    <th>Eröffnung<br>Liability</th><th>Zinsen<br>(GuV)</th>
+    <th>Eröffnung<br>Liability</th><th>Neu-<br>bewertung</th><th>Zinsen<br>(GuV)</th>
     <th>Tilgung</th><th>Schluss<br>Liability</th>
     <th style="border-left:1px solid var(--border)">Eröffnung<br>ROU</th>
     <th>AfA</th><th>Schluss<br>ROU</th>
@@ -1931,6 +2453,7 @@ function loadCalcSchedule() {
       <td>${row.period}</td>
       <td style="text-align:left">${row.date.toLocaleDateString('de-DE')}</td>
       <td class="num">${fmt(row.openLiab)}</td>
+      <td class="num" style="color:var(--accent);${row.remeasure?'font-weight:700':''}" title="${row.remeasure?'Mieterhöhung: neue Rate '+fmt(row.payment):''}">${row.remeasure?fmt(row.remeasure):'—'}</td>
       <td class="num" style="color:var(--orange)">${fmt(row.interest)}</td>
       <td class="num" style="color:var(--red)">${fmt(row.repayment)}</td>
       <td class="num">${fmt(row.closeLiab)}</td>
@@ -1944,6 +2467,7 @@ function loadCalcSchedule() {
 
 function clearCalc() {
   document.getElementById('calcKpis').classList.add('hidden');
+  document.getElementById('calcYearEnd').classList.add('hidden');
   document.getElementById('calcSummary').classList.add('hidden');
   document.getElementById('calcBody').innerHTML =
     '<tr><td colspan="10" style="text-align:center;color:var(--muted);padding:40px">Bitte Vertrag auswählen</td></tr>';
@@ -1954,10 +2478,10 @@ function exportScheduleExcel() {
   const c = contracts.find(x=>x.id===id);
   if(!c) return;
   const sched = calcSchedule(c);
-  let csv = 'Periode;Datum;Eröffnung Liability;Zinsen;Tilgung;Schluss Liability;Eröffnung ROU;AfA;Schluss ROU\n';
+  let csv = 'Periode;Datum;Eröffnung Liability;Neubewertung;Zinsen;Tilgung;Schluss Liability;Eröffnung ROU;AfA;Schluss ROU\n';
   sched.rows.forEach(r=>{
     csv += [r.period, r.date.toLocaleDateString('de-DE'),
-      fmt(r.openLiab), fmt(r.interest), fmt(r.repayment), fmt(r.closeLiab),
+      fmt(r.openLiab), fmt(r.remeasure||0), fmt(r.interest), fmt(r.repayment), fmt(r.closeLiab),
       fmt(r.openRou), fmt(-r.depreciation), fmt(r.closeRou)
     ].join(';')+'\n';
   });
@@ -2203,7 +2727,26 @@ function _buildBfItems(c, pMap) {
   });
 
   // Period rows
+  const _rmByPeriod = {};
+  (sched.remeasurements || []).forEach(rm => { _rmByPeriod[rm.period] = rm; });
   sched.rows.forEach(row => {
+    // G-268: Neubewertung wegen Mieterhoehung (Dr ROU-Anlage / Cr Lease Liability, via AB01L)
+    const rm = _rmByPeriod[row.period];
+    if (rm) {
+      const rmDb = pMap[`${c.id}__remeasure__${row.period}`];
+      items.push({
+        rowId: `${c.id}_rmz_${row.period}`, cid: c.id, cname: c.name, entity: c.entity,
+        period: row.period, dateIso: isoDate(row.date), type: 'remeasure',
+        amount: rm.delta, currency: cur, escDate: rm.escDate,
+        oldPayment: rm.oldPayment, newPayment: rm.newPayment,
+        glDebit:  c.gl_rou_asset        || '84100',
+        glCredit: c.gl_lease_liability  || '489001',
+        costCenter: '',
+        status: rmDb?.status    || 'open',
+        belnr:  rmDb?.sap_belnr || '',
+        msg:    rmDb?.sap_msg   || ''
+      });
+    }
     const intDb = pMap[`${c.id}__interest__${row.period}`];
     items.push({
       rowId: `${c.id}_int_${row.period}`, cid: c.id, cname: c.name, entity: c.entity,
@@ -2217,12 +2760,12 @@ function _buildBfItems(c, pMap) {
       msg:    intDb?.sap_msg   || ''
     });
     const repDb = pMap[`${c.id}__repayment__${row.period}`];
-    items.push({
+    if (Math.abs(row.repayment) >= 0.005) items.push({   // G-270: keine Neutralisierung in mietfreien Monaten
       rowId: `${c.id}_rep_${row.period}`, cid: c.id, cname: c.name, entity: c.entity,
       period: row.period, dateIso: isoDate(row.date), type: 'repayment',
       amount: Math.abs(row.repayment), currency: cur,
       glDebit:  c.gl_lease_liability  || '489001',
-      glCredit: c.gl_repayment        || '670050',
+      glCredit: glRepaymentOf(c),
       costCenter: c.cost_center || '',
       status: repDb?.status    || 'open',
       belnr:  repDb?.sap_belnr || '',
@@ -2243,7 +2786,7 @@ function _buildBfItems(c, pMap) {
     .forEach(p => {
       const isRep = p.posting_type === 'repayment';
       let glDebit  = isRep ? (c.gl_lease_liability || '489001') : (c.gl_interest_expense || '756000');
-      let glCredit = isRep ? (c.gl_repayment       || '670050') : (c.gl_lease_liability  || '489001');
+      let glCredit = isRep ? glRepaymentOf(c) : (c.gl_lease_liability  || '489001');
       const ov = _bfGlOverride[p.id];
       if (ov) { if (ov.glDebit) glDebit = ov.glDebit; if (ov.glCredit) glCredit = ov.glCredit; }
       items.push({
@@ -2268,7 +2811,8 @@ function _buildBfRow(it) {
   const typeBadge = {
     initial:   `<span class="bf-type-badge bf-type-ini">Zugang</span>`,
     interest:  `<span class="bf-type-badge bf-type-int">Zinsen</span>`,
-    repayment: `<span class="bf-type-badge bf-type-rep">Neutralisierung</span>`
+    repayment: `<span class="bf-type-badge bf-type-rep">Neutralisierung</span>`,
+    remeasure: `<span class="bf-type-badge bf-type-ini" title="Mieterhöhung ab ${it.escDate||''}: ${fmt(it.oldPayment||0)} → ${fmt(it.newPayment||0)}">Neubewertung</span>`
   }[it.type] || it.type;
 
   const statusBadge = it.status === 'booked'
@@ -2287,6 +2831,10 @@ function _buildBfRow(it) {
       actionBtn = `<button class="post-action-btn" style="font-size:10px;padding:2px 8px;
         background:rgba(91,141,238,.12);color:var(--accent);border-color:rgba(91,141,238,.3)"
         onclick="document.getElementById('postContractSel').value=${it.cid};bookInitial()">📒 Buchen</button>`;
+    } else if(it.type === 'remeasure') {
+      actionBtn = `<button class="post-action-btn" style="font-size:10px;padding:2px 8px;
+        background:rgba(91,141,238,.12);color:var(--accent);border-color:rgba(91,141,238,.3)"
+        onclick="bookRemeasure(${it.cid},${it.period})">📒 Buchen</button>`;
     } else {
       const fn = it.type === 'interest' ? 'bookInterest' : 'bookRepayment';
       const ic = it.type === 'interest' ? '📒' : '💳';
@@ -2349,12 +2897,12 @@ function toggleBfDetail(rowId) {
 function _bfCurrentItem(rowId) {
   // Reconstruct item from row DOM or re-derive from data
   // Extract parts: cid_type_period
-  const m = rowId.match(/^(\d+)_(ini|int|rep)_(\d+)$/);
+  const m = rowId.match(/^(\d+)_(ini|int|rep|rmz)_(\d+)$/);
   if(!m) return null;
   const cid = parseInt(m[1]);
   const c   = contracts.find(x=>x.id===cid);
   if(!c) return null;
-  const type    = {ini:'initial',int:'interest',rep:'repayment'}[m[2]];
+  const type    = {ini:'initial',int:'interest',rep:'repayment',rmz:'remeasure'}[m[2]];
   const period  = parseInt(m[3]);
   const pMap    = {};
   _allPostings.forEach(p => {
@@ -2395,12 +2943,15 @@ function buildBfSapDetailHtml(item) {
   const CC      = item.costCenter || '';
 
   const typeLabel = {
-    initial:'Zugangsbuchung (Schritt c)', interest:'Zinsbuchung (Schritt g)', repayment:'Neutralisierung (Schritt g)'
+    initial:'Zugangsbuchung (Schritt c)', interest:'Zinsbuchung (Schritt g)', repayment:'Neutralisierung (Schritt g)',
+    remeasure:'Neubewertung Mieterhöhung (AB01L, IFRS 16.42 b)'
   }[item.type] || item.type;
-  const typeColor = {initial:'var(--orange)',interest:'var(--accent)',repayment:'var(--green)'}[item.type]||'var(--accent)';
+  const typeColor = {initial:'var(--orange)',interest:'var(--accent)',repayment:'var(--green)',remeasure:'var(--orange)'}[item.type]||'var(--accent)';
 
   const itemText = item.type==='initial'
     ? `IFRS16 Zugang ${item.cname}`
+    : item.type==='remeasure'
+    ? `IFRS16 Neubewertung ${item.cname} ab ${item.escDate||''}`
     : item.type==='interest'
     ? `IFRS16 Zinsen ${item.cname} P${item.period}`
     : `IFRS16 Neutralisierung ${item.cname} P${item.period}`;
@@ -3138,7 +3689,7 @@ async function syncPostings() {
           })
         });
       }
-      if(!cPostings.find(p=>p.period===row.period&&p.posting_type==='repayment')) {
+      if(repAmt >= 0.005 && !cPostings.find(p=>p.period===row.period&&p.posting_type==='repayment')) {
         await fetch(`${ORC}/ifrs16/postings`, {
           method:'POST', headers:{'Content-Type':'application/json'},
           body:JSON.stringify({
@@ -3333,7 +3884,7 @@ async function bookInterest(contractId, period, periodDate, amount) {
 async function bookRepayment(contractId, period, periodDate, amount) {
   const c = contracts.find(x=>x.id===contractId);
   if(!c) return;
-  const glBk = c.gl_repayment||'670050';
+  const glBk = glRepaymentOf(c);
   const glLiab = c.gl_lease_liability||'489001';
   if(!confirm(`Neutralisierung Periode ${fmtBuchPeriode(periodDate)} (Zinsbuchung Nr. ${period} dieses Vertrags)?\n${fmt(amount)} ${c.currency}\nDr ${glLiab} / Cr ${glBk}`)) return;
   const posting = _findIfrsPosting(contractId, period, 'repayment');
@@ -3352,6 +3903,46 @@ async function bookRepayment(contractId, period, periodDate, amount) {
     document.getElementById('postingAlert').innerHTML =
       status==='booked'
         ?`<div class="alert alert-success">✓ Neutralisierung Periode ${fmtBuchPeriode(periodDate)} — Beleg ${belnr}</div>`
+        :`<div class="alert alert-error">SAP-Fehler: ${msg}</div>`;
+    setTimeout(()=>document.getElementById('postingAlert').innerHTML='', 5000);
+  } catch(e) {
+    document.getElementById('postingAlert').innerHTML = `<div class="alert alert-error">Fehler: ${e.message}</div>`;
+  }
+}
+
+// G-268 (2026-12-01): Neubewertung wegen Mieterhoehung — Dr ROU-Anlage (Zugang BWA 120) / Cr Lease Liability
+async function bookRemeasure(cid, period) {
+  const c  = contracts.find(x=>x.id===cid);
+  const it = _bfCurrentItem(`${cid}_rmz_${period}`);
+  if(!c || !it) return;
+  if(it.amount <= 0) {
+    alert(`Neubewertung ist negativ (${fmt(it.amount)} ${c.currency}, Mietminderung) — Abgang/Minderung bitte manuell in SAP buchen.`);
+    return;
+  }
+  if(!c.sap_asset_no) { alert('Keine SAP-Anlagennummer am Vertrag hinterlegt — Neubewertung kann nicht über AB01L gebucht werden.'); return; }
+  const glLiab = c.gl_lease_liability||'489001';
+  if(!confirm(`Neubewertung wegen Mieterhöhung buchen?\n${fmt(it.oldPayment)} → ${fmt(it.newPayment)} ab ${fmtDate(it.escDate)}\nBetrag: ${fmt(it.amount)} ${c.currency}\nAB01L Anlage ${c.sap_asset_no} / Cr ${glLiab}\nBuchungsperiode: ${fmtBuchPeriode(it.dateIso)}\nVertrag: ${c.name}`)) return;
+  const posting = _findIfrsPosting(cid, period, 'remeasure');
+  try {
+    const {belnr,status,msg} = await _sapPost({
+      method:'BAPI', tcode:'AB01L_IFRS16_ROU',
+      payload:{
+        _sap_auth:     _slbGetSapAuth(),
+        bukrs:         c.entity,
+        bldat:         it.escDate,
+        period_date:   it.dateIso,
+        ldgrp:         '0L',
+        amount:        it.amount.toFixed(4),
+        gl_credit:     glLiab,
+        sap_asset:     c.sap_asset_no,
+        sap_asset_sub: c.sap_asset_subnumber || '0',
+        contract_name: `Neubew ${c.name}`
+      }
+    }, posting, cid, period, it.dateIso, 'remeasure', it.amount, c.entity);
+    await loadBuchungenView();
+    document.getElementById('postingAlert').innerHTML =
+      status==='booked'
+        ?`<div class="alert alert-success">✓ Neubewertung ${fmtBuchPeriode(it.dateIso)} gebucht — Beleg ${belnr}</div>`
         :`<div class="alert alert-error">SAP-Fehler: ${msg}</div>`;
     setTimeout(()=>document.getElementById('postingAlert').innerHTML='', 5000);
   } catch(e) {
@@ -3382,7 +3973,7 @@ async function _bookOneItem(it) {
         _sap_auth:   _slbGetSapAuth(),
         bukrs:       c.entity, currency:c.currency,
         period_date: it.dateIso, amount: it.amount.toFixed(4),
-        gl_debit:    c.gl_lease_liability||'489001', gl_credit:c.gl_repayment||'670050',
+        gl_debit:    c.gl_lease_liability||'489001', gl_credit:glRepaymentOf(c),
         cost_center: c.cost_center||'', contract_name:c.name, period:it.period
       }
     }, posting, it.cid, it.period, it.dateIso, 'repayment', it.amount, c.entity);
@@ -3414,6 +4005,7 @@ async function bookAllOpen() {
   fCons.forEach(c => {
     _buildBfItems(c, pMap).forEach(it => {
       if (it.type === 'initial') return;  // Initial-Buchungen brauchen AB01L → nicht Sammelbuchen
+      if (it.type === 'remeasure') return; // G-268: Neubewertung ebenfalls AB01L → einzeln buchen
       if (it.status === 'booked') return; // Bereits gebucht → überspringen; 'open' + 'error' werden (nochmal) versucht
       if (yPrefix && !it.dateIso.startsWith(yPrefix)) return;
       // G-Status-Filter: identisch zur Tabellen-Anzeige (renderBuchungenView, Zeile ~1877) —
@@ -3493,7 +4085,7 @@ async function bookAllOpen() {
 // KORREKTURBUCHUNGEN
 // ══════════════════════════════════════════════════════════════════════════
 // CO-relevante Konten (brauchen COSTCENTER)
-const CORR_CO_ACCOUNTS = new Set(['0000670050','0000756000','670050','756000']);
+const CORR_CO_ACCOUNTS = new Set(['0000670050','0000670000','0000756000','670050','670000','756000']);
 
 // Kostenstellen-Lookup: Vertragsname → KST aus geladenen contracts
 function _corrGetKst(name) {
@@ -4168,7 +4760,7 @@ async function slbDeleteRun(id) {
 function exportBuchungenExcel() {
   if(!contracts.length) { alert('Keine Buchungen geladen.'); return; }
 
-  const typeLabel = {initial:'Zugang', interest:'Zinsen', repayment:'Neutralisierung'};
+  const typeLabel = {initial:'Zugang', interest:'Zinsen', repayment:'Neutralisierung', remeasure:'Neubewertung'};
   const statusLabel = {booked:'Gebucht', open:'Offen', error:'Fehler', pending:'Ausstehend'};
   const pMap = {};
   _allPostings.forEach(p => {
@@ -4262,6 +4854,7 @@ function exportContractsExcel() {
     'Leasingbeginn','Laufzeit (Mon)','Leasingende',
     'Rate/Monat','Restwert','Zinssatz (%)','Währung',
     'Barwert (PV)','Gesamtzahlung','Gesamtzins',
+    `Lease Liability 31.12.${now.getFullYear()}`, `ROU 31.12.${now.getFullYear()}`,
     'Akt. Periode','GL Zinsaufwand','GL Lease Liability','GL ROU-Asset','Kostenstelle',
     'Notizen'
   ];
@@ -4277,7 +4870,7 @@ function exportContractsExcel() {
       : c.status === 'terminated' ? 'Beendet'
       : c.status === 'draft'      ? 'Entwurf'
       : c.status || '—';
-    const totalPmt   = c.monthly_payment * c.fixed_periods + (c.residual_value || 0);
+    const totalPmt   = sched.totalPayments + (c.residual_value || 0);
     const totalInt   = sched.totalInterest;
     const curPeriod  = currentPeriod(c);
 
@@ -4300,6 +4893,8 @@ function exportContractsExcel() {
       Math.round(pv * 100) / 100,
       Math.round(totalPmt * 100) / 100,
       Math.round(totalInt * 100) / 100,
+      (() => { const v = yearEndValues(c, now.getFullYear(), sched); return v ? Math.round(v.liab * 100) / 100 : ''; })(),
+      (() => { const v = yearEndValues(c, now.getFullYear(), sched); return v ? Math.round(v.rou * 100) / 100 : ''; })(),
       curPeriod,
       c.gl_interest_expense || '—',
       c.gl_lease_liability  || '—',
@@ -4392,13 +4987,26 @@ async function init() {
   document.getElementById('sbSystem').textContent = _sb.sap_system   || 'SEP';
 
   // Populate entity dropdown
+  // G-274 (2026-12-01): Buchungskreis-Liste aus zentraler Registry bukrs.js (YCONN.BUKRS) —
+  // bisher griff ein Fallback ohne 0436 (China) und 0438 (Korea), weil ENTITY_META auf dieser
+  // Seite nicht definiert ist. Zusaetzlich alle Buchungskreise aus bestehenden Vertraegen.
   const entSel = document.getElementById('f_entity');
-  const allBukrs = typeof ENTITY_META !== 'undefined'
-    ? ENTITY_META.map(e=>e.bukrs)
-    : ['0435','0437','0439','0440','0441','0334'];
-  entSel.innerHTML = allBukrs.map(b=>`<option value="${b}">${b}</option>`).join('');
+  const _fillEntitySelect = () => {
+    const reg = (window.YCONN && Array.isArray(YCONN.BUKRS)) ? YCONN.BUKRS
+      : [{code:'0334',name:'France'},{code:'0435',name:'Germany'},{code:'0436',name:'China'},{code:'0437',name:'Slovakia'},
+         {code:'0438',name:'Korea'},{code:'0439',name:'India'},{code:'0440',name:'US'},{code:'0441',name:'Japan'}];
+    const map = {};
+    reg.forEach(b => { map[b.code] = b.name; });
+    (contracts || []).forEach(c => { if (c.entity && !(c.entity in map)) map[c.entity] = ''; });
+    const cur = entSel.value;
+    entSel.innerHTML = Object.keys(map).sort().map(b =>
+      `<option value="${b}">${b}${map[b] ? ' – ' + map[b] : ''}</option>`).join('');
+    if (cur && map.hasOwnProperty(cur)) entSel.value = cur;
+  };
+  _fillEntitySelect();
 
   await loadContracts();
+  _fillEntitySelect();
   await loadLeasingAssets();
   await loadEntityConfig();    // G-12: Aktiv/Inaktiv-Status je Buchungskreis, vor erstem Buchungen-Render
   await loadBuchungenView();   // Buchungen Tab: lade alle Postings
